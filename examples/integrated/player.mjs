@@ -1,0 +1,131 @@
+// Standalone player (web release build): loads game.json (a {scripts, scene} package), runs the
+// wasm engine, renders with PixiJS, shows a HUD (score, coins remaining), and handles win + restart.
+// No editor. This is what a published web game ships.
+import * as PIXI from 'pixi.js';
+import { miniWasi } from './wasi-mini.mjs';
+
+const W = 640, H = 480;
+let app, ex, instRef = {}, sprites = new Map();
+let atlasTex = null, framesMap = {};
+let count = 0, framesN = 0, last = 0, acc = 0;
+let gameData = null;
+let won = false;
+const FIXED = 1 / 60;
+const keys = { left:false, right:false, up:false, down:false, action:false };
+
+async function bootPixi() {
+  app = new PIXI.Application();
+  await app.init({ width: W, height: H, background: '#0b0e11', antialias: true });
+  document.getElementById('stage').appendChild(app.canvas);
+}
+async function loadAtlas() {
+  try {
+    const meta = await (await fetch('./assets/atlas.json')).json();
+    framesMap = meta.frames || {};
+    atlasTex = await PIXI.Assets.load('./assets/' + meta.image);
+  } catch (e) { console.warn('atlas load failed', e); }
+}
+async function instantiate() {
+  const bytes = await (await fetch('./integrated.wasm')).arrayBuffer();
+  const { instance } = await WebAssembly.instantiate(bytes, { wasi_snapshot_preview1: miniWasi(instRef) });
+  instRef.instance = instance; ex = instance.exports;
+  if (ex._initialize) ex._initialize();
+}
+function loadScene() {
+  const pkg = JSON.stringify(gameData);
+  const bytes = new TextEncoder().encode(pkg);
+  const pages = Math.ceil(bytes.length / 65536) + 1;
+  ex.memory.grow(pages);
+  const base = ex.memory.buffer.byteLength - pages * 65536;
+  new Uint8Array(ex.memory.buffer).set(bytes, base);
+  const n = Number(ex.load_scene_json(base, bytes.length));
+  count = n < 0 ? 0 : n; rebuildSprites();
+}
+function makeDisplay(texName) {
+  const f = framesMap[texName];
+  if (atlasTex && f) {
+    const tex = new PIXI.Texture({ source: atlasTex.source, frame: new PIXI.Rectangle(f.x, f.y, f.w, f.h) });
+    const s = new PIXI.Sprite(tex); s.anchor.set(0.5);
+    return { disp: s, isSprite: true };
+  }
+  return { disp: new PIXI.Graphics(), isSprite: false };
+}
+function rebuildSprites() {
+  for (const [, d] of sprites) { app.stage.removeChild(d.disp); d.disp.destroy(); }
+  sprites.clear();
+}
+function stateI64(key) {
+  const b = new TextEncoder().encode(key);
+  const pages = 1; ex.memory.grow(pages);
+  const base = ex.memory.buffer.byteLength - pages * 65536;
+  new Uint8Array(ex.memory.buffer).set(b, base);
+  return Number(ex.state_i64(base, b.length));
+}
+function countTag(tag) {
+  const b = new TextEncoder().encode(tag);
+  const pages = 1; ex.memory.grow(pages);
+  const base = ex.memory.buffer.byteLength - pages * 65536;
+  new Uint8Array(ex.memory.buffer).set(b, base);
+  return Number(ex.count_tag(base, b.length));
+}
+function bindInput() {
+  const map = { ArrowLeft:'left', a:'left', A:'left', ArrowRight:'right', d:'right', D:'right',
+                ArrowUp:'up', w:'up', W:'up', ArrowDown:'down', s:'down', S:'down', ' ':'action' };
+  addEventListener('keydown', (e) => { const k = map[e.key]; if (k) { keys[k] = true; e.preventDefault(); } });
+  addEventListener('keyup', (e) => { const k = map[e.key]; if (k) { keys[k] = false; e.preventDefault(); } });
+}
+function hud() {
+  const score = stateI64('score');
+  const left = countTag('coin');
+  document.getElementById('score').textContent = `Score: ${score}`;
+  document.getElementById('left').textContent = `Coins left: ${left}`;
+  if (!won && left === 0 && gameData && gameData.scene && gameData.scene.entities.some(e => e.from === 'Coin')) {
+    won = true;
+    document.getElementById('banner').style.display = 'flex';
+  }
+}
+function frame(now) {
+  if (!last) last = now;
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  acc += dt;
+  ex.set_input(keys.left, keys.right, keys.up, keys.down, keys.action);
+  while (acc >= FIXED) { ex.tick(FIXED); acc -= FIXED; }
+  for (let i = 0; i < count; i++) {
+    if (!Number(ex.entity_alive(i))) { const dd = sprites.get(i); if (dd) dd.disp.visible = false; continue; }
+    let d = sprites.get(i);
+    if (!d) {
+      const len = Number(ex.body_tex(i));
+      let texName = '';
+      if (len > 0) { const p = Number(ex.tex_ptr()); texName = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, p, len)); }
+      d = makeDisplay(texName); sprites.set(i, d); app.stage.addChild(d.disp);
+    }
+    const w = ex.body_w(i), h = ex.body_h(i);
+    if (d.isSprite) { d.disp.width = w; d.disp.height = h; d.disp.visible = w > 0.5; }
+    else { d.disp.clear(); if (w > 0.5) d.disp.rect(-w/2, -h/2, w, h).fill(ex.body_tint(i) >>> 0); }
+    d.disp.x = ex.body_x(i); d.disp.y = ex.body_y(i);
+  }
+  framesN++;
+  if (framesN % 6 === 0) hud();
+  requestAnimationFrame(frame);
+}
+
+async function restart() {
+  won = false;
+  document.getElementById('banner').style.display = 'none';
+  loadScene();
+}
+
+async function run() {
+  await bootPixi();
+  await loadAtlas();
+  await instantiate();
+  gameData = await (await fetch('./game.json')).json();
+  bindInput();
+  document.getElementById('again').addEventListener('click', restart);
+  loadScene();
+  hud();
+  requestAnimationFrame(frame);
+  window.__ex = ex;
+  window.__game = { get score() { return stateI64('score'); }, get coins() { return countTag('coin'); }, restart, get won() { return won; }, get playerX() { return ex.body_x(0); }, get playerY() { return ex.body_y(0); } };
+}
+run();

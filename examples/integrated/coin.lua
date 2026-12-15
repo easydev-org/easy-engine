@@ -1,7 +1,7 @@
--- coin.lua — behaviour for coin entities (referenced from the scene as Script { source = "coin" }).
--- Collected when the player touches it: hide (scale to 0).
+-- coin.lua — a collectible. When the player touches it: +1 score, then despawn.
 function update(e, dt)
   if touching(e, "player") then
-    set_scale(e, 0)
+    state_add("score", 1)
+    despawn(e)
   end
 end

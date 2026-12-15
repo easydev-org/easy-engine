@@ -581,3 +581,47 @@ name). Data stays external: the scene references the script by `source`, the bod
 - Click player → inspector with editable fields, per-component ✕, entity 🗑, and "add: +Script".
 - Add `Script` to the player → present; edit its Lua body → applies; remove `Script` → gone.
 - Delete entity (select coin1 → 🗑) → 6→5 entities.
+
+## 18. Playable game, web publishing, and editor undo/redo
+
+### 18.1 Gameplay primitives (engine-core)
+Added first-class pieces a real game needs:
+- `World::despawn(e)` — real entity removal; `World::alive(e)`; ids never reused (safe for scripts).
+- `World::state` (`BTreeMap<String,i64>`) with `state_get/state_add/state_set` — score, lives, flags.
+- `World::count_tag(tag)` — e.g. coins remaining.
+- `World::bounds: Option<(w,h)>` — clamps every entity inside the world by its sprite/body half-size.
+Host exposes these to Lua: `despawn`, `alive`, `state_get/set/add`, `count_tag`, `entity_name`; and to
+JS: `state_i64(key)`, `count_tag(tag)`, `entity_alive(i)`.
+
+### 18.2 A real, winnable game
+`level1.scene.json` = a player (WASD), two solid crates (obstacles), four coins, a gem, a slime, and
+`bounds: [640,480]`. `coin.lua` collects: `state_add("score",1)` + `despawn(e)`. The standalone player
+shows a HUD (Score / Coins left) and, when coins reach 0, a **"You win!"** banner with *Play again*.
+
+### 18.3 Web publishing (`scripts/publish.sh`)
+Builds the wasm, atlas and vendor, then assembles a self-contained **`dist/`**:
+`index.html` (player), `player.mjs`, `wasi-mini.mjs`, `integrated.wasm`, `assets/`, `vendor/pixi.js`,
+and `game.json`. `dist/` is the published web game — serve it statically.
+
+**One-click export → publish:** the editor's **Export game** button downloads `game.json` (a
+`{scripts, scene}` package). If `export/game.json` (or `$EXPORT`) exists, `publish.sh` uses that exact
+package; otherwise it builds from `level1.scene.json` + `*.lua`. So the loop is: edit in the browser →
+Export → `EXPORT=export/game.json ./scripts/publish.sh` → ship `dist/`.
+
+### 18.4 Editor undo / redo
+Snapshot-based history (deep copy of `{scene, scripts}` pushed before every mutation: field edit,
+component add/remove, entity delete, create, apply-JSON). **Undo/Redo** buttons + Ctrl/Cmd+Z /
+Ctrl/Cmd+Shift+Z. Verified: add coin 9→10, undo→9, redo→10.
+
+### 18.5 Verified (real headless Chrome + Node)
+- engine-core: **10** unit tests; integrated loader: **4** unit tests (native `cargo test --lib`).
+- Published player (`dist/`): loads, renders atlas sprites; playing moved Score 0→2, Coins 4→2;
+  win banner verified (Score 1, Coins 0, `won=true`, banner visible).
+- Editor: click→inspect editable components; add/remove component; delete entity (6→5); **Export**
+  yields a valid `{scripts,scene}` package; **+Coin** 9→10; **undo/redo** 9→10→9→10.
+- `publish.sh` with `export/game.json` (2 coins) → `dist` has 2 coins (export path proven).
+
+### 18.6 Remaining (future, not blocking "complete 2D engine + web publish")
+Parent-child transforms, tilemaps, audio, spritesheet animation playback, and a desktop/Android host
+(all out of the web-publish scope). The web loop — author → export → publish → play (win/lose) — is
+closed and verified.

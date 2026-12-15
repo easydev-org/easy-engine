@@ -74,6 +74,29 @@ fn make_lua() -> Lua {
         });
         Ok(())
     }).unwrap());
+    // real despawn (entity removal)
+    let _ = lua.globals().set("despawn", lua.create_function(|_, e: u32| {
+        with_world(|w| w.despawn(e)); Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("alive", lua.create_function(|_, e: u32| {
+        Ok(with_world(|w| w.alive(e)))
+    }).unwrap());
+    // game state (score, lives, flags): host state_get/state_set/state_add + count_tag
+    let _ = lua.globals().set("state_get", lua.create_function(|_, k: String| {
+        Ok(with_world(|w| w.state_get(&k)))
+    }).unwrap());
+    let _ = lua.globals().set("state_set", lua.create_function(|_, (k, v): (String, i64)| {
+        with_world(|w| w.state_set(&k, v)); Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("state_add", lua.create_function(|_, (k, d): (String, i64)| {
+        with_world(|w| w.state_add(&k, d)); Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("count_tag", lua.create_function(|_, t: String| {
+        Ok(with_world(|w| w.count_tag(&t)) as i64)
+    }).unwrap());
+    let _ = lua.globals().set("entity_name", lua.create_function(|_, e: u32| {
+        Ok(with_world(|w| w.name_of(e).map(|s| s.to_string())).unwrap_or_default())
+    }).unwrap());
     let _ = lua.globals().set("print", lua.create_function(|_, args: Variadic<mlua::Value>| {
         let mut buf = String::new();
         for (k, v) in args.iter().enumerate() { if k > 0 { buf.push('\t'); } buf.push_str(&v.to_string()?); }
@@ -127,12 +150,18 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
     if let Some(scripts) = root.get("scripts").and_then(|v| v.as_object()) {
         for (name, code) in scripts {
             if let Some(body) = code.as_str() {
-                // a script file is plain Lua defining update(e,dt); compile it as a chunk
-                let chunk = format!("return function()\n{}\nend", body);
-                if let Ok(fmake) = lua.load(&chunk).eval::<mlua::Function>() {
-                    if let Ok(tbl) = fmake.call::<mlua::Table>(()) {
-                        let _ = scripts_tbl.set(name.as_str(), tbl);
+                // A script file is plain Lua that defines update(e,dt). Run it, then capture the
+                // `update` global into a per-script table so multiple scripts don't clobber each
+                // other's globals.
+                if let Ok(tbl) = lua.create_table() {
+                    // run the body in a fresh env-ish way: exec, grab global update, then clear it
+                    if lua.load(body).exec().is_ok() {
+                        if let Ok(update) = lua.globals().get::<mlua::Function>("update") {
+                            let _ = tbl.set("update", update);
+                        }
+                        let _ = lua.globals().set("update", mlua::Value::Nil);
                     }
+                    let _ = scripts_tbl.set(name.as_str(), tbl);
                 }
             }
         }
@@ -145,6 +174,11 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
 
     let mut spawned = 0i64;
     with_world(|w| { *w = World::new(); });
+    if let Some(b) = scene.get("bounds").and_then(|v| v.as_array()) {
+        let bw = b.get(0).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+        let bh = b.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+        if bw > 0.0 && bh > 0.0 { with_world(|w| w.bounds = Some((bw, bh))); }
+    }
 
     for ent in &entities {
         let name = ent.get("name").and_then(|v| v.as_str()).unwrap_or("");
@@ -331,6 +365,27 @@ pub extern "C" fn entity_json(i: usize) -> usize {
         TEXBUF.extend_from_slice(out.as_bytes());
         TEXBUF.len()
     }
+}
+
+// ---- game-state accessors for the JS host ----
+fn write_tex(s: &str) -> usize { unsafe { TEXBUF.clear(); TEXBUF.extend_from_slice(s.as_bytes()); TEXBUF.len() } }
+
+/// Read a named game state value into the shared buffer region as an i64 (host reads via a getter).
+#[no_mangle]
+pub extern "C" fn state_i64(p: *const u8, len: usize) -> i64 {
+    let k = match core::str::from_utf8(unsafe { core::slice::from_raw_parts(p, len) }) { Ok(s) => s, Err(_) => return 0 };
+    with_world(|w| w.state_get(k))
+}
+#[no_mangle]
+pub extern "C" fn count_tag(p: *const u8, len: usize) -> i64 {
+    let t = match core::str::from_utf8(unsafe { core::slice::from_raw_parts(p, len) }) { Ok(s) => s, Err(_) => return 0 };
+    with_world(|w| w.count_tag(t)) as i64
+}
+
+/// Whether entity id `i` is still alive (spawned and not despawned). Lets the host hide dead slots.
+#[no_mangle]
+pub extern "C" fn entity_alive(i: usize) -> u32 {
+    with_world(|w| if w.alive(i as u32) { 1 } else { 0 })
 }
 
 #[cfg(test)]

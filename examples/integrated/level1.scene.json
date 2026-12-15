@@ -1,46 +1,163 @@
 {
   "prefabs": {
     "Coin": {
-      "Sprite": { "texture": "coin", "w": 28, "h": 28 },
-      "Body": { "radius": 14, "tag": "coin", "dynamic": false },
-      "Script": { "source": "coin" }
+      "Sprite": {
+        "texture": "coin",
+        "w": 28,
+        "h": 28
+      },
+      "Body": {
+        "radius": 14,
+        "tag": "coin",
+        "dynamic": false
+      },
+      "Script": {
+        "source": "coin"
+      }
     }
   },
   "entities": [
     {
       "name": "player",
       "components": {
-        "Transform": { "x": 100, "y": 240 },
-        "Sprite": { "texture": "hero", "w": 40, "h": 40 },
-        "Body": { "radius": 20, "tag": "player", "dynamic": true },
+        "Transform": {
+          "x": 100,
+          "y": 240
+        },
+        "Sprite": {
+          "texture": "hero",
+          "w": 40,
+          "h": 40
+        },
+        "Body": {
+          "radius": 20,
+          "tag": "player",
+          "dynamic": true
+        },
         "PlayerController": {}
       }
     },
     {
       "name": "wall1",
       "components": {
-        "Transform": { "x": 400, "y": 240 },
-        "Sprite": { "texture": "crate", "w": 64, "h": 64 },
-        "Body": { "radius": 40, "tag": "wall", "dynamic": false, "solid": true }
+        "Transform": {
+          "x": 320,
+          "y": 160
+        },
+        "Sprite": {
+          "texture": "crate",
+          "w": 64,
+          "h": 64
+        },
+        "Body": {
+          "radius": 36,
+          "tag": "wall",
+          "dynamic": false,
+          "solid": true
+        }
+      }
+    },
+    {
+      "name": "wall2",
+      "components": {
+        "Transform": {
+          "x": 320,
+          "y": 320
+        },
+        "Sprite": {
+          "texture": "crate",
+          "w": 64,
+          "h": 64
+        },
+        "Body": {
+          "radius": 36,
+          "tag": "wall",
+          "dynamic": false,
+          "solid": true
+        }
+      }
+    },
+    {
+      "name": "coin1",
+      "from": "Coin",
+      "components": {
+        "Transform": {
+          "x": 470,
+          "y": 120
+        }
+      }
+    },
+    {
+      "name": "coin2",
+      "from": "Coin",
+      "components": {
+        "Transform": {
+          "x": 470,
+          "y": 240
+        }
+      }
+    },
+    {
+      "name": "coin3",
+      "from": "Coin",
+      "components": {
+        "Transform": {
+          "x": 470,
+          "y": 360
+        }
+      }
+    },
+    {
+      "name": "coin4",
+      "from": "Coin",
+      "components": {
+        "Transform": {
+          "x": 570,
+          "y": 180
+        }
       }
     },
     {
       "name": "gem",
       "components": {
-        "Transform": { "x": 300, "y": 120 },
-        "Sprite": { "texture": "gem", "w": 32, "h": 32 },
-        "Body": { "radius": 16, "tag": "gem", "dynamic": false }
+        "Transform": {
+          "x": 570,
+          "y": 300
+        },
+        "Sprite": {
+          "texture": "gem",
+          "w": 32,
+          "h": 32
+        },
+        "Body": {
+          "radius": 16,
+          "tag": "gem",
+          "dynamic": false
+        }
       }
     },
-    { "name": "coin1", "from": "Coin", "components": { "Transform": { "x": 320, "y": 200 } } },
-    { "name": "coin2", "from": "Coin", "components": { "Transform": { "x": 320, "y": 300 } } },
     {
       "name": "slime",
       "components": {
-        "Transform": { "x": 540, "y": 240 },
-        "Sprite": { "texture": "slime", "w": 36, "h": 36 },
-        "Body": { "radius": 18, "tag": "slime", "dynamic": false }
+        "Transform": {
+          "x": 200,
+          "y": 400
+        },
+        "Sprite": {
+          "texture": "slime",
+          "w": 36,
+          "h": 36
+        },
+        "Body": {
+          "radius": 18,
+          "tag": "slime",
+          "dynamic": false
+        }
       }
     }
+  ],
+  "bounds": [
+    640,
+    480
   ]
 }

@@ -7,6 +7,7 @@
 
 extern crate alloc;
 
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -110,9 +111,13 @@ pub struct World {
     pub bodies: Vec<(Entity, Body)>,
     pub names: Vec<(Entity, String)>,
     pub contacts: Vec<Contact>,
+    /// Named game state (score, lives, flags) that scripts can read/write. Deterministic per tick.
+    pub state: BTreeMap<String, i64>,
     pub input: Input,
     /// entity whose Transform is driven by Input (a "player controller"); None disables.
     pub controlled: Option<Entity>,
+    /// Optional world bounds [0,w]x[0,h]; entities (and the player) are clamped inside.
+    pub bounds: Option<(Scalar, Scalar)>,
     pub tick: u64,
 }
 
@@ -144,6 +149,39 @@ impl World {
     }
     pub fn name_of(&self, e: Entity) -> Option<&str> {
         self.names.iter().find(|(id, _)| *id == e).map(|(_, n)| n.as_str())
+    }
+
+    /// Remove entity `e` and all of its components. A despawned id is never reused (safe for ids held
+    /// by scripts within the same tick).
+    pub fn despawn(&mut self, e: Entity) {
+        self.transforms.retain(|(id, _)| *id != e);
+        self.sprites.retain(|(id, _)| *id != e);
+        self.scripts.retain(|(id, _)| *id != e);
+        self.bodies.retain(|(id, _)| *id != e);
+        self.names.retain(|(id, _)| *id != e);
+        if self.controlled == Some(e) { self.controlled = None; }
+    }
+
+    /// Whether entity `e` still exists (was spawned and not despawned).
+    pub fn alive(&self, e: Entity) -> bool {
+        (e as usize) < self.next as usize && (self.transforms.iter().any(|(id, _)| *id == e)
+            || self.sprites.iter().any(|(id, _)| *id == e)
+            || self.bodies.iter().any(|(id, _)| *id == e)
+            || self.names.iter().any(|(id, _)| *id == e))
+    }
+
+    pub fn state_get(&self, key: &str) -> i64 { *self.state.get(key).unwrap_or(&0) }
+    pub fn state_add(&mut self, key: &str, delta: i64) {
+        let e = self.state.entry(String::from(key)).or_insert(0);
+        *e += delta;
+    }
+    pub fn state_set(&mut self, key: &str, v: i64) {
+        self.state.insert(String::from(key), v);
+    }
+
+    /// Number of live entities with a given Body tag (e.g. count remaining coins).
+    pub fn count_tag(&self, tag: &str) -> usize {
+        self.bodies.iter().filter(|(_, b)| b.tag == tag).count()
     }
 
     pub fn transform(&self, e: Entity) -> Option<&Transform> {
@@ -192,6 +230,19 @@ impl World {
         // 2. integrate
         for (_, t) in &mut self.transforms {
             t.pos = t.pos.add(t.vel.scaled(dt));
+        }
+
+        // 2b. clamp inside world bounds (each entity by its sprite half-size, else its body radius)
+        if let Some((bw, bh)) = self.bounds {
+            for (e, t) in &mut self.transforms {
+                let e = *e;
+                let half = self.sprites.iter().find(|(id, _)| *id == e)
+                    .map(|(_, s)| (s.w * 0.5, s.h * 0.5))
+                    .or_else(|| self.bodies.iter().find(|(id, _)| *id == e).map(|(_, b)| (b.radius, b.radius)))
+                    .unwrap_or((0.0, 0.0));
+                t.pos.x = t.pos.x.clamp(half.0, (bw - half.0).max(half.0));
+                t.pos.y = t.pos.y.clamp(half.1, (bh - half.1).max(half.1));
+            }
         }
 
         // 3. collisions: dynamic circle vs solid circle -> push out; record contact
@@ -332,5 +383,44 @@ mod tests {
         assert_eq!(hooks.len(), 2);
         assert_eq!(hooks[0].0, a);
         assert_eq!(hooks[1].0, b);
+    }
+
+    #[test]
+    fn despawn_removes_all_components() {
+        let mut w = World::new();
+        let e = w.spawn();
+        w.attach_transform(e, Transform { pos: Vec2::new(0.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(e, body(10.0, "coin", false));
+        w.set_name(e, "c".into());
+        assert!(w.alive(e));
+        w.despawn(e);
+        assert!(!w.alive(e));
+        assert!(w.transform(e).is_none());
+        assert!(w.body_of(e).is_none());
+        assert_eq!(w.count_tag("coin"), 0);
+    }
+
+    #[test]
+    fn state_is_named_and_deterministic() {
+        let mut w = World::new();
+        w.state_add("score", 5);
+        w.state_add("score", 3);
+        assert_eq!(w.state_get("score"), 8);
+        w.state_set("score", 0);
+        assert_eq!(w.state_get("score"), 0);
+        assert_eq!(w.state_get("missing"), 0);
+    }
+
+    #[test]
+    fn bounds_clamp_entity_inside() {
+        let mut w = World::new();
+        w.bounds = Some((640.0, 480.0));
+        let e = w.spawn();
+        w.attach_transform(e, Transform { pos: Vec2::new(10.0, 10.0), vel: Vec2::new(-500.0, -500.0) });
+        w.attach_sprite(e, Sprite { texture: "x".into(), tint: 0, w: 32.0, h: 32.0, frame: 0 });
+        w.step(1.0);
+        let p = w.transform(e).unwrap().pos;
+        assert!(p.x >= 16.0 - 0.001 && p.x <= 640.0, "x clamped: {}", p.x);
+        assert!(p.y >= 16.0 - 0.001 && p.y <= 480.0, "y clamped: {}", p.y);
     }
 }

@@ -11,6 +11,13 @@ let atlasTex = null, framesMap = {};
 // The scene document (structured) + named scripts. This is the user's local copy.
 let scene = null;         // { prefabs, entities }
 let scripts = {};         // name -> lua source
+// Undo/redo: snapshots of {scene, scripts} taken before each mutation.
+const undoStack = [], redoStack = [];
+function snapshot() { return JSON.stringify({ scene, scripts }); }
+function pushHistory() { undoStack.push(snapshot()); if (undoStack.length > 100) undoStack.shift(); redoStack.length = 0; }
+function restore(snap) { const o = JSON.parse(snap); scene = o.scene; scripts = o.scripts; loadScene(); syncTextarea(); selectEntity(selected); }
+function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); setStatus('undo'); }
+function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); setStatus('redo'); }
 let entityPos = [];       // {x,y,w,h} for hit-testing
 let selected = -1;
 let count = 0, framesN = 0, last = 0, acc = 0;
@@ -151,6 +158,7 @@ function fieldHolder(ent, comp, field) {
 }
 
 function setFieldByName(name, comp, field, value, type) {
+  pushHistory();
   const ent = sceneEntityByName(name);
   if (!ent) { setStatus('entity not found in scene', true); return; }
   let holder = fieldHolder(ent, comp, field);
@@ -190,6 +198,7 @@ const COMP_DEFAULTS = {
 const ALL_COMPONENTS = ['Transform', 'Sprite', 'Body', 'Script', 'PlayerController'];
 
 function addComponent(name, comp) {
+  pushHistory();
   const ent = sceneEntityByName(name); if (!ent) return;
   ent.components = ent.components || {};
   if (!ent.components[comp]) ent.components[comp] = JSON.parse(JSON.stringify(COMP_DEFAULTS[comp] || {}));
@@ -197,6 +206,7 @@ function addComponent(name, comp) {
 }
 
 function removeComponent(name, comp) {
+  pushHistory();
   const ent = sceneEntityByName(name); if (!ent) return;
   // If inherited from a prefab, override with an explicit null marker: simplest is to set own and
   // delete from own; for inherited, we shadow by setting to null and the loader skips null comps.
@@ -206,6 +216,7 @@ function removeComponent(name, comp) {
 }
 
 function deleteEntity(name) {
+  pushHistory();
   scene.entities = (scene.entities || []).filter(e => e.name !== name);
   loadScene(); selectEntity(-1); setStatus('deleted ' + name);
 }
@@ -275,6 +286,7 @@ function bindPick() {
 
 // ---- create entity (structured) ----
 function newEntity(kind) {
+  pushHistory();
   const presets = {
     player: { Transform:{x:120,y:120}, Sprite:{texture:'hero',w:40,h:40}, Body:{radius:20,tag:'player',dynamic:true}, PlayerController:{} },
     coin:   { Transform:{x:260,y:120}, Sprite:{texture:'coin',w:28,h:28}, Body:{radius:14,tag:'coin',dynamic:false}, Script:{source:'coin'} },
@@ -287,8 +299,21 @@ function newEntity(kind) {
 }
 
 // ---- JSON text editor (advanced) ----
+function exportGame() {
+  const pkg = JSON.stringify({ scripts, scene }, null, 2);
+  const blob = new Blob([pkg], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'game.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  setStatus('exported game.json (drop into dist/ to publish)');
+  window.__exported = pkg;
+}
+
 function syncTextarea() { document.getElementById('src').value = JSON.stringify({ scripts, scene }, null, 2); }
 function applyTextarea() {
+  pushHistory();
   try {
     const pkg = JSON.parse(document.getElementById('src').value);
     if (pkg.scene) scene = pkg.scene;
@@ -307,6 +332,13 @@ async function run() {
   bindInput(); bindPick();
   document.getElementById('reload').addEventListener('click', () => loadScene());
   document.getElementById('applyjson').addEventListener('click', applyTextarea);
+  document.getElementById('export').addEventListener('click', exportGame);
+  document.getElementById('undo').addEventListener('click', undo);
+  document.getElementById('redo').addEventListener('click', redo);
+  addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+  });
   document.querySelectorAll('[data-new]').forEach(b => b.addEventListener('click', () => newEntity(b.dataset.new)));
   loadScene(); syncTextarea(); selectEntity(-1);
   requestAnimationFrame(frame);
