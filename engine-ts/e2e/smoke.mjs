@@ -99,6 +99,71 @@ async function drivePlayer(page, errors, tag) {
   if (errors.length) console.error('   errors:', errors.slice(0, 5));
 }
 
+
+async function driveEditor(page, errors, tag) {
+  await page.waitForFunction(() => window.__editor && window.__editor.count > 0, null, { timeout: 8000 });
+  // place a new entity via the editor API, then confirm the count grew
+  const placed = await page.evaluate(() => {
+    const ed = window.__editor.ed;
+    const before = [...ed.game.world.iterate()].filter(e => !e.tags.has('ui')).length;
+    const e = ed.addEntity('Rect', 500, 350);
+    return { before, after: [...ed.game.world.iterate()].filter(x => !x.tags.has('ui')).length, name: e.name };
+  });
+  ok(placed.after === placed.before + 1, `${tag} place adds an entity (${placed.before} -> ${placed.after})`);
+  // select the seeded Rect and drag it
+  const box = await page.evaluate(() => {
+    const ed = window.__editor.ed;
+    const e = [...ed.game.world.iterate()].find((x) => x.name && x.name.startsWith('Rect'));
+    ed.selected = e;
+    const c = document.querySelector('canvas').getBoundingClientRect();
+    return { x: e.transform.pos.x, y: e.transform.pos.y, cw: c.width, ch: c.height, left: c.left, top: c.top };
+  });
+  const scr = (wx, wy) => ({ x: box.left + (wx / 800) * box.cw, y: box.top + (wy / 600) * box.ch });
+  const s0 = scr(box.x, box.y), s1 = scr(box.x + 100, box.y + 80);
+  await page.mouse.move(s0.x, s0.y); await page.mouse.down(); await page.waitForTimeout(60);
+  await page.mouse.move(s1.x, s1.y, { steps: 6 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(60);
+  const pos = await page.evaluate(() => { const e = window.__editor.ed.selected; return { x: e.transform.pos.x, y: e.transform.pos.y }; });
+  ok(pos.x - box.x > 60, `${tag} drag moves entity X (${box.x} -> ${Math.round(pos.x)})`);
+  ok(errors.length === 0, `${tag} no console/page errors (${errors.length})`);
+  if (errors.length) console.error('   errors:', errors.slice(0, 5));
+}
+
+async function driveUikit(page, errors, tag) {
+  await page.waitForFunction(() => window.__uidemo, null, { timeout: 8000 });
+  const before = await page.evaluate(() => ({ hover: window.__uidemo.hover, loop: window.__uidemo.loop }));
+  const box = await page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); return { cw: c.width, ch: c.height, left: c.left, top: c.top }; });
+  const scr = (wx, wy) => ({ x: box.left + (wx / 720) * box.cw, y: box.top + (wy / 560) * box.ch });
+  // drag slider to ~90%
+  const s = scr(48 + 0.9 * 272, 278);
+  await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.waitForTimeout(40); await page.mouse.move(s.x + 2, s.y); await page.mouse.up(); await page.waitForTimeout(40);
+  const afterSlider = await page.evaluate(() => window.__uidemo.hover);
+  ok(afterSlider > before.hover + 0.1, `${tag} slider drag raises the value (${before.hover.toFixed(2)} -> ${afterSlider.toFixed(2)})`);
+  // toggle the checkbox ("Loop animation" at world ~ (54,316))
+  const cb = scr(54, 316);
+  await page.mouse.move(cb.x, cb.y); await page.mouse.down(); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(40);
+  const afterCb = await page.evaluate(() => window.__uidemo.loop);
+  ok(afterCb === !before.loop, `${tag} checkbox toggles (${before.loop} -> ${afterCb})`);
+  ok(errors.length === 0, `${tag} no console/page errors (${errors.length})`);
+  if (errors.length) console.error('   errors:', errors.slice(0, 5));
+}
+
+async function driveRoundTrip(browser, base, editorPath, playerPath, tag) {
+  const edDemo = await loadDemo(browser, base, editorPath, '__editor');
+  await edDemo.page.waitForFunction(() => window.__editor && window.__editor.count > 0, null, { timeout: 8000 });
+  const exported = await edDemo.page.evaluate(() => window.__editor.serialize());
+  const edEntCount = exported.entities.length;
+  ok(edEntCount >= 2, `${tag} editor serialized a scene (${edEntCount} entities)`);
+  ok(edDemo.errors.length === 0, `${tag} editor clean (${edDemo.errors.length})`);
+  await edDemo.page.close();
+
+  const plDemo = await loadDemo(browser, base, playerPath, '__player');
+  await plDemo.page.waitForFunction(() => window.__player, null, { timeout: 8000 });
+  const loaded = await plDemo.page.evaluate((scene) => window.__player.loadScene(scene), exported);
+  ok(loaded === edEntCount, `${tag} player loaded the exported scene (${loaded} entities)`);
+  ok(plDemo.errors.length === 0, `${tag} player clean (${plDemo.errors.length})`);
+  await plDemo.page.close();
+}
+
 async function main() {
   const { server, port } = await serve(ROOT);
   const base = `http://127.0.0.1:${port}`;
@@ -114,26 +179,11 @@ async function main() {
       await page.close();
     }
 
-    // ---- editor: select + drag an entity ----
+    // ---- editor: place + select + drag ----
     {
       console.log('\n[ts-editor]');
       const { page, errors } = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
-      await page.waitForFunction(() => window.__editor && window.__editor.count > 0, null, { timeout: 8000 });
-      const box = await page.evaluate(() => {
-        const ed = window.__editor.ed;
-        const e = [...ed.game.world.iterate()].find((x) => x.name && x.name.startsWith('Rect'));
-        ed.selected = e;
-        const c = document.querySelector('canvas').getBoundingClientRect();
-        return { x: e.transform.pos.x, y: e.transform.pos.y, cw: c.width, ch: c.height, left: c.left, top: c.top };
-      });
-      const scr = (wx, wy) => ({ x: box.left + (wx / 800) * box.cw, y: box.top + (wy / 600) * box.ch });
-      const s0 = scr(box.x, box.y), s1 = scr(box.x + 100, box.y + 80);
-      await page.mouse.move(s0.x, s0.y); await page.mouse.down(); await page.waitForTimeout(60);
-      await page.mouse.move(s1.x, s1.y, { steps: 6 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(60);
-      const pos = await page.evaluate(() => { const e = window.__editor.ed.selected; return { x: e.transform.pos.x, y: e.transform.pos.y }; });
-      ok(pos.x - box.x > 60, `drag moves entity X (${box.x} -> ${Math.round(pos.x)})`);
-      ok(errors.length === 0, `no console/page errors (${errors.length})`);
-      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await driveEditor(page, errors, '[editor]');
       await page.close();
     }
 
@@ -148,71 +198,50 @@ async function main() {
     // ---- round-trip: editor export -> player load ----
     {
       console.log('\n[editor -> player round-trip]');
-      // 1) open the editor and serialize its scene
-      const edDemo = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
-      await edDemo.page.waitForFunction(() => window.__editor && window.__editor.count > 0, null, { timeout: 8000 });
-      const exported = await edDemo.page.evaluate(() => window.__editor.serialize());
-      const edEntCount = exported.entities.length;
-      ok(edEntCount >= 2, `editor serialized a scene (${edEntCount} entities)`);
-      ok(edDemo.errors.length === 0, `editor clean (${edDemo.errors.length})`);
-      await edDemo.page.close();
-
-      // 2) open the player, load that scene, confirm it took the editor's entities
-      const plDemo = await loadDemo(browser, base, 'ts-player/player.html', '__player');
-      await plDemo.page.waitForFunction(() => window.__player, null, { timeout: 8000 });
-      const loaded = await plDemo.page.evaluate((scene) => window.__player.loadScene(scene), exported);
-      ok(loaded === edEntCount, `player loaded the exported scene (${loaded} entities)`);
-      ok(plDemo.errors.length === 0, `player clean (${plDemo.errors.length})`);
-      await plDemo.page.close();
+      await driveRoundTrip(browser, base, 'ts-editor/editor.html', 'ts-player/player.html', '[dev]');
     }
 
-    // ---- uikit: slider drag changes value ----
+    // ---- uikit: slider + checkbox ----
     {
       console.log('\n[ts-uikit]');
       const { page, errors } = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
-      await page.waitForFunction(() => window.__uidemo, null, { timeout: 8000 });
-      const before = await page.evaluate(() => window.__uidemo.hover);
-      const box = await page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); return { cw: c.width, ch: c.height, left: c.left, top: c.top }; });
-      const scr = (wx, wy) => ({ x: box.left + (wx / 720) * box.cw, y: box.top + (wy / 560) * box.ch });
-      const s = scr(48 + 0.9 * 272, 278);
-      await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(s.x + 2, s.y); await page.mouse.up();
-      const hover = await page.evaluate(() => window.__uidemo.hover);
-      ok(hover > before + 0.1, `slider drag raises the value (${before.toFixed(2)} -> ${hover.toFixed(2)})`);
-      ok(errors.length === 0, `no console/page errors (${errors.length})`);
-      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await driveUikit(page, errors, '[uikit]');
       await page.close();
     }
 
     // ---- production bundles: minified/tree-shaken builds are functionally equivalent to dev ----
     {
       console.log('\n[production bundles (esbuild minified, no import map)]');
-      // cardgame-prod: full interaction (drag-play + audio)
+      // cardgame-prod: drag-play + audio
       {
         const { page, errors } = await loadDemo(browser, base, 'ts-cardgame-prod/index.html', '__cardgame');
-        const booted = await page.evaluate(() => window.__cardgame !== undefined);
-        ok(booted, 'ts-cardgame-prod: booted');
+        ok(await page.evaluate(() => window.__cardgame !== undefined), 'ts-cardgame-prod: booted');
         await driveCardgame(page, errors, '[cardgame-prod]');
         await page.close();
       }
-      // player-prod: full interaction (load scene, drag, animation frames)
+      // player-prod: scene load, hero drag, animation frames
       {
         const { page, errors } = await loadDemo(browser, base, 'ts-player-prod/index.html', '__player');
-        const booted = await page.evaluate(() => window.__player !== undefined);
-        ok(booted, 'ts-player-prod: booted');
+        ok(await page.evaluate(() => window.__player !== undefined), 'ts-player-prod: booted');
         await drivePlayer(page, errors, '[player-prod]');
         await page.close();
       }
-      // editor-prod / uikit-prod: boot + canvas + zero errors (no shared driver)
-      for (const [dir, global] of [['ts-editor-prod', '__editor'], ['ts-uikit-prod', '__uidemo']]) {
-        const { page, errors } = await loadDemo(browser, base, `${dir}/index.html`, global);
-        const booted = await page.evaluate((g) => window[g] !== undefined, global);
-        const hasCanvas = await page.evaluate(() => document.querySelectorAll('canvas').length > 0);
-        ok(booted, `${dir}: prodbundle booted (${global} present)`);
-        ok(hasCanvas, `${dir}: rendered a canvas`);
-        ok(errors.length === 0, `${dir}: no console/page errors (${errors.length})`);
-        if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      // editor-prod: place + drag
+      {
+        const { page, errors } = await loadDemo(browser, base, 'ts-editor-prod/index.html', '__editor');
+        ok(await page.evaluate(() => window.__editor !== undefined), 'ts-editor-prod: booted');
+        await driveEditor(page, errors, '[editor-prod]');
         await page.close();
       }
+      // uikit-prod: slider + checkbox
+      {
+        const { page, errors } = await loadDemo(browser, base, 'ts-uikit-prod/index.html', '__uidemo');
+        ok(await page.evaluate(() => window.__uidemo !== undefined), 'ts-uikit-prod: booted');
+        await driveUikit(page, errors, '[uikit-prod]');
+        await page.close();
+      }
+      // round-trip across the minified bundles: editor-prod export -> player-prod load
+      await driveRoundTrip(browser, base, 'ts-editor-prod/index.html', 'ts-player-prod/index.html', '[prod]');
     }
   } finally {
     await browser.close();

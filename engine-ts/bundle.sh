@@ -18,7 +18,7 @@ for e in $ENTRIES; do
   npx esbuild "dist/$e.js" \
     --bundle --minify --format=esm --target=es2020 \
     --alias:pixi.js=./node_modules/pixi.js/lib/index.mjs \
-    --outfile="$OUT/$e.min.js" \
+    --outfile="$OUT/$e.min.js" --sourcemap=external \
     --log-level=warning
   echo "  $e.min.js  $(stat -c%s "$OUT/$e.min.js") bytes"
 done
@@ -30,6 +30,25 @@ mk_prod() { # srcdir-name, entry, html-src
   rm -rf "$dir" && mkdir -p "$dir"
   # one minified bundle, no import map needed
   cp "$OUT/$entry.min.js" "$dir/app.js"
+  # external source map, rewritten so app.js points at app.js.map (debuggable minified builds)
+  if [ -f "$OUT/$entry.min.js.map" ]; then
+    node -e '
+      const fs = require("fs");
+      const [src, dst] = [process.argv[1], process.argv[2]];
+      const map = JSON.parse(fs.readFileSync(src, "utf8"));
+      map.file = "app.js";
+      fs.writeFileSync(dst, JSON.stringify(map));
+    ' "$OUT/$entry.min.js.map" "$dir/app.js.map"
+    # ensure the bundle ends with a sourceMappingURL comment pointing at app.js.map
+    node -e '
+      const fs = require("fs");
+      const f = process.argv[1];
+      let js = fs.readFileSync(f, "utf8");
+      js = js.replace(/\n?\/\/# sourceMappingURL=.*$/m, "");
+      js = js.replace(/\s*$/, "") + "\n//# sourceMappingURL=app.js.map\n";
+      fs.writeFileSync(f, js);
+    ' "$dir/app.js"
+  fi
   # rewrite the html to only load app.js (drop the import map + module src)
   node -e '
     const fs = require("fs");

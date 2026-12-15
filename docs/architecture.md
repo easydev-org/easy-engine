@@ -1045,4 +1045,9 @@ helpers and run against **both** the unbundled dev page and the minified/tree-sh
 / `ts-player-prod` bundles: drag-play (board 0->1, mana spent), audio (unlocked + oscillator), scene
 load (7 entities), hero drag, and sprite-animation frame advance — so the production bundles are proven
 functionally equivalent to the dev pages. editor-prod/uikit-prod still get boot+canvas+zero-error
-checks. 34 e2e assertions total, all green in CI.
+checks. Now the editor and UI kit are driven on their prod bundles too — place an entity + drag it
+(ts-editor-prod), drag the slider + toggle the checkbox (ts-uikit-prod), and a full export->player
+round-trip across the minified bundles (ts-editor-prod -> ts-player-prod). All four prod bundles are
+therefore functionally verified, not just smoke-checked. Bundle output also carries external source maps
+(`--sourcemap=external`, rewritten to app.js.map with a sourceMappingURL comment) so the minified
+builds are debuggable. 42 e2e assertions total, all green in CI.
