@@ -253,17 +253,17 @@ one simulated second) so releases can't silently rot.
 ## 7. Decisions & open questions
 
 **Decided (see 3a/3b):**
+- **2D-first.** Phase 1 is a 2D engine. This settles asset format (sprite atlases, not glTF for
+  gameplay) and the render library: **PixiJS 8** (2D sprites/UI, strong batching, phone-friendly).
 - Renderer = **a lightweight JS library** the Rust core calls (**path B**, see 2a). Web phase 1
-  uses a JS lib (PixiJS for 2D / OGL for 3D — pick after the 2D-vs-3D call); native phase 2 uses
-  **wgpu**. The Rust core is identical across both; the renderer is a swappable adapter.
+  uses **PixiJS**; native phase 2 uses **wgpu**. The Rust core is identical across both; the
+  renderer is a swappable adapter. (3D later = add an OGL/wgpu adapter, not a rewrite.)
 - Engine = **Rust** throughout. The JS library is only the *render* layer, never game logic.
 - Modeling/interchange = **glTF 2.0 `.glb`** for 3D; sprite atlas for 2D.
 - Engine core = **Rust, no_std, deterministic**, shared across all targets.
 
 **Still open (settle before real coding):**
-1. **2D-first or 3D-first?** — the biggest scope fork; decides asset format, renderer features,
-   editor UI, and the phone-editing UX. Recommend **2D-first** for a lightweight engine.
-2. **Scripting language** (Rust-DSL vs Luau) — designer-facing surface.
-3. **Editor document model** (CRDT framework vs custom op-log) — collab + phone editing; biggest
+1. **Scripting language** (Rust-DSL vs Luau) — designer-facing surface.
+2. **Editor document model** (CRDT framework vs custom op-log) — collab + phone editing; biggest
    schedule risk.
-4. **Android min API / Vulkan-only** — phase 2, device coverage.
+3. **Android min API / Vulkan-only** — phase 2, device coverage.

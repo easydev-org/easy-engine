@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>easy-engine — 2D first (Rust core + PixiJS)</title>
+  <style>
+    html, body { margin: 0; background: #0b0e11; color: #cfd6df; font: 14px/1.4 system-ui, sans-serif; }
+    #hud { padding: 8px 12px; }
+    canvas { display: block; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "pixi.js": "./vendor/pixi.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">easy-engine 2D proof — Rust core (wasm) driving PixiJS. <span id="stat">booting…</span></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
