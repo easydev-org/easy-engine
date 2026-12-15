@@ -113,6 +113,8 @@ pub struct World {
     pub contacts: Vec<Contact>,
     /// Named game state (score, lives, flags) that scripts can read/write. Deterministic per tick.
     pub state: BTreeMap<String, i64>,
+    /// Parent links (child -> parent). A child's Transform.pos is relative to its parent's world pos.
+    pub parents: Vec<(Entity, Entity)>,
     pub input: Input,
     /// entity whose Transform is driven by Input (a "player controller"); None disables.
     pub controlled: Option<Entity>,
@@ -159,6 +161,7 @@ impl World {
         self.scripts.retain(|(id, _)| *id != e);
         self.bodies.retain(|(id, _)| *id != e);
         self.names.retain(|(id, _)| *id != e);
+        self.parents.retain(|(id, p)| *id != e && *p != e);
         if self.controlled == Some(e) { self.controlled = None; }
     }
 
@@ -182,6 +185,44 @@ impl World {
     /// Number of live entities with a given Body tag (e.g. count remaining coins).
     pub fn count_tag(&self, tag: &str) -> usize {
         self.bodies.iter().filter(|(_, b)| b.tag == tag).count()
+    }
+
+    // ---- hierarchy ----
+    pub fn set_parent(&mut self, child: Entity, parent: Entity) {
+        if child == parent { return; }
+        // prevent cycles: parent must not be a descendant of child
+        let mut cur = parent;
+        let mut guard = 0;
+        while guard < 256 {
+            if cur == child { return; } // would create a cycle
+            match self.parent_of(cur) { Some(p) => cur = p, None => break }
+            guard += 1;
+        }
+        self.parents.retain(|(c, _)| *c != child);
+        self.parents.push((child, parent));
+    }
+    pub fn clear_parent(&mut self, child: Entity) {
+        self.parents.retain(|(c, _)| *c != child);
+    }
+    pub fn parent_of(&self, e: Entity) -> Option<Entity> {
+        self.parents.iter().find(|(c, _)| *c == e).map(|(_, p)| *p)
+    }
+    pub fn children_of(&self, p: Entity) -> Vec<Entity> {
+        self.parents.iter().filter(|(_, par)| *par == p).map(|(c, _)| *c).collect()
+    }
+
+    /// World position of `e`: its local Transform.pos composed with all ancestors' local positions.
+    pub fn world_pos(&self, e: Entity) -> Vec2 {
+        let mut pos = self.transform(e).map(|t| t.pos).unwrap_or(Vec2::new(0.0, 0.0));
+        let mut cur = e;
+        let mut guard = 0;
+        while let Some(p) = self.parent_of(cur) {
+            if let Some(pt) = self.transform(p) { pos = pos.add(pt.pos); }
+            cur = p;
+            guard += 1;
+            if guard > 256 { break; }
+        }
+        pos
     }
 
     pub fn transform(&self, e: Entity) -> Option<&Transform> {
@@ -234,8 +275,15 @@ impl World {
 
         // 2b. clamp inside world bounds (each entity by its sprite half-size, else its body radius)
         if let Some((bw, bh)) = self.bounds {
-            for (e, t) in &mut self.transforms {
+            let child_set: alloc::vec::Vec<bool> = {
+                let mut v = alloc::vec::Vec::new();
+                for (id, _) in &self.transforms { v.push(self.parent_of(*id).is_some()); }
+                v
+            };
+            for (idx, (e, t)) in self.transforms.iter_mut().enumerate() {
                 let e = *e;
+                if child_set[idx] { continue; } // children follow their parent's world pos
+
                 let half = self.sprites.iter().find(|(id, _)| *id == e)
                     .map(|(_, s)| (s.w * 0.5, s.h * 0.5))
                     .or_else(|| self.bodies.iter().find(|(id, _)| *id == e).map(|(_, b)| (b.radius, b.radius)))
@@ -258,8 +306,8 @@ impl World {
                     continue;
                 }
                 let (eb, bb) = (self.bodies[j].0, self.bodies[j].1.clone());
-                let pa = match self.transform(ea) { Some(t) => t.pos, None => continue };
-                let pb = match self.transform(eb) { Some(t) => t.pos, None => continue };
+                let pa = self.world_pos(ea);
+                let pb = self.world_pos(eb);
                 let min = ba.radius + bb.radius;
                 let d = pa.dist(pb);
                 if d < min && d > 0.0001 {
@@ -268,6 +316,7 @@ impl World {
                     let ny = (pa.y - pb.y) / d;
                     let push = min - d;
                     if let Some(t) = self.transform_mut(ea) {
+                        // push in LOCAL space (parent offset is constant, so world moves by the same delta)
                         t.pos = Vec2::new(t.pos.x + nx * push, t.pos.y + ny * push);
                     }
                     self.contacts.push(Contact {
@@ -422,5 +471,44 @@ mod tests {
         let p = w.transform(e).unwrap().pos;
         assert!(p.x >= 16.0 - 0.001 && p.x <= 640.0, "x clamped: {}", p.x);
         assert!(p.y >= 16.0 - 0.001 && p.y <= 480.0, "y clamped: {}", p.y);
+    }
+
+    #[test]
+    fn world_pos_composes_hierarchy() {
+        let mut w = World::new();
+        let parent = w.spawn();
+        w.attach_transform(parent, Transform { pos: Vec2::new(100.0, 50.0), vel: Vec2::new(0.0, 0.0) });
+        let child = w.spawn();
+        w.attach_transform(child, Transform { pos: Vec2::new(10.0, 5.0), vel: Vec2::new(0.0, 0.0) });
+        w.set_parent(child, parent);
+        let p = w.world_pos(child);
+        assert_eq!((p.x, p.y), (110.0, 55.0));
+        // move parent -> child world pos follows
+        w.transform_mut(parent).unwrap().pos = Vec2::new(200.0, 100.0);
+        let p2 = w.world_pos(child);
+        assert_eq!((p2.x, p2.y), (210.0, 105.0));
+    }
+
+    #[test]
+    fn set_parent_rejects_cycles() {
+        let mut w = World::new();
+        let a = w.spawn();
+        let b = w.spawn();
+        w.set_parent(b, a); // a -> b
+        w.set_parent(a, b); // would cycle; must be ignored
+        assert_eq!(w.parent_of(a), None);
+        assert_eq!(w.parent_of(b), Some(a));
+    }
+
+    #[test]
+    fn despawn_clears_parent_links() {
+        let mut w = World::new();
+        let p = w.spawn();
+        let c = w.spawn();
+        w.attach_transform(p, Transform { pos: Vec2::new(0.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_transform(c, Transform { pos: Vec2::new(0.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.set_parent(c, p);
+        w.despawn(p);
+        assert_eq!(w.parent_of(c), None, "child becomes root when parent is despawned");
     }
 }

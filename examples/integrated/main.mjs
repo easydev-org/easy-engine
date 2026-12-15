@@ -221,6 +221,15 @@ function deleteEntity(name) {
   loadScene(); selectEntity(-1); setStatus('deleted ' + name);
 }
 
+function setParent(childName, parentName) {
+  pushHistory();
+  const ent = sceneEntityByName(childName);
+  if (!ent) return;
+  if (parentName) ent.parent = parentName; else delete ent.parent;
+  loadScene(); selectEntity(selected);
+  setStatus(parentName ? childName + " -> parent " + parentName : childName + " unparented");
+}
+
 function selectEntity(i) {
   selected = i;
   const panel = document.getElementById('inspector');
@@ -259,7 +268,14 @@ function selectEntity(i) {
     ? `<div class="addrow">add: ${missing.map(c => `<button class="mini add" data-add="${c}">+${c}</button>`).join(' ')}</div>`
     : '';
 
-  panel.innerHTML = `<div class="entname">#${j.id} ${j.name}<button class="mini entdel" data-entdel="${j.name}" title="delete entity">🗑</button></div>${compHtml}${addHtml}`;
+  const others = (scene.entities || []).map(e => e.name).filter(n => n && n !== j.name);
+  const curParent = (ent && ent.parent) || "";
+  const parentRow = `<div class="parentrow">parent:
+    <select data-parent="${j.name}">
+      <option value=""${curParent === "" ? " selected" : ""}>(none)</option>
+      ${others.map(n => `<option value="${n}"${n === curParent ? " selected" : ""}>${n}</option>`).join("")}
+    </select></div>`;
+  panel.innerHTML = `<div class="entname">#${j.id} ${j.name}<button class="mini entdel" data-entdel="${j.name}" title="delete entity">🗑</button></div>${parentRow}${compHtml}${addHtml}`;
 
   panel.querySelectorAll('input[data-field]').forEach(inp => {
     inp.addEventListener('change', () => {
@@ -271,6 +287,8 @@ function selectEntity(i) {
   });
   panel.querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', () => removeComponent(j.name, b.dataset.del)));
   panel.querySelectorAll('button[data-add]').forEach(b => b.addEventListener('click', () => addComponent(j.name, b.dataset.add)));
+  const psel = panel.querySelector('select[data-parent]');
+  if (psel) psel.addEventListener('change', () => setParent(psel.dataset.parent, psel.value));
   const entDel = panel.querySelector('button[data-entdel]');
   if (entDel) entDel.addEventListener('click', () => deleteEntity(entDel.dataset.entdel));
   panel.querySelectorAll('textarea[data-script]').forEach(ta => {

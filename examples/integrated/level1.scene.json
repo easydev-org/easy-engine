@@ -154,6 +154,21 @@
           "dynamic": false
         }
       }
+    },
+    {
+      "name": "wall1_flag",
+      "parent": "wall1",
+      "components": {
+        "Transform": {
+          "x": 0,
+          "y": -60
+        },
+        "Sprite": {
+          "texture": "gem",
+          "w": 20,
+          "h": 20
+        }
+      }
     }
   ],
   "bounds": [

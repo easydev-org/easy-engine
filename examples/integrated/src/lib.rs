@@ -97,6 +97,15 @@ fn make_lua() -> Lua {
     let _ = lua.globals().set("entity_name", lua.create_function(|_, e: u32| {
         Ok(with_world(|w| w.name_of(e).map(|s| s.to_string())).unwrap_or_default())
     }).unwrap());
+    let _ = lua.globals().set("set_parent", lua.create_function(|_, (c, p): (u32, u32)| {
+        with_world(|w| w.set_parent(c, p)); Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("world_x", lua.create_function(|_, e: u32| {
+        Ok(with_world(|w| w.world_pos(e).x as f64))
+    }).unwrap());
+    let _ = lua.globals().set("world_y", lua.create_function(|_, e: u32| {
+        Ok(with_world(|w| w.world_pos(e).y as f64))
+    }).unwrap());
     let _ = lua.globals().set("print", lua.create_function(|_, args: Variadic<mlua::Value>| {
         let mut buf = String::new();
         for (k, v) in args.iter().enumerate() { if k > 0 { buf.push('\t'); } buf.push_str(&v.to_string()?); }
@@ -180,6 +189,8 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
         if bw > 0.0 && bh > 0.0 { with_world(|w| w.bounds = Some((bw, bh))); }
     }
 
+    let mut pending_parents: Vec<(u32, String)> = Vec::new();
+    let mut name_to_id: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
     for ent in &entities {
         let name = ent.get("name").and_then(|v| v.as_str()).unwrap_or("");
         // build the component map: start from a prefab (by `from`) if present, then override
@@ -195,6 +206,10 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
 
         let e = with_world(|w| w.spawn());
         with_world(|w| w.set_name(e, name.to_string()));
+        if !name.is_empty() { name_to_id.insert(name.to_string(), e); }
+        if let Some(p) = ent.get("parent").and_then(|v| v.as_str()) {
+            if !p.is_empty() { pending_parents.push((e, p.to_string())); }
+        }
 
         if let Some(t) = comps.get("Transform").and_then(|v| v.as_object()) {
             let g = |k: &str| t.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
@@ -230,6 +245,12 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
         spawned += 1;
     }
 
+    // second pass: resolve parent links by name
+    for (child, pname) in pending_parents {
+        if let Some(pid) = name_to_id.get(&pname).copied() {
+            with_world(|w| w.set_parent(child, pid));
+        }
+    }
     let _ = lua.globals().set("__updates", updates);
     unsafe { LUA = Some(lua); }
     spawned
@@ -272,11 +293,11 @@ fn entity_exists(i: usize) -> bool {
 }
 #[no_mangle]
 pub extern "C" fn body_x(i: usize) -> f32 {
-    if !entity_exists(i) { return 0.0; } with_world(|w| w.transform(i as u32).map(|t| t.pos.x)).unwrap_or(0.0)
+    if !entity_exists(i) { return 0.0; } with_world(|w| w.world_pos(i as u32).x)
 }
 #[no_mangle]
 pub extern "C" fn body_y(i: usize) -> f32 {
-    if !entity_exists(i) { return 0.0; } with_world(|w| w.transform(i as u32).map(|t| t.pos.y)).unwrap_or(0.0)
+    if !entity_exists(i) { return 0.0; } with_world(|w| w.world_pos(i as u32).y)
 }
 #[no_mangle]
 pub extern "C" fn body_w(i: usize) -> f32 {
@@ -458,5 +479,18 @@ mod tests {
     #[test]
     fn bad_json_returns_error() {
         assert_eq!(load("not json"), -1);
+    }
+
+    #[test]
+    fn loader_sets_parent_by_name_and_world_pos() {
+        let json = r#"{ "scene": { "entities": [
+          { "name":"parent", "components": { "Transform": {"x":100,"y":50} } },
+          { "name":"child", "parent":"parent", "components": { "Transform": {"x":10,"y":5} } } ] } }"#;
+        let n = load(json);
+        assert_eq!(n, 2);
+        // child is entity 1; its world pos = 110,55
+        let p = with_world(|w| w.world_pos(1));
+        assert_eq!((p.x, p.y), (110.0, 55.0));
+        assert_eq!(with_world(|w| w.parent_of(1)), Some(0));
     }
 }

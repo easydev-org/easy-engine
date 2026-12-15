@@ -625,3 +625,33 @@ Ctrl/Cmd+Shift+Z. Verified: add coin 9→10, undo→9, redo→10.
 Parent-child transforms, tilemaps, audio, spritesheet animation playback, and a desktop/Android host
 (all out of the web-publish scope). The web loop — author → export → publish → play (win/lose) — is
 closed and verified.
+
+## 19. Transform hierarchy (parent / child)
+
+The core of a real object system: entities can be parented, and a child's Transform is stored
+**local** to its parent. World positions compose up the chain.
+
+### Engine (engine-core)
+- `World::set_parent(child, parent)` — rejects self and cycles (walks the ancestor chain).
+  `clear_parent`, `parent_of`, `children_of`.
+- `World::world_pos(e)` — local pos + all ancestors' local pos (bounded loop, cycle-safe).
+- `despawn(e)` also clears any parent links (children become roots).
+- Collisions compare **world** positions; bounds-clamp applies to **roots only** (children follow).
+- +3 tests (compose, reject cycles, despawn clears links) → **13 engine-core tests**.
+
+### Scene format / host
+- Entity may carry `"parent": "<name>"`. The loader is two-pass: spawn all, then resolve parent
+  links by name (so declaration order doesn't matter).
+- wasm: Lua `set_parent(c,p)`, `world_x(e)`, `world_y(e)`; `body_x/body_y` now return **world**
+  positions so the renderer places children correctly.
+- +1 loader test (parenting by name → world pos) → **5 integrated tests**.
+
+### Editor
+- Selecting an entity shows a **parent** dropdown (all other entities + "(none)"); changing it writes
+  `ent.parent` structurally and reloads. Verified in-browser.
+
+### Verified (Node on published dist + real headless Chrome)
+- Static: flag parented to wall1 at local (0,-60) → world (320,100) = wall1 (320,160)+offset. PASS.
+- Moving parent: parent 100→130 over 30 ticks; child stays at parent+10 = 140 (tracks). PASS.
+- Browser: the child gem renders above the crate at (320,100). Editor dropdown: player→parent wall1
+  recorded in the scene. engine-core 13 tests, integrated 5 tests.
