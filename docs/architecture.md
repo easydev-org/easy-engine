@@ -1291,6 +1291,10 @@ Locales also **persist across reload**: `I18n` accepts a `storageKey` (+ injecta
 valid persisted locale on construction (else initial/base) and writes it back on `setLocale`. All four demos
 use `easy-engine:locale`, so the selected locale (and RTL direction) survives a reload; e2e `[locale
 persistence]` sets Arabic, reloads, and asserts locale+rtl survive on the dev page and ts-uikit-prod.
+DOM overlays are screen-reader friendly: the UI-kit text input uses `role="textbox"` + a localized
+`aria-label` (new `ariaLabel` option), and the player confirmation line is a polite live region
+(`role="status"` / `aria-live="polite"` / `aria-atomic`). e2e `[aria overlays]` asserts these attributes and
+that the live text updates on save, on the dev pages and the uikit/player minified bundles.
 - 153 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 

@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### ARIA / screen-reader coverage for DOM overlays
+- The UI-kit DOM text input now carries proper ARIA: `role="textbox"` + a localized `aria-label`
+  (new `ariaLabel` textInput option; ui-demo passes the localized "name" label). The player confirmation
+  line is a polite live region (`role="status"`, `aria-live="polite"`, `aria-atomic="true"`) so save/rebind
+  confirmations are announced to screen readers.
+- e2e `[aria overlays]` asserts the input's role+aria-label and the player live-region attributes + that the
+  live text updates on save, on the dev pages AND ts-uikit-prod / ts-player-prod minified bundles.
+
 ### Locale persistence across reload
 - `I18n` gains optional persistence: `storageKey` (+ injectable `storage` `LocaleStorage`). On construction it
   restores a persisted locale if valid (else initial/base); `setLocale` writes it back. Defaults to

@@ -790,6 +790,36 @@ async function main() {
       } finally { wss.close(); }
     }
 
+    // ---- ARIA / screen-reader attributes on DOM overlays ----
+    {
+      console.log('\n[aria overlays]');
+      // UI-kit text input: role=textbox + aria-label
+      const { page, errors } = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
+      await page.waitForFunction(() => window.__uidemo, null, { timeout: 8000 });
+      await page.waitForTimeout(120);
+      const inpAria = await page.evaluate(() => {
+        const el = document.querySelector('input');
+        return el ? { role: el.getAttribute('role'), label: el.getAttribute('aria-label') } : null;
+      });
+      ok(inpAria && inpAria.role === 'textbox' && !!inpAria.label, `UI-kit input has role=textbox + aria-label (${inpAria && inpAria.role}/${inpAria && inpAria.label})`);
+      await page.close();
+
+      // player confirmation line: role=status + aria-live=polite, and it updates on save
+      const { page: pl, errors: plErr } = await loadDemo(browser, base, 'ts-player/player.html', '__player');
+      await pl.waitForFunction(() => window.__player && window.__player.save, null, { timeout: 8000 });
+      const live = await pl.evaluate(() => {
+        const c = document.getElementById('confirm');
+        return c ? { role: c.getAttribute('role'), live: c.getAttribute('aria-live'), atomic: c.getAttribute('aria-atomic') } : null;
+      });
+      ok(live && live.role === 'status' && live.live === 'polite', `player confirmation is an aria-live region (${live && live.role}/${live && live.live})`);
+      await pl.evaluate(() => window.__player.save());
+      const liveText = await pl.evaluate(() => (document.getElementById('confirm') || {}).textContent || '');
+      ok(liveText.length > 0, `player confirmation live-region text updates on save (${JSON.stringify(liveText)})`);
+      await pl.evaluate(() => window.__player.clearSave());
+      ok(plErr.length === 0, `player no console errors (${plErr.length})`);
+      await pl.close();
+    }
+
     // ---- production bundles: minified/tree-shaken builds are functionally equivalent to dev ----
     {
       console.log('\n[production bundles (esbuild minified, no import map)]');
@@ -996,6 +1026,23 @@ async function main() {
           ok(errors.length === 0, `[uikit-prod] net no console/page errors (${errors.length})`);
           await page.close();
         } finally { wss.close(); }
+      }
+
+      // ARIA on minified DOM overlays: uikit-prod input aria-label + player-prod live region
+      {
+        const { page } = await loadDemo(browser, base, 'ts-uikit-prod/index.html', '__uidemo');
+        await page.waitForFunction(() => window.__uidemo, null, { timeout: 8000 });
+        await page.waitForTimeout(120);
+        const ia = await page.evaluate(() => { const e = document.querySelector('input'); return e ? { role: e.getAttribute('role'), label: e.getAttribute('aria-label') } : null; });
+        ok(ia && ia.role === 'textbox' && !!ia.label, `[uikit-prod] input has ARIA role/aria-label on the minified bundle (${ia && ia.role}/${ia && ia.label})`);
+        await page.close();
+      }
+      {
+        const { page } = await loadDemo(browser, base, 'ts-player-prod/index.html', '__player');
+        await page.waitForFunction(() => window.__player, null, { timeout: 8000 });
+        const la = await page.evaluate(() => { const c = document.getElementById('confirm'); return c ? { role: c.getAttribute('role'), live: c.getAttribute('aria-live') } : null; });
+        ok(la && la.role === 'status' && la.live === 'polite', `[player-prod] aria-live confirmation on the minified bundle (${la && la.role}/${la && la.live})`);
+        await page.close();
       }
 
       // round-trip across the minified bundles: editor-prod export -> player-prod load

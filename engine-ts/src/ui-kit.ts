@@ -299,7 +299,7 @@ export class Ui {
    * Text input via a DOM <input> overlay positioned over the canvas. Reliable for IME/CJK/paste.
    * Returns the current string. Focus is managed automatically; call every frame with the same rect.
    */
-  textInput(x: number, y: number, w: number, h: number, value: string, o: { z?: number; id?: string; placeholder?: string; maxLen?: number } = {}): string {
+  textInput(x: number, y: number, w: number, h: number, value: string, o: { z?: number; id?: string; placeholder?: string; maxLen?: number; ariaLabel?: string } = {}): string {
     const id = o.id ?? `ti@${x},${y}`;
     const p = this.input.pointer;
     const over = p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
@@ -308,6 +308,9 @@ export class Ui {
     if (!dom) {
       const el = document.createElement('input');
       el.type = 'text';
+      // accessibility: a real, labelled form control (focusable + screen-reader announced)
+      el.setAttribute('role', 'textbox');
+      el.setAttribute('aria-label', o.ariaLabel ?? 'text input');
       el.style.position = 'absolute';
       el.style.boxSizing = 'border-box';
       el.style.border = '1px solid #2b3644';
@@ -327,6 +330,7 @@ export class Ui {
     }
     const el = dom!;
     if (o.placeholder !== undefined) el.placeholder = o.placeholder;
+    if (o.ariaLabel !== undefined) el.setAttribute('aria-label', o.ariaLabel);
     // controlled value: if the caller's value differs from what the DOM holds (e.g. a different
     // entity is selected) and the field isn't focused, refresh the DOM to match.
     if (document.activeElement !== el) {

@@ -74,6 +74,10 @@ async function main() {
   // localized confirmation line for save/rebind actions
   const confirm = document.createElement('div');
   confirm.id = 'confirm';
+  // accessibility: a polite live region so save/rebind confirmations are announced to screen readers
+  confirm.setAttribute('role', 'status');
+  confirm.setAttribute('aria-live', 'polite');
+  confirm.setAttribute('aria-atomic', 'true');
   confirm.style.cssText = 'position:fixed;left:10px;top:8px;font:12px system-ui;color:#7ee787;pointer-events:none;z-index:5';
   document.body.appendChild(confirm);
   let confirmTimer = 0;

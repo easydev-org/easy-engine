@@ -85,7 +85,7 @@ class UiDemo {
             this.quality = q;
         // text input (DOM overlay)
         ui.text(48, 416, t('name'), { size: 13, anchorX: 0, anchorY: 0.5 });
-        this.name = ui.textInput(48, 430, 272, 34, this.name, { id: 'name', placeholder: 'Type a name…', maxLen: 20 });
+        this.name = ui.textInput(48, 430, 272, 34, this.name, { id: 'name', placeholder: 'Type a name…', maxLen: 20, ariaLabel: t('name') });
         // actions
         if (ui.button(48, 486, 130, 36, t('showToast')))
             this.say(t('toast'));
