@@ -149,7 +149,8 @@ function frame(now) {
     }
     if (n > 0) ex.clear_sounds();
   }
-  for (let i = 0; i < count; i++) {
+  const liveCount = Number(ex.body_count()); // re-read each frame so dynamically spawned entities render
+  for (let i = 0; i < liveCount; i++) {
     if (!Number(ex.entity_alive(i))) { const dd = sprites.get(i); if (dd) dd.disp.visible = false; continue; }
     if (ex.has_sprite && !Number(ex.has_sprite(i))) { const dd = sprites.get(i); if (dd) dd.disp.visible = false; continue; }
     let d = sprites.get(i);
@@ -174,7 +175,7 @@ function frame(now) {
     for (const l of tileLayers) { l.x = -cx; l.y = -cy; }
   }
   // draw text labels (cards, stats, HUD). Lazily create a PIXI.Text per entity that has text.
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < liveCount; i++) {
     const has = ex.has_text ? Number(ex.has_text(i)) : 0;
     let t = textSprites.get(i);
     if (!has) { if (t) { t.visible = false; } continue; }

@@ -1,0 +1,14 @@
+{
+  "prefabs": {},
+  "entities": [
+    {
+      "name": "director",
+      "components": {
+        "Transform": { "x": 0, "y": 0 },
+        "Script": { "source": "cards_engine" }
+      }
+    }
+  ],
+  "bounds": [960, 720],
+  "camera": { "x": 0, "y": 0, "view": [960, 720] }
+}

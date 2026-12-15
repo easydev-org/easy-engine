@@ -878,3 +878,51 @@ The card demo renders the title, three cards with **Fireball 4 / Shield 2 / Heal
 Still needed on the frontend: structured state (hand/board lists, not just i64), tween/sequence
 animation (draw/flip/damage popups), and a network client (WebSocket to the server). Text + pointer
 are the enabling primitives; this section establishes them.
+
+## 31. Engine-driven card game (wasm owns the state, PixiJS only renders)
+
+Proves the engine can host a card-game frontend, not just a platformer.
+
+### What "engine-driven" means here
+The whole card-battle **model and layout live in Lua running inside the wasm engine**. A single
+`director` entity's `update(e,dt)` owns hand/board/hp/mana/turn and, every tick, materialises it into
+engine entities (one Sprite plate + Text labels per card / minion / hero), repositioning them. The JS
+renderer (`player.mjs`) only reads `body_x/body_y/body_tex/body_tint/text_of/text_size/...` and draws
+them with PixiJS — exactly the same path as the platformer. So this is the engine actually driving
+the card game, unlike `examples/cardgame/` which skipped wasm.
+
+### Engine primitives added for dynamic UI (Lua-exposed)
+- `spawn()` — create an entity at runtime (card game spawns dozens per frame into a reused pool).
+- `set_pos(e,x,y)` — set/move an entity (attaches a Transform if missing).
+- `set_sprite(e,tex,w,h)`, `set_tint(e,color)`, `set_z(e,z)` — author a sprite box at runtime.
+- `text_show(e,str,size,color,z,ax,ay)` — attach-or-mutate a Text (no duplicates on reused slots).
+- `ent_hide(e)` — hide a pooled slot (sprite w/h=0, text cleared).
+- `entity_at(x,y)` — topmost entity under a point (hit-test for clicks).
+- Pointer `down`/`up` are now **consumed after scripts run each tick**, so `pointer_down()` is a true
+  one-tick edge event (otherwise every tick would re-fire a click).
+
+### Renderer fix
+`player.mjs` previously iterated `0..count` with `count` fixed at load time. It now re-reads
+`body_count()` each frame and skips dead entities, so **dynamically spawned** cards render. (Platformer
+unaffected: ids are contiguous there.)
+
+### Card scene
+`cards_engine.scene.json` = one `director` entity with `Script.source = cards_engine`.
+`cards_engine.lua` = the whole game: deck/shuffle/draw, mana growth, minion/attack/spell, enemy AI,
+turn flow, win/lose, click routing (`on_click` via `pointer_down`+`pointer_x/y`), and per-frame
+layout. Laid out for the player's fixed 640×480 viewport.
+
+### Verified
+- Node (headless wasm): after 1 tick the engine spawns 28 entities (27 sprites + 21 texts); labels are
+  the real hand/heroes/mana (Wolf 2/2 cost1, Golem 5/6 cost4, Heal 4, Bolt DMG2, both heroes 30).
+- Node: clicking a hand card at its world position plays a minion onto the board (Wolf appears,
+  mana 1→0) — all handled inside wasm/Lua.
+- Real headless Chrome (`dist/index.html?game=cards_engine.game.json`): the board renders — enemy
+  hero top, you + mana bottom-left, a 4-card hand with names/stats/cost, End Turn; clicking Wolf puts
+  a 2/2 Wolf on the board and drops mana to 0.
+
+### Known polish gaps (honest)
+Card plates are tinted `crate` textures with separate text labels layered on top, so the art is
+placeholder and some label/plate overlap reads roughly. Next: draw proper card frames (a rounded
+rect graphic, not a tinted crate), tighten label anchoring, and add tweened movement (draw/flip/attack)
+— the remaining animation primitive.

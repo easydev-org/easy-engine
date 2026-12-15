@@ -112,6 +112,73 @@ fn make_lua() -> Lua {
         with_world(|w| { if let Some(t) = w.text_mut(e) { t.content = s; } });
         Ok(())
     }).unwrap());
+    // ---- dynamic entity authoring for the card game: spawn / position / sprite / text ----
+    let _ = lua.globals().set("spawn", lua.create_function(|_, ()| {
+        Ok(with_world(|w| w.spawn()))
+    }).unwrap());
+    let _ = lua.globals().set("set_pos", lua.create_function(|_, (e, x, y): (u32, f64, f64)| {
+        with_world(|w| {
+            if let Some(t) = w.transform_mut(e) {
+                t.pos.x = x as f32; t.pos.y = y as f32;
+            } else {
+                w.attach_transform(e, Transform { pos: Vec2::new(x as f32, y as f32), vel: Vec2::new(0.0, 0.0) });
+            }
+        });
+        Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("set_sprite", lua.create_function(|_, (e, tex, w_, h_): (u32, String, f64, f64)| {
+        with_world(|w| {
+            if let Some(sp) = w.sprite_mut(e) {
+                sp.texture = tex; sp.w = w_ as f32; sp.h = h_ as f32;
+            } else {
+                w.attach_sprite(e, Sprite { texture: tex, tint: 0xffffff, w: w_ as f32, h: h_ as f32,
+                    frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0 });
+            }
+        });
+        Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("set_tint", lua.create_function(|_, (e, c): (u32, u32)| {
+        with_world(|w| { if let Some(sp) = w.sprite_mut(e) { sp.tint = c; } });
+        Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("set_z", lua.create_function(|_, (e, z): (u32, i32)| {
+        with_world(|w| { if let Some(sp) = w.sprite_mut(e) { sp.z = z; } });
+        Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("text_new", lua.create_function(|_, (e, s, size, color): (u32, String, f64, u32)| {
+        with_world(|w| {
+            w.attach_text(e, Text { content: s, size: size as f32, color, anchor_x: 0.5, anchor_y: 0.5, z: 50 });
+        });
+        Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("entity_at", lua.create_function(|_, (x, y): (f64, f64)| {
+        Ok(with_world(|w| w.hit_test(x as f32, y as f32).map(|e| e as i64).unwrap_or(-1)))
+    }).unwrap());
+    // text_show: attach a Text if none, else mutate it in place (avoids duplicate text on reused slots)
+    let _ = lua.globals().set("text_show", lua.create_function(|_, (e, str, size, color, z, ax, ay): (u32, String, f64, u32, i32, f64, f64)| {
+        with_world(|w| {
+            if w.text(e).is_some() {
+                if let Some(t) = w.text_mut(e) {
+                    t.content = str; t.size = size as f32; t.color = color; t.z = z;
+                    t.anchor_x = ax as f32; t.anchor_y = ay as f32;
+                }
+            } else {
+                w.attach_text(e, Text { content: str, size: size as f32, color, anchor_x: ax as f32, anchor_y: ay as f32, z });
+            }
+        });
+        Ok(())
+    }).unwrap());
+    // ent_hide: hide both sprite and text of a slot (kept alive for reuse)
+    let _ = lua.globals().set("ent_hide", lua.create_function(|_, e: u32| {
+        with_world(|w| {
+            if let Some(sp) = w.sprite_mut(e) { sp.w = 0.0; sp.h = 0.0; }
+            if let Some(t) = w.text_mut(e) { t.content = String::new(); }
+        });
+        Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("ent_has_sprite", lua.create_function(|_, e: u32| {
+        Ok(with_world(|w| w.sprite(e).is_some()))
+    }).unwrap());
     let _ = lua.globals().set("pointer_x", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.x as f64))).unwrap());
     let _ = lua.globals().set("pointer_y", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.y as f64))).unwrap());
     let _ = lua.globals().set("pointer_down", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.down))).unwrap());
@@ -417,6 +484,8 @@ pub extern "C" fn tick(dt: f32) {
             }
         }
     }
+    // pointer press/release are edge events: consume them so scripts see them for exactly one tick
+    with_world(|w| { w.pointer.down = false; w.pointer.up = false; });
 }
 
 /// wasm export: JS pushes keyboard state each frame.
