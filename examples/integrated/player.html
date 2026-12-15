@@ -7,7 +7,7 @@
   <style>
     html, body { margin: 0; height: 100%; background: #0b0e11; color: #e6edf3; font: 15px/1.4 system-ui, sans-serif; overflow: hidden; }
     #wrap { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
-    #stage { position: relative; }
+    #stage { position: relative; transform-origin: center center; }
     #hud { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between;
            font-weight: 600; text-shadow: 0 1px 3px #000; pointer-events: none; }
     #banner { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
@@ -26,6 +26,14 @@
       <div id="banner"><h1>You win!</h1><button id="again">Play again</button></div>
     </div>
   </div>
+  <script>
+    function scaleToFit() {
+      const s = document.getElementById('stage');
+      const k = Math.min(innerWidth / 640, innerHeight / 480);
+      s.style.transform = 'scale(' + k + ')';
+    }
+    addEventListener('resize', scaleToFit); scaleToFit();
+  </script>
   <script type="module" src="./player.mjs"></script>
 </body>
 </html>

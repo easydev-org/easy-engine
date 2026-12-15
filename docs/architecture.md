@@ -760,3 +760,9 @@ the host drains the queue each frame and plays it. This keeps the engine determi
 ### Verified (published dist, Node)
 Placing the player on a coin and ticking queues exactly one `"coin"` sound event
 (`sound_count=1`, `sound_name="coin"`). Browser loads with the audio path wired (no JS errors).
+
+## 26. Viewport scaling
+
+The player (and the published game) now scales the fixed 640×480 stage to fill the browser while
+preserving aspect ratio (`transform: scale(min(innerW/640, innerH/480))`, recomputed on resize).
+Previously the canvas sat small in the center; now it letterboxes cleanly to any window/phone size.
