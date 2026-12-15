@@ -17,6 +17,7 @@ async function bootPixi() {
   app = new PIXI.Application();
   await app.init({ width: W, height: H, background: '#0b0e11', antialias: true });
   document.getElementById('stage').appendChild(app.canvas);
+  app.stage.sortableChildren = true;
 }
 async function loadAtlas() {
   try {
@@ -106,6 +107,7 @@ function frame(now) {
     if (d.isSprite) { d.disp.width = w; d.disp.height = h; d.disp.visible = w > 0.5; }
     else { d.disp.clear(); if (w > 0.5) d.disp.rect(-w/2, -h/2, w, h).fill(ex.body_tint(i) >>> 0); }
     d.disp.x = ex.body_x(i) - (ex.camera_x?ex.camera_x():0); d.disp.y = ex.body_y(i) - (ex.camera_y?ex.camera_y():0);
+    d.disp.zIndex = ex.body_z ? ex.body_z(i) : 0;
   }
   framesN++;
   if (framesN % 6 === 0) hud();

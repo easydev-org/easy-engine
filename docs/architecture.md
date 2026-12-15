@@ -720,3 +720,10 @@ returns the minimal separating normal + depth:
 ### Verified (published dist)
 Player (circle r20) driven right into a box wall (hw32 at x=200, left face 168) stops at **x=148**
 (= 168 − radius), i.e. blocked, not passed through. Scene crates collide as boxes.
+
+## 23. Draw order (z)
+
+`Sprite.z: i32` — higher draws on top. Loader reads `z`; `entity_json` exposes it; wasm exports
+`body_z(i)`. The PixiJS stage sets `sortableChildren = true` and each sprite `zIndex = body_z(i)`,
+so overlap order is data-driven (e.g. the animated sparkle draws above coins). Scene entities carry
+`z` (sparkle 10, coins 5).

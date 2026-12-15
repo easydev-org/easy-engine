@@ -71,8 +71,10 @@ pub struct Sprite {
     pub fps: Scalar,
     /// seconds accumulated toward the next frame advance.
     pub frame_time: Scalar,
-}
+    /// draw order (higher draws on top). Used by the renderer.
+    pub z: i32,
 
+}
 /// A script hook: the host binds a Lua chunk and invokes `on_update` each tick.
 #[derive(Clone, Debug)]
 pub struct Script {
@@ -543,7 +545,7 @@ mod tests {
         w.bounds = Some((640.0, 480.0));
         let e = w.spawn();
         w.attach_transform(e, Transform { pos: Vec2::new(10.0, 10.0), vel: Vec2::new(-500.0, -500.0) });
-        w.attach_sprite(e, Sprite { texture: "x".into(), tint: 0, w: 32.0, h: 32.0, frame: 0, frames: 0, fps: 0.0, frame_time: 0.0 });
+        w.attach_sprite(e, Sprite { texture: "x".into(), tint: 0, w: 32.0, h: 32.0, frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0 });
         w.step(1.0);
         let p = w.transform(e).unwrap().pos;
         assert!(p.x >= 16.0 - 0.001 && p.x <= 640.0, "x clamped: {}", p.x);
@@ -594,7 +596,7 @@ mod tests {
         let mut w = World::new();
         let e = w.spawn();
         w.attach_sprite(e, Sprite { texture: "a".into(), tint: 0, w: 16.0, h: 16.0,
-            frame: 0, frames: 4, fps: 10.0, frame_time: 0.0 });
+            frame: 0, frames: 4, fps: 10.0, frame_time: 0.0, z: 0 });
         // 10 fps -> advance one frame every 0.1s
         for _ in 0..10 { w.step(0.1); } // 1.0s -> 10 frames -> wraps to 2 (0..3)
         let f = w.sprite(e).unwrap().frame;
@@ -606,7 +608,7 @@ mod tests {
         let mut w = World::new();
         let e = w.spawn();
         w.attach_sprite(e, Sprite { texture: "a".into(), tint: 0, w: 16.0, h: 16.0,
-            frame: 0, frames: 1, fps: 10.0, frame_time: 0.0 });
+            frame: 0, frames: 1, fps: 10.0, frame_time: 0.0, z: 0 });
         for _ in 0..10 { w.step(0.1); }
         assert_eq!(w.sprite(e).unwrap().frame, 0);
     }

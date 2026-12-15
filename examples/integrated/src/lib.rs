@@ -267,7 +267,8 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
             let sh = s.get("h").and_then(|v| v.as_f64()).unwrap_or(32.0) as f32;
             let frames = s.get("frames").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
             let fps = s.get("fps").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-            with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0, frames, fps, frame_time: 0.0 }));
+            let z = s.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0, frames, fps, frame_time: 0.0, z }));
         }
         if let Some(b) = comps.get("Body").and_then(|v| v.as_object()) {
             let radius = b.get("radius").and_then(|v| v.as_f64()).unwrap_or(16.0) as f32;
@@ -410,8 +411,8 @@ pub extern "C" fn entity_json(i: usize) -> usize {
         }
         if let Some(s) = w.sprite(e) {
             if !first { out.push(','); }
-            out.push_str(&format!("\"Sprite\":{{\"texture\":\"{}\",\"w\":{},\"h\":{},\"tint\":{},\"frames\":{},\"fps\":{}}}",
-                s.texture, s.w, s.h, s.tint, s.frames, s.fps));
+            out.push_str(&format!("\"Sprite\":{{\"texture\":\"{}\",\"w\":{},\"h\":{},\"tint\":{},\"frames\":{},\"fps\":{},\"z\":{}}}",
+                s.texture, s.w, s.h, s.tint, s.frames, s.fps, s.z));
             first = false;
         }
         if let Some(b) = w.body_of(e) {
@@ -591,3 +592,7 @@ pub extern "C" fn camera_y() -> f32 { with_world(|w| w.camera.y) }
 pub extern "C" fn body_hw(i: usize) -> f32 { with_world(|w| w.body_of(i as u32).map(|b| b.hw)).unwrap_or(0.0) }
 #[no_mangle]
 pub extern "C" fn body_hh(i: usize) -> f32 { with_world(|w| w.body_of(i as u32).map(|b| b.hh)).unwrap_or(0.0) }
+
+/// Draw order (sprite z) of entity i.
+#[no_mangle]
+pub extern "C" fn body_z(i: usize) -> i32 { with_world(|w| w.sprite(i as u32).map(|s| s.z)).unwrap_or(0) }
