@@ -16,6 +16,8 @@ export class Game {
     last = 0;
     started = false;
     fixedStep;
+    /** number of update/render errors caught (for debugging; capped logging) */
+    errorCount = 0;
     constructor(app, cfg) {
         this.app = app;
         this.fixedStep = cfg.fixedStep ?? 1 / 60;
@@ -48,12 +50,27 @@ export class Game {
             return;
         this.acc += Math.min(dt, 0.1);
         while (this.acc >= this.fixedStep) {
-            this.hooks.update(this.fixedStep);
-            this.tweens.update(this.fixedStep);
+            try {
+                this.hooks.update(this.fixedStep);
+                this.tweens.update(this.fixedStep);
+            }
+            catch (err) {
+                // one bad frame must not kill the whole loop (and freeze rendering forever)
+                this.errorCount++;
+                if (this.errorCount <= 5)
+                    console.error('[engine-ts] update error:', err);
+            }
             this.input.endFrame();
             this.acc -= this.fixedStep;
         }
-        this.renderer.sync(this.world);
+        try {
+            this.renderer.sync(this.world);
+        }
+        catch (err) {
+            this.errorCount++;
+            if (this.errorCount <= 5)
+                console.error('[engine-ts] render error:', err);
+        }
     }
     /** Simple hit-test helper: topmost entity whose sprite/text bounds contain the point. */
     hitTestPoint(wx, wy) {

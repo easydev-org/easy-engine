@@ -35,6 +35,8 @@ export class Game {
   private last = 0;
   private started = false;
   private readonly fixedStep: number;
+  /** number of update/render errors caught (for debugging; capped logging) */
+  errorCount = 0;
 
   private constructor(app: PIXI.Application, cfg: GameConfig) {
     this.app = app;
@@ -70,12 +72,23 @@ export class Game {
     if (!this.started || !this.hooks) return;
     this.acc += Math.min(dt, 0.1);
     while (this.acc >= this.fixedStep) {
-      this.hooks.update(this.fixedStep);
-      this.tweens.update(this.fixedStep);
+      try {
+        this.hooks.update(this.fixedStep);
+        this.tweens.update(this.fixedStep);
+      } catch (err) {
+        // one bad frame must not kill the whole loop (and freeze rendering forever)
+        this.errorCount++;
+        if (this.errorCount <= 5) console.error('[engine-ts] update error:', err);
+      }
       this.input.endFrame();
       this.acc -= this.fixedStep;
     }
-    this.renderer.sync(this.world);
+    try {
+      this.renderer.sync(this.world);
+    } catch (err) {
+      this.errorCount++;
+      if (this.errorCount <= 5) console.error('[engine-ts] render error:', err);
+    }
   }
 
   /** Simple hit-test helper: topmost entity whose sprite/text bounds contain the point. */

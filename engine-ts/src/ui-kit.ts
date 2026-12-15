@@ -58,7 +58,7 @@ export class Ui {
   get themeRef() { return this.theme; }
 
   /** Begin a UI pass: reset the pool cursor. Call once per frame before widgets. */
-  begin() { this.cursor = 0; this.clicks = []; }
+  begin() { this.cursor = 0; this.clicks = []; this.drawZ = 0; }
 
   /** End a UI pass: hide any pooled entities not used this frame. */
   end() {
@@ -82,13 +82,16 @@ export class Ui {
     return e;
   }
 
+  /** Monotonic draw order: each primitive called later draws on top, regardless of explicit z. */
+  private zOf(base?: number): number { return this.zBase + (base ?? 0) * 0 + this.drawZ++; }
+
   // ---- primitives ----
   rect(x: number, y: number, w: number, h: number, o: PanelOpts = {}): Entity {
     const e = this.next();
     e.transform.pos.x = x + w / 2; e.transform.pos.y = y + h / 2;
     e.sprite = sprite({
       w, h, tint: o.fill ?? this.theme.panel, radius: o.radius ?? this.theme.radius,
-      alpha: o.alpha ?? 1, z: (o.z ?? 0) + this.zBase,
+      alpha: o.alpha ?? 1, z: this.zOf(),
     });
     e.text = undefined;
     return e;
@@ -107,7 +110,7 @@ export class Ui {
     e.text = text(str, {
       size: o.size ?? 14, color: o.color ?? this.theme.text,
       anchorX: o.anchorX ?? 0, anchorY: o.anchorY ?? 0.5,
-      alpha: o.alpha ?? 1, z: (o.z ?? 0) + this.zBase + 2, bold: o.bold,
+      alpha: o.alpha ?? 1, z: this.zOf(), bold: o.bold,
     });
     return e;
   }
@@ -173,6 +176,148 @@ export class Ui {
       bx += bw + 10;
     }
     return result;
+  }
+
+  // ---- extended widgets ----
+
+  /** Horizontal slider. Returns the (possibly changed) value. `step` snaps; pass 0 for continuous. */
+  slider(x: number, y: number, w: number, h: number, value: number, o: {
+    min?: number; max?: number; step?: number; z?: number; id?: string; fill?: number;
+  } = {}): number {
+    const min = o.min ?? 0, max = o.max ?? 1;
+    const p = this.input.pointer;
+    const over = p.x >= x - 6 && p.x <= x + w + 6 && p.y >= y - 6 && p.y <= y + h + 6;
+    const id = o.id ?? `slider@${x},${y}`;
+    if (over && p.down) this.activeSlider = id;
+    let v = value;
+    if (this.activeSlider === id && p.pressed) {
+      const t = Math.max(0, Math.min(1, (p.x - x) / w));
+      v = min + t * (max - min);
+      if (o.step && o.step > 0) v = Math.round(v / o.step) * o.step;
+    }
+    if (!p.pressed && this.activeSlider === id) this.activeSlider = undefined;
+    const t = max <= min ? 0 : (v - min) / (max - min);
+    // track
+    this.rect(x, y + h / 2 - 3, w, 6, { fill: 0x0d1117, radius: 3, z: o.z });
+    this.rect(x, y + h / 2 - 3, w * t, 6, { fill: o.fill ?? this.theme.primary, radius: 3, z: (o.z ?? 0) + 1 });
+    // knob
+    this.rect(x + w * t - 8, y + h / 2 - 8, 16, 16, { fill: 0xffffff, radius: 8, z: (o.z ?? 0) + 2 });
+    if (over) this.clicks.push({ rect: { x: x - 6, y: y - 6, w: w + 12, h: h + 12 }, pressed: p.down });
+    return v;
+  }
+
+  /** Checkbox. Toggles on click; returns the (possibly toggled) checked state. */
+  checkbox(x: number, y: number, size: number, checked: boolean, label?: string, o: { z?: number; id?: string } = {}): boolean {
+    const p = this.input.pointer;
+    const w = label ? size + 8 + label.length * 8 : size;
+    const over = p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + size;
+    let v = checked;
+    if (over && p.down) v = !checked;
+    this.rect(x, y, size, size, { fill: v ? this.theme.primary : 0x0d1117, radius: 5, z: o.z });
+    if (v) this.rect(x + size * 0.22, y + size * 0.22, size * 0.56, size * 0.56, { fill: 0xffffff, radius: 3, z: (o.z ?? 0) + 1 });
+    if (label) this.text(x + size + 8, y + size / 2, label, { size: 14, anchorX: 0, anchorY: 0.5, z: (o.z ?? 0) + 1 });
+    if (over) this.clicks.push({ rect: { x, y, w, h: size }, pressed: p.down });
+    return v;
+  }
+
+  /** Dropdown / select. Returns the current index (changed when an option is chosen). */
+  dropdown(x: number, y: number, w: number, h: number, options: string[], index: number, o: { z?: number; id?: string } = {}): number {
+    const id = o.id ?? `dd@${x},${y}`;
+    const p = this.input.pointer;
+    const open = this.openDropdown === id;
+    const over = p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+    let sel = index;
+    if (over && p.down) {
+      this.openDropdown = open ? undefined : id;
+      this.clicks.push({ rect: { x, y, w, h }, pressed: true });
+      return sel;
+    }
+    // header
+    this.rect(x, y, w, h, { fill: 0x1a212b, radius: 6, z: o.z });
+    this.text(x + 10, y + h / 2, options[index] ?? '', { size: 14, anchorX: 0, anchorY: 0.5, z: (o.z ?? 0) + 1 });
+    this.text(x + w - 16, y + h / 2, open ? '▲' : '▼', { size: 11, anchorX: 0.5, anchorY: 0.5, z: (o.z ?? 0) + 1, color: this.theme.textDim });
+    if (over) this.clicks.push({ rect: { x, y, w, h }, pressed: p.down });
+    // list
+    if (open) {
+      let oy = y + h + 2;
+      for (let i = 0; i < options.length; i++) {
+        const rowOver = p.x >= x && p.x <= x + w && p.y >= oy && p.y <= oy + h;
+        this.rect(x, oy, w, h, { fill: i === index ? this.theme.primary : (rowOver ? 0x2a3644 : 0x1a212b), radius: 4, z: (o.z ?? 0) + 2 });
+        this.text(x + 10, oy + h / 2, options[i]!, { size: 14, anchorX: 0, anchorY: 0.5, z: (o.z ?? 0) + 3 });
+        if (rowOver && p.down) { sel = i; this.openDropdown = undefined; }
+        this.clicks.push({ rect: { x, y: oy, w, h }, pressed: rowOver && p.down });
+        oy += h + 2;
+      }
+    }
+    return sel;
+  }
+
+  /**
+   * Text input via a DOM <input> overlay positioned over the canvas. Reliable for IME/CJK/paste.
+   * Returns the current string. Focus is managed automatically; call every frame with the same rect.
+   */
+  textInput(x: number, y: number, w: number, h: number, value: string, o: { z?: number; id?: string; placeholder?: string; maxLen?: number } = {}): string {
+    const id = o.id ?? `ti@${x},${y}`;
+    const p = this.input.pointer;
+    const over = p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+    // ensure the DOM input exists
+    let dom = this.domInputs.get(id);
+    if (!dom) {
+      const el = document.createElement('input');
+      el.type = 'text';
+      el.style.position = 'absolute';
+      el.style.boxSizing = 'border-box';
+      el.style.border = '1px solid #2b3644';
+      el.style.borderRadius = '6px';
+      el.style.background = '#0d1117';
+      el.style.color = '#e6edf3';
+      el.style.font = '14px "DejaVu Sans", system-ui, sans-serif';
+      el.style.padding = '0 8px';
+      el.style.outline = 'none';
+      el.style.zIndex = '10';
+      document.body.appendChild(el);
+      el.addEventListener('input', () => { this.domValues.set(id, el.value.slice(0, o.maxLen ?? 200)); });
+      this.domInputs.set(id, el);
+      this.domValues.set(id, value);
+      dom = el;
+    }
+    const el = dom!;
+    if (o.placeholder !== undefined) el.placeholder = o.placeholder;
+    // position over the canvas (account for scale + offset via canvas rect)
+    this.positionDomInput(el, x, y, w, h);
+    // sync focus from clicks
+    if (over && p.down) el.focus();
+    // draw a backing rect (mostly hidden behind the DOM input)
+    this.rect(x, y, w, h, { fill: 0x0d1117, radius: 6, z: o.z });
+    const cur = this.domValues.get(id) ?? value;
+    return cur;
+  }
+
+  /** Destroy a text input created by textInput when you no longer need it (e.g. panel closed). */
+  disposeTextInput(id: string) {
+    const el = this.domInputs.get(id);
+    if (el) { el.remove(); this.domInputs.delete(id); this.domValues.delete(id); }
+  }
+  /** Remove ALL DOM inputs (call on teardown). */
+  disposeAllInputs() { for (const el of this.domInputs.values()) el.remove(); this.domInputs.clear(); this.domValues.clear(); }
+
+  private domInputs = new Map<string, HTMLInputElement>();
+  private domValues = new Map<string, string>();
+  private drawZ = 0;
+  private activeSlider: string | undefined;
+  private openDropdown: string | undefined;
+
+  private positionDomInput(el: HTMLInputElement, x: number, y: number, w: number, h: number) {
+    const canvas = this.input.canvasEl;
+    if (!canvas) { el.style.display = 'none'; return; }
+    const r = canvas.getBoundingClientRect();
+    const sx = r.width / (canvas.width || 1);
+    const sy = r.height / (canvas.height || 1);
+    el.style.display = 'block';
+    el.style.left = `${r.left + x * sx}px`;
+    el.style.top = `${r.top + y * sy}px`;
+    el.style.width = `${w * sx}px`;
+    el.style.height = `${h * sy}px`;
   }
 
   /** Screen size (must be set by the game so banners can centre). */

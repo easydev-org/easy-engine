@@ -7,6 +7,8 @@ export class Input {
         startX: 0, startY: 0, dragging: false,
     };
     keys = new Set();
+    /** the canvas this input is attached to (for DOM overlays like text inputs) */
+    canvasEl;
     /** what the last press hit (result of hitTest), and what a drag currently targets */
     pressedTarget = undefined;
     currentTarget = undefined;
@@ -16,6 +18,7 @@ export class Input {
     setWorldMapper(fn) { this.screenToWorld = fn; }
     setHitTest(fn) { this.hitTest = fn; }
     attach(canvas) {
+        this.canvasEl = canvas;
         const map = (ev) => {
             const r = canvas.getBoundingClientRect();
             const sx = (ev.clientX - r.left) * (canvas.width / r.width);

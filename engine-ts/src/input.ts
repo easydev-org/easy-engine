@@ -28,6 +28,8 @@ export class Input {
     startX: 0, startY: 0, dragging: false,
   };
   readonly keys = new Set<string>();
+  /** the canvas this input is attached to (for DOM overlays like text inputs) */
+  canvasEl: HTMLCanvasElement | undefined;
 
   /** what the last press hit (result of hitTest), and what a drag currently targets */
   pressedTarget: unknown = undefined;
@@ -41,6 +43,7 @@ export class Input {
   setHitTest(fn: HitTest | undefined) { this.hitTest = fn; }
 
   attach(canvas: HTMLCanvasElement) {
+    this.canvasEl = canvas;
     const map = (ev: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
       const sx = (ev.clientX - r.left) * (canvas.width / r.width);
