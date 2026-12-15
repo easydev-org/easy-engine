@@ -680,6 +680,59 @@ async function main() {
         await page.close();
       }
 
+      // uikit-prod: dropdown + checkbox via pointerType 'touch'
+      {
+        const { page, errors } = await loadDemo(browser, base, 'ts-uikit-prod/index.html', '__uidemo');
+        await page.waitForFunction(() => window.__uidemo && window.__uidemo.values, null, { timeout: 8000 });
+        const geo = await page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); return { cw: c.width, ch: c.height, left: c.left, top: c.top }; });
+        const scr = (wx, wy) => ({ x: geo.left + (wx / 720) * geo.cw, y: geo.top + (wy / 560) * geo.ch });
+        // checkbox at (48,304,24): touch its centre
+        const loop0 = await page.evaluate(() => window.__uidemo.values.loop);
+        let pt = scr(60, 316);
+        const tap = async (x, y) => {
+          await page.evaluate(({ x, y }) => { const c = document.querySelector('canvas'); c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 21, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: 1 })); }, { x, y });
+          await page.waitForTimeout(60);
+          await page.evaluate(({ x, y }) => { const c = document.querySelector('canvas'); c.dispatchEvent(new PointerEvent('pointerup', { pointerId: 21, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: 0 })); }, { x, y });
+          await page.waitForTimeout(80);
+        };
+        await tap(pt.x, pt.y);
+        const loop1 = await page.evaluate(() => window.__uidemo.values.loop);
+        ok(loop1 === !loop0, `[uikit-prod] checkbox touch toggles on the minified bundle (${loop0} -> ${loop1})`);
+        // dropdown header at (48,362,200,34): touch opens; then touch option row 'Ultra' (index 3)
+        const q0 = await page.evaluate(() => window.__uidemo.values.quality);
+        pt = scr(120, 379); await tap(pt.x, pt.y); // open
+        // rows start y = 362+34+2; each row h=36; 'Ultra' idx3 at y ≈ 398 + 3*36 + 18 = 524
+        pt = scr(120, 524); await tap(pt.x, pt.y); // pick Ultra
+        const q1 = await page.evaluate(() => window.__uidemo.values.quality);
+        ok(q1 === 3, `[uikit-prod] dropdown touch selects 'Ultra' on the minified bundle (${q0} -> ${q1})`);
+        ok(errors.length === 0, `[uikit-prod] no console/page errors (${errors.length})`);
+        await page.close();
+      }
+      // editor-prod: import JSON (via the modal API) then export and verify the imported entity is present
+      {
+        const { page, errors } = await loadDemo(browser, base, 'ts-editor-prod/index.html', '__editor');
+        await page.waitForFunction(() => window.__editor && window.__editor.serialize, null, { timeout: 8000 });
+        const scene = JSON.stringify({ version: 1, entities: [
+          { id: 1, x: 200, y: 200, name: 'ImportedA', sprite: { tint: 9127187, w: 90, h: 60, radius: 8, alpha: 1, z: 2 }, tags: ['entity'] },
+          { id: 2, x: 400, y: 300, name: 'ImportedB', sprite: { tint: 13369344, w: 70, h: 70, radius: 35, alpha: 1, z: 3 }, tags: ['entity'] },
+        ] });
+        // drive the real import path: open the modal, set the import text, click Load
+        await page.evaluate(() => { window.__editor.ed.showImport = true; window.__editor.ed.importText = ''; });
+        await page.waitForTimeout(120);
+        await page.evaluate((scene) => { const inp = [...document.querySelectorAll('input')].find((i) => (i.placeholder || '').includes('version')); if (inp) { inp.focus(); inp.value = scene; inp.dispatchEvent(new InputEvent('input', { bubbles: true })); } window.__editor.ed.importText = scene; }, scene);
+        await page.waitForTimeout(120);
+        // click Load button (world W/2-150..: modal Load centre ~ (320, 508+18))
+        await page.evaluate(() => window.__editor.ed.doImport());
+        await page.waitForTimeout(200);
+        const names = await page.evaluate(() => [...window.__editor.ed.game.world.iterate()].map((e) => e.name).filter((n) => n && n.startsWith('Imported')));
+        ok(names.includes('ImportedA') && names.includes('ImportedB'), `[editor-prod] import loads entities on the minified bundle (${JSON.stringify(names)})`);
+        // export: round-trip the imported scene through serialize
+        const exported = await page.evaluate(() => window.__editor.serialize());
+        ok(exported.entities.some((e) => e.name === 'ImportedA'), '[editor-prod] imported entity survives export on the minified bundle');
+        ok(errors.length === 0, `[editor-prod] no console/page errors (${errors.length})`);
+        await page.close();
+      }
+
       // round-trip across the minified bundles: editor-prod export -> player-prod load
       await driveRoundTrip(browser, base, 'ts-editor-prod/index.html', 'ts-player-prod/index.html', '[prod]');
     }

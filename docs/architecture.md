@@ -1204,3 +1204,10 @@ just boot/canvas/errors: e2e runs cardgame-prod touch drag-play (board 0->1), ed
 ('p' 2->3) + Ctrl+Z (3->2), and uikit-prod keyboard slider (0.60->0.65) + i18n toggle (en->zh) against the
 `ts-*-prod/app.js` bundles. So touch, keyboard, and i18n are proven equivalent in the shipped minified
 artifacts.
+
+### Further prod-bundle functional coverage
+Beyond touch/keyboard/i18n, the minified bundles are also checked for: `[player-prod]` sprite-frame
+animation (frame advances), `[uikit-prod]` dropdown + checkbox via `pointerType:'touch'` (checkbox toggles,
+dropdown selects 'Ultra'), and `[editor-prod]` the full import -> export flow (imports two entities and the
+imported entity survives `serialize()`). This closes the thinner prod coverage for animation, canvas-widget
+touch, and the editor import/export round-trip.

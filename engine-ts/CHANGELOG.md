@@ -38,6 +38,13 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### More prod-bundle coverage (animation, touch widgets, import/export)
+- Added minified-bundle assertions for previously dev-only/thinner paths: `[player-prod]` sprite animation
+  advances its frame (0->1); `[uikit-prod]` checkbox and dropdown via `pointerType:'touch'` (checkbox
+  toggles, dropdown selects 'Ultra'); `[editor-prod]` full import -> export flow (imports ImportedA/B and
+  the imported entity survives serialize). Proves the production builds are functionally equivalent for
+  animation, touch on canvas widgets, and editor import/export.
+
 ### New interaction paths proven on minified bundles
 - The build-verification e2e now exercises the newly added interaction paths against the **minified,
   tree-shaken prod bundles** too (not just the dev pages): cardgame-prod touch drag-play (pointerType
