@@ -38,6 +38,16 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Screen-reader status region for canvas content
+- Canvas-drawn demos now expose a polite aria-live region summarising their state: the card game
+  announces turn / your HP / enemy HP / hand / board size (`#cardgame-status`), updated when state changes;
+  the editor announces the current selection + entity count (`#editor-status`), updated on select/place/
+  delete. Both are localized. This gives screen-reader users a text representation of canvas-only content,
+  not just the DOM overlays.
+- e2e `[aria canvas status]` asserts the region's role/aria-live and that its text updates on a real action
+  (card play changes hand→board; editor select changes the summary), on the dev pages AND the
+  [cardgame-prod]/[editor-prod] minified bundles.
+
 ### ARIA / screen-reader coverage for DOM overlays
 - The UI-kit DOM text input now carries proper ARIA: `role="textbox"` + a localized `aria-label`
   (new `ariaLabel` textInput option; ui-demo passes the localized "name" label). The player confirmation

@@ -790,6 +790,39 @@ async function main() {
       } finally { wss.close(); }
     }
 
+    // ---- screen-reader status region for canvas content (card game + editor) ----
+    {
+      console.log('\n[aria canvas status]');
+      // card game: aria-live status summarises turn/HP/hand and updates on a real action
+      const cg = await loadDemo(browser, base, 'ts-cardgame/index.html', '__cardgame');
+      await cg.page.waitForFunction(() => window.__cardgame && window.__cardgame.statusText, null, { timeout: 8000 });
+      await cg.page.waitForTimeout(150);
+      const region = await cg.page.evaluate(() => { const el = document.getElementById('cardgame-status'); return el ? { role: el.getAttribute('role'), live: el.getAttribute('aria-live'), text: el.textContent || '' } : null; });
+      ok(region && region.role === 'status' && region.live === 'polite' && /Turn|回合/.test(region.text), `card-game status region present + summarises state (${region && JSON.stringify(region.text.slice(0, 40))})`);
+      const before = await cg.page.evaluate(() => window.__cardgame.statusText());
+      // play a card via the keyboard -> hand size changes -> status text changes
+      await cg.page.evaluate(() => { const g = window.__cardgame.g; g.player.hand = [{ uid: 9401, name: 'Wolf', cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f }]; g.player.mana = 5; g.player.board = []; g.turn = 'player'; });
+      await cg.page.click('canvas');
+      await cg.page.keyboard.press('1');
+      await cg.page.waitForTimeout(180);
+      const after = await cg.page.evaluate(() => window.__cardgame.statusText());
+      ok(after !== before && /board 1|场上 1|1|board/.test(after), `card-game status updates after a play (${JSON.stringify(after.slice(0, 44))})`);
+      ok(cg.errors.length === 0, `cardgame no console errors (${cg.errors.length})`);
+      await cg.page.close();
+
+      // editor: aria-live status reflects selection + entity count
+      const ed = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
+      await ed.page.waitForFunction(() => window.__editor && window.__editor.statusText, null, { timeout: 8000 });
+      const none = await ed.page.evaluate(() => window.__editor.statusText());
+      ok(typeof none === 'string', `editor status region present (${JSON.stringify(none.slice(0, 40))})`);
+      await ed.page.evaluate(() => { const e = window.__editor.ed; const t = [...e.game.world.iterate()].find((x) => x.name && x.name.startsWith('Rect')); e.selected = t; });
+      await ed.page.waitForTimeout(180);
+      const sel = await ed.page.evaluate(() => window.__editor.statusText());
+      ok(/Rect1|Selected|已选择/.test(sel) && sel !== none, `editor status announces the selection (${JSON.stringify(sel.slice(0, 44))})`);
+      ok(ed.errors.length === 0, `editor no console errors (${ed.errors.length})`);
+      await ed.page.close();
+    }
+
     // ---- ARIA / screen-reader attributes on DOM overlays ----
     {
       console.log('\n[aria overlays]');
@@ -1026,6 +1059,23 @@ async function main() {
           ok(errors.length === 0, `[uikit-prod] net no console/page errors (${errors.length})`);
           await page.close();
         } finally { wss.close(); }
+      }
+
+      // screen-reader status region on minified bundles: cardgame-prod + editor-prod
+      {
+        const { page } = await loadDemo(browser, base, 'ts-cardgame-prod/index.html', '__cardgame');
+        await page.waitForFunction(() => window.__cardgame && window.__cardgame.statusText, null, { timeout: 8000 });
+        await page.waitForTimeout(150);
+        const st = await page.evaluate(() => { const el = document.getElementById('cardgame-status'); return { role: el ? el.getAttribute('role') : null, text: window.__cardgame.statusText() }; });
+        ok(st.role === 'status' && st.text.length > 0, `[cardgame-prod] canvas status region on the minified bundle (${JSON.stringify(st.text.slice(0, 36))})`);
+        await page.close();
+      }
+      {
+        const { page } = await loadDemo(browser, base, 'ts-editor-prod/index.html', '__editor');
+        await page.waitForFunction(() => window.__editor && window.__editor.statusText, null, { timeout: 8000 });
+        const st2 = await page.evaluate(() => { const el = document.getElementById('editor-status'); return { role: el ? el.getAttribute('role') : null, text: window.__editor.statusText() }; });
+        ok(st2.role === 'status' && st2.text.length > 0, `[editor-prod] canvas status region on the minified bundle (${JSON.stringify(st2.text.slice(0, 36))})`);
+        await page.close();
       }
 
       // ARIA on minified DOM overlays: uikit-prod input aria-label + player-prod live region

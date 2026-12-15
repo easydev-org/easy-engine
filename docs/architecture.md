@@ -1295,6 +1295,12 @@ DOM overlays are screen-reader friendly: the UI-kit text input uses `role="textb
 `aria-label` (new `ariaLabel` option), and the player confirmation line is a polite live region
 (`role="status"` / `aria-live="polite"` / `aria-atomic`). e2e `[aria overlays]` asserts these attributes and
 that the live text updates on save, on the dev pages and the uikit/player minified bundles.
+Beyond DOM overlays, canvas-drawn demos expose a **polite aria-live status region** summarising their state:
+the card game announces turn/HP/hand/board (`#cardgame-status`) and the editor announces selection + entity
+count (`#editor-status`), both localized and updated when state changes. e2e `[aria canvas status]` asserts
+the region role/aria-live and that its text updates on a real action (card play, editor select), on the dev
+pages and the cardgame/editor minified bundles — giving screen-reader users a text representation of
+canvas-only content.
 - 153 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 

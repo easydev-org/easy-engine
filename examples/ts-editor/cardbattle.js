@@ -13,16 +13,19 @@ import { freshDeck, shuffle } from './cardrules.js';
 class CardGame {
     game;
     sfx = new Sfx();
+    /** polite aria-live region announcing canvas state (turn/hp/hand) for screen readers */
+    statusEl;
+    lastStatus = '';
     i18n = new I18n({
         base: 'en',
         initial: 'en',
         storageKey: 'easy-engine:locale',
         tables: {
-            en: { enemy: 'Enemy', you: 'You', hp: 'HP {v}', mana: 'Mana {a}/{b}', endTurn: 'End Turn', enemyTurn: 'Enemy…', win: 'YOU WIN', lose: 'YOU LOSE', restart: '(click to restart)', lang: 'Lang' },
-            zh: { enemy: '敌方', you: '你', hp: '生命 {v}', mana: '法力 {a}/{b}', endTurn: '结束回合', enemyTurn: '敌方…', win: '你赢了', lose: '你输了', restart: '（点击重新开始）', lang: '语言' },
-            ar: { enemy: 'العدو', you: 'أنت', hp: 'الصحة {v}', mana: 'المانا {a}/{b}', endTurn: 'إنهاء الدور', enemyTurn: 'العدو…', win: 'فزت', lose: 'خسرت', restart: '(انقر لإعادة البدء)', lang: 'اللغة' },
-            ja: { enemy: '敵', you: 'あなた', hp: 'HP {v}', mana: 'マナ {a}/{b}', endTurn: 'ターン終了', enemyTurn: '敵…', win: '勝利', lose: '敗北', restart: '（クリックで再開始）', lang: '言語' },
-            de: { enemy: 'Gegner', you: 'Du', hp: 'LP {v}', mana: 'Mana {a}/{b}', endTurn: 'Zug beenden', enemyTurn: 'Gegner…', win: 'GEWONNEN', lose: 'VERLOREN', restart: '(klicken zum Neustart)', lang: 'Sprache' },
+            en: { enemy: 'Enemy', you: 'You', hp: 'HP {v}', mana: 'Mana {a}/{b}', endTurn: 'End Turn', enemyTurn: 'Enemy…', win: 'YOU WIN', lose: 'YOU LOSE', restart: '(click to restart)', lang: 'Lang', statusSummary: 'Turn: {turn}. Your HP {php}, enemy HP {ehp}. Hand {hand}, board {board}.' },
+            zh: { enemy: '敌方', you: '你', hp: '生命 {v}', mana: '法力 {a}/{b}', endTurn: '结束回合', enemyTurn: '敌方…', win: '你赢了', lose: '你输了', restart: '（点击重新开始）', lang: '语言', statusSummary: '回合：{turn}。我方生命 {php}，敌方生命 {ehp}。手牌 {hand}，场上 {board}。' },
+            ar: { enemy: 'العدو', you: 'أنت', hp: 'الصحة {v}', mana: 'المانا {a}/{b}', endTurn: 'إنهاء الدور', enemyTurn: 'العدو…', win: 'فزت', lose: 'خسرت', restart: '(انقر لإعادة البدء)', lang: 'اللغة', statusSummary: 'الدور: {turn}. صحتك {php}، صحة العدو {ehp}. اليد {hand}، اللوح {board}.' },
+            ja: { enemy: '敵', you: 'あなた', hp: 'HP {v}', mana: 'マナ {a}/{b}', endTurn: 'ターン終了', enemyTurn: '敵…', win: '勝利', lose: '敗北', restart: '（クリックで再開始）', lang: '言語', statusSummary: 'ターン: {turn}。自分のHP {php}、敵HP {ehp}。手札 {hand}、場 {board}。' },
+            de: { enemy: 'Gegner', you: 'Du', hp: 'LP {v}', mana: 'Mana {a}/{b}', endTurn: 'Zug beenden', enemyTurn: 'Gegner…', win: 'GEWONNEN', lose: 'VERLOREN', restart: '(klicken zum Neustart)', lang: 'Sprache', statusSummary: 'Zug: {turn}. Deine LP {php}, Gegner-LP {ehp}. Hand {hand}, Feld {board}.' },
         },
         rtl: ['ar'],
     });
@@ -575,6 +578,21 @@ class CardGame {
             }
         }
         this.draw(dt);
+        this.announce();
+    }
+    /** Build a localized status summary and push it to the aria-live region when it changes. */
+    announce() {
+        if (!this.statusEl)
+            return;
+        const t = (k, p) => this.i18n.t(k, p);
+        const turnWord = t(this.turn === 'player' ? 'you' : 'enemy');
+        const text = t('statusSummary', {
+            turn: turnWord, php: this.player.hp, ehp: this.enemy.hp, hand: this.player.hand.length, board: this.player.board.length,
+        });
+        if (text !== this.lastStatus) {
+            this.statusEl.textContent = text;
+            this.lastStatus = text;
+        }
     }
 }
 // ---------- boot ----------
@@ -592,6 +610,15 @@ async function main() {
     const canvas = game.app.canvas;
     canvas.addEventListener('pointerdown', unlock, { once: true });
     canvas.addEventListener('touchstart', unlock, { once: true, passive: true });
+    // accessibility: a polite live region summarising canvas game state for screen readers
+    const sr = document.createElement('div');
+    sr.id = 'cardgame-status';
+    sr.setAttribute('role', 'status');
+    sr.setAttribute('aria-live', 'polite');
+    sr.setAttribute('aria-atomic', 'true');
+    sr.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+    document.body.appendChild(sr);
+    g.statusEl = sr;
     game.start({
         update: (dt) => g.update(dt),
         hitTest: (x, y) => game.hitTestPoint(x, y),
@@ -609,6 +636,7 @@ async function main() {
         handCardRects: () => g.handCardRects(),
         playHandIndex: (i) => g.playHandIndex(i),
         get turn() { return g.turn; },
+        statusText() { return g.statusEl ? (g.statusEl.textContent || '') : ''; },
         g,
     };
 }

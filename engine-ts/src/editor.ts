@@ -34,14 +34,17 @@ class Editor {
   statusLife = 0;
   showExport = false;
   showImport = false;
+  /** polite aria-live region announcing selection/count for screen readers */
+  statusEl: HTMLElement | undefined;
+  private lastStatus = '';
   i18n = new I18n({
     base: 'en', initial: 'en', storageKey: 'easy-engine:locale',
     tables: {
-      en: { select: 'Select', place: 'Place', undo: 'Undo', redo: 'Redo', export: 'Export', import: 'Import', neu: 'New', inspector: 'Inspector', lang: 'Lang', exportTitle: 'Scene JSON (copy or download)', importTitle: 'Import scene JSON', importHint: 'Paste a scene JSON exported from this editor:', copy: 'Copy', close: 'Close', load: 'Load', copied: 'Copied to clipboard', imported: 'Imported {n} entities', newScene: 'New scene', placed: 'Placed {name} via keyboard', selectEntity: 'Select an entity', usePlace: 'or use Place to add one.', name: 'Name', texture: 'Texture', color: 'Color', content: 'Content:', del: 'Delete', entities: '{n} entities', parseErr: 'Parse error: ', radius: 'Radius', alpha: 'Alpha', size: 'Size', textZ: 'Text Z', presets: 'Content presets' },
-      zh: { select: '选择', place: '放置', undo: '撤销', redo: '重做', export: '导出', import: '导入', neu: '新建', inspector: '属性', lang: '语言', exportTitle: '场景 JSON（复制或下载）', importTitle: '导入场景 JSON', importHint: '粘贴此编辑器导出的场景 JSON：', copy: '复制', close: '关闭', load: '载入', copied: '已复制到剪贴板', imported: '已导入 {n} 个实体', newScene: '新场景', placed: '已通过键盘放置 {name}', selectEntity: '选择一个实体', usePlace: '或使用“放置”添加一个。', name: '名称', texture: '贴图', color: '颜色', content: '内容：', del: '删除', entities: '{n} 个实体', parseErr: '解析错误：', radius: '圆角', alpha: '透明度', size: '字号', textZ: '文字层级', presets: '内容预设' },
-      ar: { select: 'تحديد', place: 'وضع', undo: 'تراجع', redo: 'إعادة', export: 'تصدير', import: 'استيراد', neu: 'جديد', inspector: 'المفتش', lang: 'اللغة', exportTitle: 'JSON المشهد (نسخ أو تنزيل)', importTitle: 'استيراد JSON المشهد', importHint: 'الصق JSON المشهد المصدّر من هذا المحرر:', copy: 'نسخ', close: 'إغلاق', load: 'تحميل', copied: 'تم النسخ إلى الحافظة', imported: 'تم استيراد {n} كائنًا', newScene: 'مشهد جديد', placed: 'تم وضع {name} عبر لوحة المفاتيح', selectEntity: 'حدد كائنًا', usePlace: 'أو استخدم “وضع” لإضافة واحد.', name: 'الاسم', texture: 'النسيج', color: 'اللون', content: 'المحتوى:', del: 'حذف', entities: '{n} كائنًا', parseErr: 'خطأ في التحليل: ', radius: 'نصف القطر', alpha: 'الشفافية', size: 'الحجم', textZ: 'طبقة النص', presets: 'إعدادات المحتوى' },
-      ja: { select: '選択', place: '配置', undo: '元に戻す', redo: 'やり直す', export: 'エクスポート', import: 'インポート', neu: '新規', inspector: 'インスペクタ', lang: '言語', exportTitle: 'シーン JSON（コピーまたはダウンロード）', importTitle: 'シーン JSON をインポート', importHint: 'このエディタでエクスポートしたシーン JSON を貼り付け：', copy: 'コピー', close: '閉じる', load: '読み込み', copied: 'クリップボードにコピーしました', imported: '{n} 個のエンティティをインポートしました', newScene: '新規シーン', placed: 'キーボードで {name} を配置', selectEntity: 'エンティティを選択', usePlace: 'または“配置”で追加します。', name: '名前', texture: 'テクスチャ', color: '色', content: '内容：', del: '削除', entities: '{n} 個のエンティティ', parseErr: '解析エラー：', radius: '角丸', alpha: '透明度', size: 'サイズ', textZ: 'テキスト Z', presets: '内容プリセット' },
-      de: { select: 'Auswählen', place: 'Platzieren', undo: 'Rückgängig', redo: 'Wiederholen', export: 'Export', import: 'Import', neu: 'Neu', inspector: 'Inspektor', lang: 'Sprache', exportTitle: 'Szenen-JSON (kopieren oder herunterladen)', importTitle: 'Szenen-JSON importieren', importHint: 'Füge ein aus diesem Editor exportiertes Szenen-JSON ein:', copy: 'Kopieren', close: 'Schließen', load: 'Laden', copied: 'In die Zwischenablage kopiert', imported: '{n} Entitäten importiert', newScene: 'Neue Szene', placed: '{name} per Tastatur platziert', selectEntity: 'Wähle eine Entität', usePlace: 'oder nutze „Platzieren“ zum Hinzufügen.', name: 'Name', texture: 'Textur', color: 'Farbe', content: 'Inhalt:', del: 'Löschen', entities: '{n} Entitäten', parseErr: 'Parse-Fehler: ', radius: 'Radius', alpha: 'Deckkraft', size: 'Größe', textZ: 'Text-Z', presets: 'Inhalts-Vorgaben' },
+      en: { select: 'Select', place: 'Place', undo: 'Undo', redo: 'Redo', export: 'Export', import: 'Import', neu: 'New', inspector: 'Inspector', lang: 'Lang', exportTitle: 'Scene JSON (copy or download)', importTitle: 'Import scene JSON', importHint: 'Paste a scene JSON exported from this editor:', copy: 'Copy', close: 'Close', load: 'Load', copied: 'Copied to clipboard', imported: 'Imported {n} entities', newScene: 'New scene', placed: 'Placed {name} via keyboard', selectEntity: 'Select an entity', usePlace: 'or use Place to add one.', name: 'Name', texture: 'Texture', color: 'Color', content: 'Content:', del: 'Delete', entities: '{n} entities', parseErr: 'Parse error: ', radius: 'Radius', alpha: 'Alpha', size: 'Size', textZ: 'Text Z', presets: 'Content presets', statusSelected: 'Selected {name}. {n} entities.', statusNone: 'No selection. {n} entities.' },
+      zh: { select: '选择', place: '放置', undo: '撤销', redo: '重做', export: '导出', import: '导入', neu: '新建', inspector: '属性', lang: '语言', exportTitle: '场景 JSON（复制或下载）', importTitle: '导入场景 JSON', importHint: '粘贴此编辑器导出的场景 JSON：', copy: '复制', close: '关闭', load: '载入', copied: '已复制到剪贴板', imported: '已导入 {n} 个实体', newScene: '新场景', placed: '已通过键盘放置 {name}', selectEntity: '选择一个实体', usePlace: '或使用“放置”添加一个。', name: '名称', texture: '贴图', color: '颜色', content: '内容：', del: '删除', entities: '{n} 个实体', parseErr: '解析错误：', radius: '圆角', alpha: '透明度', size: '字号', textZ: '文字层级', presets: '内容预设', statusSelected: '已选择 {name}。共 {n} 个实体。', statusNone: '未选择。共 {n} 个实体。' },
+      ar: { select: 'تحديد', place: 'وضع', undo: 'تراجع', redo: 'إعادة', export: 'تصدير', import: 'استيراد', neu: 'جديد', inspector: 'المفتش', lang: 'اللغة', exportTitle: 'JSON المشهد (نسخ أو تنزيل)', importTitle: 'استيراد JSON المشهد', importHint: 'الصق JSON المشهد المصدّر من هذا المحرر:', copy: 'نسخ', close: 'إغلاق', load: 'تحميل', copied: 'تم النسخ إلى الحافظة', imported: 'تم استيراد {n} كائنًا', newScene: 'مشهد جديد', placed: 'تم وضع {name} عبر لوحة المفاتيح', selectEntity: 'حدد كائنًا', usePlace: 'أو استخدم “وضع” لإضافة واحد.', name: 'الاسم', texture: 'النسيج', color: 'اللون', content: 'المحتوى:', del: 'حذف', entities: '{n} كائنًا', parseErr: 'خطأ في التحليل: ', radius: 'نصف القطر', alpha: 'الشفافية', size: 'الحجم', textZ: 'طبقة النص', presets: 'إعدادات المحتوى', statusSelected: 'تم تحديد {name}. {n} كائنًا.', statusNone: 'لا تحديد. {n} كائنًا.' },
+      ja: { select: '選択', place: '配置', undo: '元に戻す', redo: 'やり直す', export: 'エクスポート', import: 'インポート', neu: '新規', inspector: 'インスペクタ', lang: '言語', exportTitle: 'シーン JSON（コピーまたはダウンロード）', importTitle: 'シーン JSON をインポート', importHint: 'このエディタでエクスポートしたシーン JSON を貼り付け：', copy: 'コピー', close: '閉じる', load: '読み込み', copied: 'クリップボードにコピーしました', imported: '{n} 個のエンティティをインポートしました', newScene: '新規シーン', placed: 'キーボードで {name} を配置', selectEntity: 'エンティティを選択', usePlace: 'または“配置”で追加します。', name: '名前', texture: 'テクスチャ', color: '色', content: '内容：', del: '削除', entities: '{n} 個のエンティティ', parseErr: '解析エラー：', radius: '角丸', alpha: '透明度', size: 'サイズ', textZ: 'テキスト Z', presets: '内容プリセット', statusSelected: '{name} を選択。エンティティ {n} 個。', statusNone: '未選択。エンティティ {n} 個。' },
+      de: { select: 'Auswählen', place: 'Platzieren', undo: 'Rückgängig', redo: 'Wiederholen', export: 'Export', import: 'Import', neu: 'Neu', inspector: 'Inspektor', lang: 'Sprache', exportTitle: 'Szenen-JSON (kopieren oder herunterladen)', importTitle: 'Szenen-JSON importieren', importHint: 'Füge ein aus diesem Editor exportiertes Szenen-JSON ein:', copy: 'Kopieren', close: 'Schließen', load: 'Laden', copied: 'In die Zwischenablage kopiert', imported: '{n} Entitäten importiert', newScene: 'Neue Szene', placed: '{name} per Tastatur platziert', selectEntity: 'Wähle eine Entität', usePlace: 'oder nutze „Platzieren“ zum Hinzufügen.', name: 'Name', texture: 'Textur', color: 'Farbe', content: 'Inhalt:', del: 'Löschen', entities: '{n} Entitäten', parseErr: 'Parse-Fehler: ', radius: 'Radius', alpha: 'Deckkraft', size: 'Größe', textZ: 'Text-Z', presets: 'Inhalts-Vorgaben', statusSelected: '{name} ausgewählt. {n} Entitäten.', statusNone: 'Keine Auswahl. {n} Entitäten.' },
     },
     rtl: ['ar'],
   });
@@ -139,8 +142,19 @@ class Editor {
   }
 
   // ---- frame ----
+  /** Announce selection + entity count via the aria-live region when it changes. */
+  private announce() {
+    if (!this.statusEl) return;
+    const n = [...this.game.world.iterate()].filter((e) => !e.tags.has('ui')).length;
+    const text = this.selected
+      ? this.i18n.t('statusSelected', { name: String(this.selected.name ?? '?'), n })
+      : this.i18n.t('statusNone', { n });
+    if (text !== this.lastStatus) { this.statusEl.textContent = text; this.lastStatus = text; }
+  }
+
   update(dt: number) {
     const p = this.game.input.pointer;
+    this.announce();
     this.ui.begin();
 
     // ---- layout ----
@@ -371,6 +385,15 @@ async function main() {
   ed.game = game;
   await ed.init();
   ed.keys();
+  // accessibility: a polite live region announcing editor selection / entity count
+  const sr = document.createElement('div');
+  sr.id = 'editor-status';
+  sr.setAttribute('role', 'status');
+  sr.setAttribute('aria-live', 'polite');
+  sr.setAttribute('aria-atomic', 'true');
+  sr.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+  document.body.appendChild(sr);
+  ed.statusEl = sr;
   game.start({
     update: (dt) => ed.update(dt),
     // editor does its own picking; disable the default entity hit-test so UI wins
@@ -383,6 +406,7 @@ async function main() {
     /** localized toolbar strings currently in effect */
     labels() { const t = (k: string) => ed.i18n.t(k); return { select: t('select'), undo: t('undo'), export: t('export'), inspector: t('inspector'), copy: t('copy'), close: t('close'), importTitle: t('importTitle'), newScene: t('newScene'), del: t('del'), radius: t('radius'), alpha: t('alpha'), size: t('size'), textZ: t('textZ'), neu: t('neu'), lang: t('lang'), presets: t('presets') }; },
     get sel() { return ed.selected?.name; },
+    statusText() { return ed.statusEl ? (ed.statusEl.textContent || '') : ''; },
     get count() { return game.world.count(); },
     /** count of game entities (UI widgets excluded) */
     entityCount() { return [...game.world.iterate()].filter((e) => !e.tags.has('ui')).length; },
