@@ -823,3 +823,27 @@ through the same undo-aware structured edit path.
 Select `wall1` (box body): `shape=box`, fields `hw,hh,tag`; switch to circle → fields `radius,tag`,
 scene `Body` becomes `{"radius":16,...,"tag":"wall"}` (hw/hh removed). Other components keep the
 generic editor; the Sprite drawer already uses the asset picker (§27).
+
+## 29. Tilemaps
+
+A grid-level component for real 2D levels.
+
+### Engine (engine-core)
+`Tilemap { cols, rows, tile, origin, data (row-major tile ids), solid (blocking tile ids) }` with
+`tile_at`/`is_solid`. `World.tilemaps`. In `step()`, each dynamic body checks the solid tiles its
+AABB overlaps and is pushed out by reusing `resolve_push` against each tile cell (circle or box).
+
+- +1 test (`blocked_by_solid_tiles`: a falling circle is stopped by a solid tile row) →
+  **19 engine-core tests**.
+
+### Scene / host / renderer
+- Scene: `"tilemaps": [{ cols, rows, tile, origin, data:[...], solid:[...], tileset:{id->asset/frame}, z }]`.
+- Loader parses tilemaps (world is reset before parsing so they persist). wasm exports
+  `tilemap_count/cols/rows/tile/origin_x/origin_y/at(i,cx,cy)`.
+- player.mjs builds one PixiJS `Container` per tilemap: each non-empty tile is a sprite from its
+  `tileset` frame (or a fallback rect), drawn behind entities (`z=-100`), and moved with the camera.
+
+### Verified (published dist + browser)
+Node: `tilemap_count=1, 20x8, tile=32`; floor tile `(0,5)=1`, empty `(0,0)=0`; a player dropped onto
+the floor stops at y≈108 (bottom on the floor at y=160), i.e. blocked. Browser screenshot shows the
+tile floor + blocks and the player standing on the tiles.

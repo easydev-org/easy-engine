@@ -55,7 +55,7 @@ function loadScene() {
   const base = ex.memory.buffer.byteLength - pages * 65536;
   new Uint8Array(ex.memory.buffer).set(bytes, base);
   const n = Number(ex.load_scene_json(base, bytes.length));
-  count = n < 0 ? 0 : n; rebuildSprites();
+  count = n < 0 ? 0 : n; if (ex.tilemap_count) buildTilemaps(); rebuildSprites();
 }
 function makeDisplay(texName) {
   const f = framesMap[texName];
@@ -66,6 +66,39 @@ function makeDisplay(texName) {
   }
   return { disp: new PIXI.Graphics(), isSprite: false };
 }
+// tile id -> atlas frame name, per tilemap (from its "tileset" map). Tiles render as sprites.
+let tileLayers = [];
+function buildTilemaps() {
+  for (const l of tileLayers) { app.stage.removeChild(l); l.destroy({children:true}); }
+  tileLayers = [];
+  const n = ex.tilemap_count ? Number(ex.tilemap_count()) : 0;
+  const tms = (gameData && gameData.scene && gameData.scene.tilemaps) || [];
+  for (let t = 0; t < n; t++) {
+    const cols = Number(ex.tilemap_cols(t)), rows = Number(ex.tilemap_rows(t));
+    const ts = Number(ex.tilemap_tile(t));
+    const ox = Number(ex.tilemap_origin_x(t)), oy = Number(ex.tilemap_origin_y(t));
+    const tileset = (tms[t] && tms[t].tileset) || {};
+    const layer = new PIXI.Container();
+    layer.zIndex = (tms[t] && tms[t].z) ?? -100; // behind entities by default
+    for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
+      const id = Number(ex.tilemap_at(t, cx, cy));
+      if (!id) continue;
+      const frameName = tileset[String(id)] || tileset[id];
+      const f = framesMap[frameName];
+      const x = ox + cx * ts + ts / 2, y = oy + cy * ts + ts / 2;
+      if (atlasTex && f) {
+        const tex = new PIXI.Texture({ source: atlasTex.source, frame: new PIXI.Rectangle(f.x, f.y, f.w, f.h) });
+        const sp = new PIXI.Sprite(tex); sp.anchor.set(0.5); sp.width = ts; sp.height = ts; sp.x = x; sp.y = y;
+        layer.addChild(sp);
+      } else {
+        const g = new PIXI.Graphics(); g.rect(-ts/2, -ts/2, ts, ts).fill(id === 1 ? 0x3a3f4b : 0x222833);
+        g.x = x; g.y = y; layer.addChild(g);
+      }
+    }
+    app.stage.addChild(layer); tileLayers.push(layer);
+  }
+}
+
 function rebuildSprites() {
   for (const [, d] of sprites) { app.stage.removeChild(d.disp); d.disp.destroy(); }
   sprites.clear();
@@ -133,6 +166,11 @@ function frame(now) {
     else { d.disp.clear(); if (w > 0.5) d.disp.rect(-w/2, -h/2, w, h).fill(ex.body_tint(i) >>> 0); }
     d.disp.x = ex.body_x(i) - (ex.camera_x?ex.camera_x():0); d.disp.y = ex.body_y(i) - (ex.camera_y?ex.camera_y():0);
     d.disp.zIndex = ex.body_z ? ex.body_z(i) : 0;
+  }
+  // move tile layers with the camera
+  if (tileLayers.length) {
+    const cx = ex.camera_x ? ex.camera_x() : 0, cy = ex.camera_y ? ex.camera_y() : 0;
+    for (const l of tileLayers) { l.x = -cx; l.y = -cy; }
   }
   framesN++;
   if (framesN % 6 === 0) hud();

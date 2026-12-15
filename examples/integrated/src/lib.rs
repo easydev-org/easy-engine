@@ -4,7 +4,7 @@
 //! tick: Rust integrates transforms, then each entity's Script `update(e, dt)` runs in Lua. JS reads
 //! the world and draws it with PixiJS.
 
-use engine_core::{Body, Input, Script, Sprite, Transform, Vec2, World};
+use engine_core::{Body, Input, Script, Sprite, Tilemap, Transform, Vec2, World};
 use mlua::{Lua, Variadic};
 // wasm32-wasip1 here is single-threaded. Use plain statics with unsafe access (no thread_local,
 // whose init path was hanging under wasip1's std). Sound because the module is single-threaded.
@@ -243,9 +243,29 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
     let scene = match root.get("scene") { Some(s) => s, None => return -1 };
     let prefabs = scene.get("prefabs").and_then(|v| v.as_object()).cloned().unwrap_or_default();
     let entities = scene.get("entities").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    with_world(|w| { *w = World::new(); });
+    // scene-level tilemaps: [{ cols, rows, tile, origin:[x,y], data:[...], solid:[...] }]
+    if let Some(tms) = scene.get("tilemaps").and_then(|v| v.as_array()) {
+        for t in tms {
+            let o = t.as_object();
+            let g = |k: &str, d: f64| o.and_then(|m| m.get(k)).and_then(|v| v.as_f64()).unwrap_or(d);
+            let cols = g("cols", 0.0) as u32;
+            let rows = g("rows", 0.0) as u32;
+            let tile = g("tile", 32.0) as f32;
+            let (ox, oy) = o.and_then(|m| m.get("origin")).and_then(|v| v.as_array())
+                .map(|a| (a.get(0).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                          a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32)).unwrap_or((0.0, 0.0));
+            let data: Vec<u32> = o.and_then(|m| m.get("data")).and_then(|v| v.as_array())
+                .map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0) as u32).collect()).unwrap_or_default();
+            let solid: Vec<u32> = o.and_then(|m| m.get("solid")).and_then(|v| v.as_array())
+                .map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0) as u32).collect()).unwrap_or_default();
+            if cols > 0 && rows > 0 && !data.is_empty() {
+                with_world(|w| w.tilemaps.push(Tilemap { cols, rows, tile, origin: Vec2::new(ox, oy), data, solid }));
+            }
+        }
+    }
 
     let mut spawned = 0i64;
-    with_world(|w| { *w = World::new(); });
     if let Some(b) = scene.get("bounds").and_then(|v| v.as_array()) {
         let bw = b.get(0).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
         let bh = b.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
@@ -706,3 +726,22 @@ pub extern "C" fn asset_error_name(i: usize) -> usize {
     let s = unsafe { ASSET_ERRORS.get(i).cloned() }.unwrap_or_default();
     unsafe { TEXBUF.clear(); TEXBUF.extend_from_slice(s.as_bytes()); TEXBUF.len() }
 }
+
+// ---- tilemap accessors for the renderer ----
+#[no_mangle]
+pub extern "C" fn tilemap_count() -> usize { with_world(|w| w.tilemaps.len()) }
+fn tm<R>(i: usize, f: impl FnOnce(&Tilemap) -> R) -> Option<R> {
+    with_world(|w| w.tilemaps.get(i).map(f))
+}
+#[no_mangle]
+pub extern "C" fn tilemap_cols(i: usize) -> u32 { tm(i, |t| t.cols).unwrap_or(0) }
+#[no_mangle]
+pub extern "C" fn tilemap_rows(i: usize) -> u32 { tm(i, |t| t.rows).unwrap_or(0) }
+#[no_mangle]
+pub extern "C" fn tilemap_tile(i: usize) -> f32 { tm(i, |t| t.tile).unwrap_or(0.0) }
+#[no_mangle]
+pub extern "C" fn tilemap_origin_x(i: usize) -> f32 { tm(i, |t| t.origin.x).unwrap_or(0.0) }
+#[no_mangle]
+pub extern "C" fn tilemap_origin_y(i: usize) -> f32 { tm(i, |t| t.origin.y).unwrap_or(0.0) }
+#[no_mangle]
+pub extern "C" fn tilemap_at(i: usize, cx: u32, cy: u32) -> u32 { tm(i, |t| t.tile_at(cx, cy)).unwrap_or(0) }

@@ -38,6 +38,11 @@ impl Vec2 {
 }
 
 // no_std sqrt without pulling libm: Newton's method (deterministic, adequate for gameplay).
+fn floor_i32(v: Scalar) -> i32 {
+    let t = v as i32;
+    if (t as Scalar) > v { t - 1 } else { t }
+}
+
 fn libm_sqrt(v: Scalar) -> Scalar {
     if v <= 0.0 {
         return 0.0;
@@ -109,6 +114,31 @@ impl Body {
         Body { radius, tag: tag.into(), dynamic, solid, hw: 0.0, hh: 0.0 }
     }
     pub fn is_box(&self) -> bool { self.hw > 0.0 && self.hh > 0.0 }
+}
+
+/// A grid level. `data` is row-major tile ids (0 = empty). `tile` is the cell size in world units;
+/// `origin` is the world position of the grid's top-left. Tiles listed in `solid` block dynamic
+/// bodies. Rendered by the host (a `tileset` maps tile ids -> asset ids).
+#[derive(Clone, Debug, Default)]
+pub struct Tilemap {
+    pub cols: u32,
+    pub rows: u32,
+    pub tile: Scalar,
+    pub origin: Vec2,
+    pub data: Vec<u32>,
+    pub solid: Vec<u32>,
+}
+
+impl Tilemap {
+    pub fn tile_at(&self, cx: u32, cy: u32) -> u32 {
+        if cx >= self.cols || cy >= self.rows { return 0; }
+        let i = (cy * self.cols + cx) as usize;
+        self.data.get(i).copied().unwrap_or(0)
+    }
+    pub fn is_solid(&self, cx: u32, cy: u32) -> bool {
+        let t = self.tile_at(cx, cy);
+        t != 0 && self.solid.contains(&t)
+    }
 }
 
 /// A collision event recorded this tick: (a, b, a_tag, b_tag). The host exposes these to scripts.
@@ -202,6 +232,8 @@ pub struct World {
     pub camera: Vec2,
     /// If set, the camera follows this entity each tick (kept centered), clamped to `bounds`.
     pub camera_target: Option<Entity>,
+    /// Grid levels (each a world-space tilemap).
+    pub tilemaps: Vec<Tilemap>,
     /// Viewport size used for camera centering.
     pub view: (Scalar, Scalar),
     pub tick: u64,
@@ -400,6 +432,42 @@ impl World {
                         t.pos = Vec2::new(t.pos.x + nx * push, t.pos.y + ny * push);
                     }
                     self.contacts.push(Contact { a: ea, b: eb, a_tag: ba.tag.clone(), b_tag: bb.tag.clone() });
+                }
+            }
+        }
+
+        // 3b. dynamic bodies vs solid tiles: treat each overlapping solid tile as an AABB (the
+        //     tile cell) and reuse circle/box resolution.
+        if !self.tilemaps.is_empty() {
+            let tiles = self.tilemaps.clone();
+            for bi in 0..self.bodies.len() {
+                let (e, b) = (self.bodies[bi].0, self.bodies[bi].1.clone());
+                if !b.dynamic { continue; }
+                let mut pcenter = self.world_pos(e);
+                for tm in &tiles {
+                    if tm.tile <= 0.0 { continue; }
+                    // body AABB in tile coords (approx by radius/half-extents)
+                    let half = if b.is_box() { b.hw.max(b.hh) } else { b.radius };
+                    let minx = floor_i32((pcenter.x - half - tm.origin.x) / tm.tile);
+                    let maxx = floor_i32((pcenter.x + half - tm.origin.x) / tm.tile);
+                    let miny = floor_i32((pcenter.y - half - tm.origin.y) / tm.tile);
+                    let maxy = floor_i32((pcenter.y + half - tm.origin.y) / tm.tile);
+                    for cy in miny..=maxy {
+                        for cx in minx..=maxx {
+                            if cx < 0 || cy < 0 { continue; }
+                            if !tm.is_solid(cx as u32, cy as u32) { continue; }
+                            let cell = Body { radius: 0.0, tag: "tile".into(), dynamic: false, solid: true,
+                                hw: tm.tile * 0.5, hh: tm.tile * 0.5 };
+                            let cpos = Vec2::new(tm.origin.x + (cx as Scalar) * tm.tile + tm.tile * 0.5,
+                                                 tm.origin.y + (cy as Scalar) * tm.tile + tm.tile * 0.5);
+                            if let Some((nx, ny, push)) = resolve_push(&b, pcenter, &cell, cpos) {
+                                if let Some(t) = self.transform_mut(e) {
+                                    t.pos = Vec2::new(t.pos.x + nx * push, t.pos.y + ny * push);
+                                }
+                                pcenter = self.world_pos(e);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -687,5 +755,23 @@ mod tests {
         w.transform_mut(p).unwrap().pos = Vec2::new(1990.0, 240.0);
         w.step(1.0 / 60.0);
         assert!((w.camera.x - 1360.0).abs() < 0.01, "camera clamp {}", w.camera.x);
+    }
+
+    #[test]
+    fn blocked_by_solid_tiles() {
+        let mut w = World::new();
+        w.bounds = Some((640.0, 480.0));
+        // 10x6 grid of 32px tiles at origin (0,0); row 3 (y=96..128) fully solid
+        let mut data = alloc::vec![0u32; 10 * 6];
+        for cx in 0..10u32 { data[(3 * 10 + cx) as usize] = 1; }
+        w.tilemaps.push(Tilemap { cols: 10, rows: 6, tile: 32.0, origin: Vec2::new(0.0, 0.0), data, solid: alloc::vec![1] });
+        // player circle r12 just above the solid row, moving down
+        let p = w.spawn();
+        w.attach_transform(p, Transform { pos: Vec2::new(100.0, 80.0), vel: Vec2::new(0.0, 60.0) });
+        w.attach_body(p, body(12.0, "player", true));
+        for _ in 0..120 { w.step(1.0 / 60.0); } // 2s of falling
+        let y = w.world_pos(p).y;
+        // solid row top is y=96; player r12 should stop so bottom (=y+12) <= 96 -> y <= 84
+        assert!(y <= 84.0 + 0.5, "player blocked by tiles, y={}", y);
     }
 }
