@@ -35,7 +35,13 @@ function ok(cond, msg) { if (cond) console.log('  ok  ', msg); else { console.er
 async function loadDemo(browser, base, rel, wantGlobal) {
   const page = await browser.newPage({ viewport: { width: 960, height: 720 } });
   const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const text = m.text();
+    // ignore the browser's automatic favicon request (not a demo bug, and not served by the demos)
+    if (/favicon\.ico/.test(text)) return;
+    errors.push(text);
+  });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`${base}/${rel}`, { waitUntil: 'networkidle' });
   await page.waitForFunction((g) => window[g] !== undefined, wantGlobal, { timeout: 10000 }).catch(() => {});

@@ -18,8 +18,10 @@ cp dist/*.js "$DEMO"/
 cp node_modules/pixi.js/dist/pixi.mjs "$DEMO/pixi.mjs"
 cp index.html player.html editor.html ui-demo.html "$DEMO"/
 cp scene.json "$DEMO"/ 2>/dev/null || true
-# atlas (reuse the Rust engine's atlas assets if present)
-if [ -f "$ROOT/dist/assets/atlas.json" ]; then
+# atlas: prefer the canonical copy shipped with engine-ts (assets/), else fall back to the Rust dist.
+if [ -f "$HERE/assets/atlas.json" ]; then
+  cp "$HERE/assets/atlas.json" "$HERE/assets/atlas.png" "$DEMO"/
+elif [ -f "$ROOT/dist/assets/atlas.json" ]; then
   cp "$ROOT/dist/assets/atlas.json" "$ROOT/dist/assets/atlas.png" "$DEMO"/
 fi
 
