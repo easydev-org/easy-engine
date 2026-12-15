@@ -1259,6 +1259,16 @@ localized End Turn renders in zh (结束回合) and Arabic (إنهاء الدو�
 and enemy/you labels localize. Separately, the perf-gate regression factor was raised 2.5x -> 4x: the
 trailing-window baseline can dip to a fast historical sample, making 2.5x flake under normal CI/local
 machine variance; 4x still catches real regressions.
+
+### Editor + player localization; NetClient validation + backoff
+i18n now covers the **editor** (toolbar Select/Place/Undo/Redo/Export/Import/New + Inspector title, `Lang`
+button cycling en/zh/ar/ja/de) and the **player** (hint line + DOM Lang button; RTL sets the hint's
+`direction`). e2e asserts editor toolbar localizes (zh 选择/导出/属性, ja 選択) and player hint localizes
+(zh; Arabic with dir=rtl), on the dev page and `[editor-prod]`. NetClient gains **frame validation**
+(`validateState` predicate; non-state/invalid frames rejected via onError and never applied) and
+**auto-reconnect with exponential backoff** (`autoReconnect`, injectable scheduler; capped, and `close()`
+disables it). +5 unit tests cover validation accept/reject, malformed/non-state reporting, backoff growth and
+cap, and close-disables-retry.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 
 ### CI triggers: push AND pull_request (perf-trend independence verified on a PR)

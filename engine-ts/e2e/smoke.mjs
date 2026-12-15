@@ -524,6 +524,38 @@ async function main() {
       await page.close();
     }
 
+    // ---- editor + player localization ----
+    {
+      console.log('\n[editor/player i18n]');
+      // editor toolbar localizes
+      const ed = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
+      await ed.page.waitForFunction(() => window.__editor && window.__editor.labels, null, { timeout: 8000 });
+      const edEn = await ed.page.evaluate(() => window.__editor.labels());
+      ok(edEn.select === 'Select' && edEn.inspector === 'Inspector', `editor starts English (${edEn.select}/${edEn.inspector})`);
+      await ed.page.evaluate(() => window.__editor.setLocale('zh'));
+      const edZh = await ed.page.evaluate(() => window.__editor.labels());
+      ok(edZh.select === '选择' && edZh.export === '导出' && edZh.inspector === '属性', `editor localizes to zh (${edZh.select}/${edZh.export}/${edZh.inspector})`);
+      await ed.page.evaluate(() => window.__editor.setLocale('ja'));
+      const edJa = await ed.page.evaluate(() => window.__editor.labels());
+      ok(/[\u3040-\u30FF\u4E00-\u9FFF]/.test(edJa.select), `editor localizes to ja (${edJa.select})`);
+      ok(ed.errors.length === 0, `editor no console/page errors (${ed.errors.length})`);
+      await ed.page.close();
+
+      // player hint localizes + RTL direction
+      const pl = await loadDemo(browser, base, 'ts-player/player.html', '__player');
+      await pl.page.waitForFunction(() => window.__player && window.__player.hintText, null, { timeout: 8000 });
+      const plEn = await pl.page.evaluate(() => window.__player.hintText());
+      ok(/Loaded|Restored/.test(plEn), `player hint in English (${JSON.stringify(plEn.slice(0, 30))})`);
+      await pl.page.evaluate(() => window.__player.setLocale('zh'));
+      const plZh = await pl.page.evaluate(() => ({ text: window.__player.hintText(), dir: window.__player.hintDirection() }));
+      ok(/[/\u4e00-\u9fff]|已/.test(plZh.text) && /拖动|方向键/.test(plZh.text), `player hint localizes to zh (${JSON.stringify(plZh.text.slice(0, 30))})`);
+      await pl.page.evaluate(() => window.__player.setLocale('ar'));
+      const plAr = await pl.page.evaluate(() => ({ text: window.__player.hintText(), dir: window.__player.hintDirection() }));
+      ok(plAr.dir === 'rtl' && /[\u0600-\u06FF]/.test(plAr.text), `player hint Arabic + RTL direction (dir ${plAr.dir})`);
+      ok(pl.errors.length === 0, `player no console/page errors (${pl.errors.length})`);
+      await pl.page.close();
+    }
+
     // ---- card-game localization (i18n in the game, not just the UI kit) ----
     {
       console.log('\n[cardgame i18n]');
@@ -851,6 +883,9 @@ async function main() {
         // export: round-trip the imported scene through serialize
         const exported = await page.evaluate(() => window.__editor.serialize());
         ok(exported.entities.some((e) => e.name === 'ImportedA'), '[editor-prod] imported entity survives export on the minified bundle');
+        await page.evaluate(() => window.__editor.setLocale('zh'));
+        const edZh = await page.evaluate(() => window.__editor.labels());
+        ok(edZh.select === '选择' && edZh.export === '导出', `[editor-prod] toolbar localizes on the minified bundle (${edZh.select}/${edZh.export})`);
         ok(errors.length === 0, `[editor-prod] no console/page errors (${errors.length})`);
         await page.close();
       }

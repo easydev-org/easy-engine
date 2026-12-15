@@ -22,40 +22,92 @@ export type WebSocketLike = {
 };
 
 export type WSFactory = (url: string) => WebSocketLike;
+/** Scheduler for reconnect backoff (injectable for deterministic tests). */
+export type Scheduler = { setTimeout(fn: () => void, ms: number): unknown; clearTimeout(handle: unknown): void };
+
+export interface NetOptions {
+  /** validate a parsed state frame; return false to reject it (routed to onError, state unchanged) */
+  validateState?: (state: NetState) => boolean;
+  /** automatically reconnect on close with exponential backoff */
+  autoReconnect?: boolean;
+  /** first backoff delay in ms (default 500); doubles each attempt, capped at maxBackoffMs */
+  baseBackoffMs?: number;
+  /** backoff cap in ms (default 30000) */
+  maxBackoffMs?: number;
+}
 
 export class NetClient {
   private sock: WebSocketLike | undefined;
   private url: string;
   private factory: WSFactory;
   private handlers: NetHandlers;
+  private opts: NetOptions;
+  private sched: Scheduler;
   private _open = false;
+  private retryTimer: unknown = undefined;
+  private attempt = 0;
+  private intentionallyClosed = false;
   /** last authoritative state received */
   state: NetState | undefined;
 
-  constructor(url: string, handlers: NetHandlers = {}, factory?: WSFactory) {
+  constructor(url: string, handlers: NetHandlers = {}, factory?: WSFactory, opts: NetOptions = {}, sched?: Scheduler) {
     this.url = url;
     this.handlers = handlers;
+    this.opts = opts;
     this.factory = factory ?? ((u) => new (globalThis as unknown as { WebSocket: new (url: string) => WebSocketLike }).WebSocket(u));
+    this.sched = sched ?? (globalThis as unknown as Scheduler);
   }
 
   get open(): boolean { return this._open; }
+  /** current reconnect attempt count (0 = not retrying) */
+  get reconnectAttempts(): number { return this.attempt; }
 
   connect(): void {
+    this.intentionallyClosed = false;
+    this.clearRetry();
     let sock: WebSocketLike;
-    try { sock = this.factory(this.url); } catch (e) { this.handlers.onError?.(e); return; }
+    try { sock = this.factory(this.url); } catch (e) { this.handlers.onError?.(e); this.scheduleReconnect(); return; }
     this.sock = sock;
-    sock.onopen = () => { this._open = true; this.handlers.onOpen?.(); };
-    sock.onclose = () => { this._open = false; this.handlers.onClose?.(); };
+    sock.onopen = () => { this._open = true; this.attempt = 0; this.handlers.onOpen?.(); };
+    sock.onclose = () => {
+      this._open = false;
+      this.handlers.onClose?.();
+      if (!this.intentionallyClosed) this.scheduleReconnect();
+    };
     sock.onerror = (e) => { this.handlers.onError?.(e); };
     sock.onmessage = (e) => {
-      try {
-        const msg = JSON.parse(String(e.data));
-        if (msg && msg.type === 'state') {
-          this.state = msg as NetState;
-          this.handlers.onState?.(this.state);
-        }
-      } catch { /* ignore malformed frames */ }
+      let msg: unknown;
+      try { msg = JSON.parse(String(e.data)); } catch { this.handlers.onError?.(new Error('malformed frame')); return; }
+      this.handleMessage(msg);
     };
+  }
+
+  /** Validate and apply a parsed server message. Invalid frames are rejected (onError) and never applied. */
+  handleMessage(msg: unknown): boolean {
+    if (!msg || typeof msg !== 'object' || (msg as { type?: unknown }).type !== 'state') {
+      this.handlers.onError?.(new Error('non-state frame'));
+      return false;
+    }
+    const state = msg as NetState;
+    if (this.opts.validateState && !this.opts.validateState(state)) {
+      this.handlers.onError?.(new Error('state failed validation'));
+      return false;
+    }
+    this.state = state;
+    this.handlers.onState?.(state);
+    return true;
+  }
+
+  private clearRetry() { if (this.retryTimer !== undefined) { this.sched.clearTimeout(this.retryTimer); this.retryTimer = undefined; } }
+
+  private scheduleReconnect() {
+    if (!this.opts.autoReconnect || this.intentionallyClosed) return;
+    const base = this.opts.baseBackoffMs ?? 500;
+    const cap = this.opts.maxBackoffMs ?? 30000;
+    const delay = Math.min(cap, base * Math.pow(2, this.attempt));
+    this.attempt++;
+    this.clearRetry();
+    this.retryTimer = this.sched.setTimeout(() => { this.retryTimer = undefined; this.connect(); }, delay);
   }
 
   /** Send a move to the server (e.g. {type:'play', card:'Fireball'}). Returns false if not open. */
@@ -65,5 +117,5 @@ export class NetClient {
     return true;
   }
 
-  close(): void { this.sock?.close(); this._open = false; }
+  close(): void { this.intentionallyClosed = true; this.clearRetry(); this.sock?.close(); this._open = false; }
 }

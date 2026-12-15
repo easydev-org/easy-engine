@@ -3,38 +3,85 @@ export class NetClient {
     url;
     factory;
     handlers;
+    opts;
+    sched;
     _open = false;
+    retryTimer = undefined;
+    attempt = 0;
+    intentionallyClosed = false;
     /** last authoritative state received */
     state;
-    constructor(url, handlers = {}, factory) {
+    constructor(url, handlers = {}, factory, opts = {}, sched) {
         this.url = url;
         this.handlers = handlers;
+        this.opts = opts;
         this.factory = factory ?? ((u) => new globalThis.WebSocket(u));
+        this.sched = sched ?? globalThis;
     }
     get open() { return this._open; }
+    /** current reconnect attempt count (0 = not retrying) */
+    get reconnectAttempts() { return this.attempt; }
     connect() {
+        this.intentionallyClosed = false;
+        this.clearRetry();
         let sock;
         try {
             sock = this.factory(this.url);
         }
         catch (e) {
             this.handlers.onError?.(e);
+            this.scheduleReconnect();
             return;
         }
         this.sock = sock;
-        sock.onopen = () => { this._open = true; this.handlers.onOpen?.(); };
-        sock.onclose = () => { this._open = false; this.handlers.onClose?.(); };
+        sock.onopen = () => { this._open = true; this.attempt = 0; this.handlers.onOpen?.(); };
+        sock.onclose = () => {
+            this._open = false;
+            this.handlers.onClose?.();
+            if (!this.intentionallyClosed)
+                this.scheduleReconnect();
+        };
         sock.onerror = (e) => { this.handlers.onError?.(e); };
         sock.onmessage = (e) => {
+            let msg;
             try {
-                const msg = JSON.parse(String(e.data));
-                if (msg && msg.type === 'state') {
-                    this.state = msg;
-                    this.handlers.onState?.(this.state);
-                }
+                msg = JSON.parse(String(e.data));
             }
-            catch { /* ignore malformed frames */ }
+            catch {
+                this.handlers.onError?.(new Error('malformed frame'));
+                return;
+            }
+            this.handleMessage(msg);
         };
+    }
+    /** Validate and apply a parsed server message. Invalid frames are rejected (onError) and never applied. */
+    handleMessage(msg) {
+        if (!msg || typeof msg !== 'object' || msg.type !== 'state') {
+            this.handlers.onError?.(new Error('non-state frame'));
+            return false;
+        }
+        const state = msg;
+        if (this.opts.validateState && !this.opts.validateState(state)) {
+            this.handlers.onError?.(new Error('state failed validation'));
+            return false;
+        }
+        this.state = state;
+        this.handlers.onState?.(state);
+        return true;
+    }
+    clearRetry() { if (this.retryTimer !== undefined) {
+        this.sched.clearTimeout(this.retryTimer);
+        this.retryTimer = undefined;
+    } }
+    scheduleReconnect() {
+        if (!this.opts.autoReconnect || this.intentionallyClosed)
+            return;
+        const base = this.opts.baseBackoffMs ?? 500;
+        const cap = this.opts.maxBackoffMs ?? 30000;
+        const delay = Math.min(cap, base * Math.pow(2, this.attempt));
+        this.attempt++;
+        this.clearRetry();
+        this.retryTimer = this.sched.setTimeout(() => { this.retryTimer = undefined; this.connect(); }, delay);
     }
     /** Send a move to the server (e.g. {type:'play', card:'Fireball'}). Returns false if not open. */
     send(move) {
@@ -43,6 +90,6 @@ export class NetClient {
         this.sock.send(JSON.stringify(move));
         return true;
     }
-    close() { this.sock?.close(); this._open = false; }
+    close() { this.intentionallyClosed = true; this.clearRetry(); this.sock?.close(); this._open = false; }
 }
 //# sourceMappingURL=net.js.map

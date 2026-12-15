@@ -38,6 +38,16 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Editor + player localization; NetClient frame validation + backoff/retry
+- i18n wired into the **editor** (toolbar: Select/Place/Undo/Redo/Export/Import/New + Inspector title, with a
+  `Lang` button cycling en/zh/ar/ja/de) and the **player** (the hint line + a DOM Lang button; RTL sets the
+  hint's `direction`). e2e asserts editor toolbar localizes (zh 选择/导出/属性, ja 選択) and the player hint
+  localizes (zh, Arabic with dir=rtl) — on the dev page AND `[editor-prod]` minified bundle.
+- NetClient gains **frame validation** (`validateState` predicate; non-state/invalid frames rejected via
+  onError, state unchanged) and **auto-reconnect with exponential backoff** (`autoReconnect`, injectable
+  scheduler). +5 unit tests (validation reject/accept, malformed/non-state report, backoff growth, cap,
+  close disables retry). Unit tests 139 -> 144.
+
 ### Card-game localization + perf-gate flakiness fix
 - i18n wired into the card game (not just the UI kit): the End Turn button, enemy/you labels, HP/mana,
   turn status, and win/lose/restart text are localized (en/zh/ar/ja/de, ar RTL) with an `L` key to cycle

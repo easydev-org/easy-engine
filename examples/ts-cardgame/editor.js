@@ -4,6 +4,7 @@ import { Game } from './game.js';
 import { sprite, text } from './ecs.js';
 import { serialize, deserialize } from './scene.js';
 import { Ui, DefaultTheme } from './ui-kit.js';
+import { I18n } from './i18n.js';
 const W = 800, H = 600;
 const PALETTE = [
     { name: 'Rect', tint: 0x5f7f9f, w: 80, h: 80, radius: 8 },
@@ -28,6 +29,19 @@ class Editor {
     statusLife = 0;
     showExport = false;
     showImport = false;
+    i18n = new I18n({
+        base: 'en', initial: 'en',
+        tables: {
+            en: { select: 'Select', place: 'Place', undo: 'Undo', redo: 'Redo', export: 'Export', import: 'Import', neu: 'New', inspector: 'Inspector', lang: 'Lang' },
+            zh: { select: '选择', place: '放置', undo: '撤销', redo: '重做', export: '导出', import: '导入', neu: '新建', inspector: '属性', lang: '语言' },
+            ar: { select: 'تحديد', place: 'وضع', undo: 'تراجع', redo: 'إعادة', export: 'تصدير', import: 'استيراد', neu: 'جديد', inspector: 'المفتش', lang: 'اللغة' },
+            ja: { select: '選択', place: '配置', undo: '元に戻す', redo: 'やり直す', export: 'エクスポート', import: 'インポート', neu: '新規', inspector: 'インスペクタ', lang: '言語' },
+            de: { select: 'Auswählen', place: 'Platzieren', undo: 'Rückgängig', redo: 'Wiederholen', export: 'Export', import: 'Import', neu: 'Neu', inspector: 'Inspektor', lang: 'Sprache' },
+        },
+        rtl: ['ar'],
+    });
+    t(k) { return this.i18n.t(k); }
+    cycleLocale() { const o = ['en', 'zh', 'ar', 'ja', 'de']; this.i18n.setLocale(o[(o.indexOf(this.i18n.locale) + 1) % o.length]); }
     importText = '';
     importError = '';
     exportText = '';
@@ -140,24 +154,24 @@ class Editor {
         // ---- toolbar buttons ----
         const tbY = 8;
         let bx = 8;
-        if (this.ui.button(bx, tbY, 72, 28, 'Select', { fill: this.tool === 'select' ? DefaultTheme.primary : 0x2a3340 }))
+        if (this.ui.button(bx, tbY, 72, 28, this.t('select'), { fill: this.tool === 'select' ? DefaultTheme.primary : 0x2a3340 }))
             this.tool = 'select';
         bx += 78;
-        if (this.ui.button(bx, tbY, 68, 28, 'Place', { fill: this.tool === 'place' ? DefaultTheme.primary : 0x2a3340 }))
+        if (this.ui.button(bx, tbY, 68, 28, this.t('place'), { fill: this.tool === 'place' ? DefaultTheme.primary : 0x2a3340 }))
             this.tool = 'place';
         bx += 74;
-        if (this.ui.button(bx, tbY, 56, 28, 'Undo'))
+        if (this.ui.button(bx, tbY, 56, 28, this.t('undo')))
             this.undo();
         bx += 62;
-        if (this.ui.button(bx, tbY, 56, 28, 'Redo'))
+        if (this.ui.button(bx, tbY, 56, 28, this.t('redo')))
             this.redo();
         bx += 62;
-        if (this.ui.button(bx, tbY, 60, 28, 'Export', { fill: 0x2f7d4f })) {
+        if (this.ui.button(bx, tbY, 60, 28, this.t('export'), { fill: 0x2f7d4f })) {
             this.exportText = JSON.stringify(serialize(this.game.world, { excludeTag: 'ui' }), null, 2);
             this.showExport = true;
         }
         bx += 66;
-        if (this.ui.button(bx, tbY, 60, 28, 'Import', { fill: 0x2f5f7d })) {
+        if (this.ui.button(bx, tbY, 60, 28, this.t('import'), { fill: 0x2f5f7d })) {
             this.showImport = true;
             this.importText = '';
         }
@@ -267,7 +281,7 @@ class Editor {
     }
     drawInspector(px) {
         this.ui.panel(px, 0, 240, H, { fill: 0x151b24, border: 0x232c38, radius: 0, z: 100 });
-        this.ui.text(px + 16, 24, 'Inspector', { size: 16, bold: true, anchorX: 0, anchorY: 0.5, z: 600 });
+        this.ui.text(px + 16, 24, this.t('inspector'), { size: 16, bold: true, anchorX: 0, anchorY: 0.5, z: 600 });
         const e = this.selected;
         if (!e) {
             this.ui.text(px + 16, 60, 'Select an entity', { size: 13, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
@@ -416,6 +430,11 @@ async function main() {
         hitTest: () => undefined,
     });
     window.__editor = {
+        get locale() { return ed.i18n.locale; },
+        setLocale(l) { return ed.i18n.setLocale(l); },
+        cycleLocale() { ed.cycleLocale(); return ed.i18n.locale; },
+        /** localized toolbar strings currently in effect */
+        labels() { const t = (k) => ed.i18n.t(k); return { select: t('select'), undo: t('undo'), export: t('export'), inspector: t('inspector') }; },
         get sel() { return ed.selected?.name; },
         get count() { return game.world.count(); },
         /** count of game entities (UI widgets excluded) */

@@ -6,6 +6,7 @@
 import { Game } from './game.js';
 import { deserialize } from './scene.js';
 import { SaveManager, defaultStorage } from './save.js';
+import { I18n } from './i18n.js';
 const W = 800, H = 600;
 const SLOT = 'player-scene';
 async function main() {
@@ -38,8 +39,31 @@ async function main() {
     let dragging = false, dx = 0, dy = 0;
     const hero = () => [...game.world.iterate()].find((e) => e.name === 'hero');
     const label = document.getElementById('hint');
-    label.textContent = (restored ? `Restored saved slot "${SLOT}"` : `Loaded ${game.world.count()} entities from ${param}`) +
-        ' — drag to move · arrows/WASD move the hero';
+    const i18n = new I18n({
+        base: 'en', initial: 'en',
+        tables: {
+            en: { restored: 'Restored saved slot "{slot}"', loaded: 'Loaded {n} entities from {src}', help: 'drag to move · arrows/WASD move the hero' },
+            zh: { restored: '已恢复存档 "{slot}"', loaded: '已加载 {n} 个实体（来自 {src}）', help: '拖动移动 · 方向键/WASD 移动英雄' },
+            ar: { restored: 'تمت استعادة الحفظ "{slot}"', loaded: 'تم تحميل {n} كائنًا من {src}', help: 'اسحب للتحريك · الأسهم/WASD لتحريك البطل' },
+            ja: { restored: 'セーブ "{slot}" を復元しました', loaded: '{src} から {n} 個のエンティティを読み込みました', help: 'ドラッグで移動 · 矢印キー/WASD でヒーロー移動' },
+            de: { restored: 'Spielstand "{slot}" wiederhergestellt', loaded: '{n} Entitäten aus {src} geladen', help: 'Ziehen zum Bewegen · Pfeile/WASD bewegt den Helden' },
+        },
+        rtl: ['ar'],
+    });
+    const renderHint = () => {
+        const body = restored ? i18n.t('restored', { slot: SLOT }) : i18n.t('loaded', { n: game.world.count(), src: param });
+        label.textContent = body + ' — ' + i18n.t('help');
+        label.style.direction = i18n.direction;
+    };
+    renderHint();
+    // a small locale toggle (DOM button) cycling en -> zh -> ar -> ja -> de
+    const langBtn = document.createElement('button');
+    langBtn.id = 'lang';
+    langBtn.textContent = 'Lang';
+    langBtn.style.cssText = 'position:fixed;right:10px;bottom:8px;font:12px system-ui;padding:4px 8px;background:#1f6feb;color:#fff;border:0;border-radius:6px;cursor:pointer;z-index:5';
+    const order = ['en', 'zh', 'ar', 'ja', 'de'];
+    langBtn.addEventListener('click', () => { i18n.setLocale(order[(order.indexOf(i18n.locale) + 1) % order.length]); renderHint(); });
+    document.body.appendChild(langBtn);
     // remappable input: "left/right/up/down" default to arrows+WASD; a key rebound via __player.rebind()
     // drives the same action. We move the hero by held actions each frame.
     const SPEED = 160;
@@ -78,6 +102,10 @@ async function main() {
         },
     });
     window.__player = {
+        get locale() { return i18n.locale; },
+        setLocale(l) { const ok = i18n.setLocale(l); renderHint(); return ok; },
+        hintText() { return label.textContent || ''; },
+        hintDirection() { return label.style.direction || 'ltr'; },
         get count() { return game.world.count(); },
         get selected() { return sel?.name; },
         frameOf(name) { const e = [...game.world.iterate()].find((x) => x.name === name); return e?.sprite?.frame ?? -1; },
