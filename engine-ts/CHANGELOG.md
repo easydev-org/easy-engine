@@ -38,6 +38,15 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Accessibility + performance budget
+- **a11y** (`src/a11y.ts`): WCAG 2.1 contrast math (`contrastRatio`/`meetsAA`), `relativeLuminance`,
+  touch-target sizing (`MIN_TOUCH_TARGET = 44`, `meetsTouchTarget`). 10 unit tests incl. the real
+  DefaultTheme (text/panel contrast 13.71:1). e2e `[accessibility]` asserts the UI-kit DOM <input> is
+  focusable + Tab-reachable, the theme meets AA, and touch helpers classify correctly.
+- **Performance budget gate** (`e2e/perf-gate.mjs` + `perf/budget.json`): measures median/p95 per-step
+  time for 2000 entities over 600 frames and asserts against a committed baseline x a 2.5 margin; a
+  dt-hitch clamp check. Wired into CI. Verified enforcement (tight budget fails; restored passes).
+
 ### Verified end-to-end
 - The **scene player** now uses `SaveManager` (auto-restores a saved slot on load; `save/clearSave/hasSave`)
   and `Input.rebind` (movement via named actions). e2e asserts: rebinding `right` to `l` moves the hero

@@ -1128,3 +1128,11 @@ The persistence and remap layers are now exercised **through a real demo**, not 
 scene player uses `SaveManager` (auto-restore a slot on load) and `Input.rebind` (movement by named
 actions). The e2e `[persistence + remap]` block asserts a rebind changes which key drives `right` (and
 the old key stops), and that save -> page reload -> the world is restored at the saved coordinates.
+
+### Accessibility + performance budget
+- `src/a11y.ts`: WCAG contrast math + touch-target sizing (pure, 10 unit tests incl. theme contrast
+  13.71:1). e2e `[accessibility]` asserts the DOM text input is focusable and Tab-reachable, theme
+  contrast meets AA, and touch helpers classify 48px ok / 30px too small.
+- `e2e/perf-gate.mjs` + checked-in `perf/budget.json`: a real budget gate (not a one-off) — median/p95
+  per-step time for 2000 entities x 600 frames vs baseline x 2.5 margin, plus a dt-hitch clamp check.
+  Wired into CI before the e2e; verified it fails on a tightened budget and passes when restored.

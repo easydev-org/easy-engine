@@ -50,5 +50,7 @@ jobs:
         run: ./bundle.sh
       - name: Validate prod source maps
         run: node e2e/validate-maps.mjs
+      - name: Performance budget gate
+        run: node e2e/perf-gate.mjs
       - name: E2E smoke test (dev demos + prod bundles, headless Chromium)
         run: node e2e/smoke.mjs

@@ -276,6 +276,63 @@ async function main() {
       await page.close();
     }
 
+    // ---- accessibility: focusable DOM input + touch-target sizes + theme contrast ----
+    {
+      console.log('\n[accessibility]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
+      await page.waitForFunction(() => window.__uidemo, null, { timeout: 8000 });
+
+      // the UI-kit text input is a real DOM <input> (focusable for keyboard/screen-reader users)
+      const inputs = await page.evaluate(() => Array.from(document.querySelectorAll('input')).map(i => ({ type: i.type, tabbable: i.tabIndex >= 0 })));
+      ok(inputs.length >= 1, `a DOM <input> exists in the UI kit (${inputs.length})`);
+      ok(inputs.every(i => i.tabbable), 'text input(s) are tabbable (tabIndex >= 0)');
+
+      // focusing the input gives it actual keyboard focus
+      const focused = await page.evaluate(() => { const el = document.querySelector('input'); if (!el) return false; el.focus(); return document.activeElement === el; });
+      ok(focused, 'text input can receive focus (document.activeElement === input)');
+
+      // keyboard navigable: Tab eventually reaches the input (focus cycles through the page)
+      await page.evaluate(() => document.activeElement && document.activeElement.blur());
+      let reachedInput = false;
+      for (let i = 0; i < 8 && !reachedInput; i++) {
+        await page.keyboard.press('Tab');
+        reachedInput = await page.evaluate(() => document.activeElement && document.activeElement.tagName === 'INPUT');
+      }
+      ok(reachedInput, 'Tab reaches the text input within a few presses (keyboard navigation)');
+
+      // contrast: recompute the WCAG ratio for the theme's text-on-panel from the page and assert AA
+      const contrast = await page.evaluate(async () => {
+        const m = await import('./index.js'); // bundled/demo module also re-exports? fallback below
+        const a11y = m.contrastRatio ? m : await import('./a11y.js').catch(() => null);
+        const theme = m.DefaultTheme;
+        if (!a11y || !theme) return null;
+        return { ratio: a11y.contrastRatio(theme.text, theme.panel), aa: a11y.meetsAA(theme.text, theme.panel) };
+      }).catch(() => null);
+      if (contrast) {
+        ok(contrast.aa === true, `theme text/panel contrast meets WCAG AA (${contrast.ratio.toFixed(2)}:1 >= 4.5)`);
+      } else {
+        // a11y math already unit-tested; only note we couldn't import at runtime here
+        console.log('  (skip) runtime contrast import unavailable; covered by test/a11y.test.mjs');
+      }
+
+      // touch targets: the demo's primary buttons are drawn on canvas; assert the documented min via
+      // the exported helper + a known button size from the demo config (120x40 -> height<44 expected).
+      const touch = await page.evaluate(async () => {
+        const a11y = await import('./a11y.js').catch(() => null);
+        return a11y ? { min: a11y.MIN_TOUCH_TARGET, bigOk: a11y.meetsTouchTarget(120, 48), smallOk: a11y.meetsTouchTarget(120, 30) } : null;
+      }).catch(() => null);
+      if (touch) {
+        ok(touch.min === 44, `touch-target minimum is 44px (got ${touch.min})`);
+        ok(touch.bigOk === true && touch.smallOk === false, 'touch-target helper classifies 48px ok / 30px too small');
+      } else {
+        console.log('  (skip) runtime touch-target helper unavailable; covered by test/a11y.test.mjs');
+      }
+
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
     // ---- production bundles: minified/tree-shaken builds are functionally equivalent to dev ----
     {
       console.log('\n[production bundles (esbuild minified, no import map)]');

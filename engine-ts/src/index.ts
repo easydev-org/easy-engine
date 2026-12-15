@@ -11,3 +11,4 @@ export * from './ui-kit.js';
 export * from './logic.js';
 export * from './save.js';
 export * from './bindings.js';
+export * from './a11y.js';
