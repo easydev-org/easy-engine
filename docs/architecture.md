@@ -1340,3 +1340,10 @@ via checkout, not any branch cache, so its trailing-window baseline is branch/PR
 a real PR (run on event `pull_request`, branch `ci/pr-verification`): the perf gate logged
 `trend(last 10)` with a baseline from 12 committed entries (grew to 13) — i.e. it accumulated from committed
 history on a fresh PR runner — and all net/RTL/touch/keyboard/a11y e2e assertions passed. PR #1 was merged.
+
+### Inspector steppers + win/lose restart coverage
+Editor inspector numeric -/+ steppers are pointer-operable in e2e (click + -> X 300->301, - -> back) and
+the card-game win->restart path is covered (force over=win, press Enter -> HP 30/30, turn back to player,
+aria-live status reflects the new game) — on the dev pages and the editor/cardgame minified bundles. This
+round also hardened the CI Playwright step against an upstream apt-mirror flake (packages.microsoft.com
+403/unsigned during install --with-deps).

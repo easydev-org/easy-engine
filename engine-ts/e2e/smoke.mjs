@@ -859,6 +859,44 @@ async function main() {
       await uk.page.close();
     }
 
+    // ---- editor inspector numeric steppers + card-game win/lose restart ----
+    {
+      console.log('\n[steppers + restart]');
+      // editor: select a Rect, click the '+' stepper next to X, assert X increases
+      const ed = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
+      await ed.page.waitForFunction(() => window.__editor && window.__editor.selectedPos, null, { timeout: 8000 });
+      await ed.page.evaluate(() => { const e = window.__editor.ed; e.selected = [...e.game.world.iterate()].find((x) => x.name && x.name.startsWith('Rect')); });
+      await ed.page.waitForTimeout(120);
+      const x0 = await ed.page.evaluate(() => window.__editor.selectedPos().x);
+      // '+' for the X field is at world (560+192+15, 78-8+12) = (767, 82)
+      const box = await ed.page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); return { cw: c.width, ch: c.height, left: c.left, top: c.top }; });
+      const toScreen = (wx, wy) => ({ x: box.left + (wx / 800) * box.cw, y: box.top + (wy / 600) * box.ch });
+      const plus = toScreen(767, 82);
+      await ed.page.mouse.move(plus.x, plus.y); await ed.page.mouse.down(); await ed.page.waitForTimeout(50); await ed.page.mouse.up(); await ed.page.waitForTimeout(120);
+      const x1 = await ed.page.evaluate(() => window.__editor.selectedPos().x);
+      ok(x1 === x0 + 1, `editor '+' stepper increments X (${x0} -> ${x1})`);
+      const minus = toScreen(733, 82); // px+158+15 = 733
+      await ed.page.mouse.move(minus.x, minus.y); await ed.page.mouse.down(); await ed.page.waitForTimeout(50); await ed.page.mouse.up(); await ed.page.waitForTimeout(120);
+      const x2 = await ed.page.evaluate(() => window.__editor.selectedPos().x);
+      ok(x2 === x1 - 1, `editor '-' stepper decrements X (${x1} -> ${x2})`);
+      ok(ed.errors.length === 0, `editor no console errors (${ed.errors.length})`);
+      await ed.page.close();
+
+      // card game: force a win, press Enter to restart -> reset state + aria-live reflects it
+      const cg = await loadDemo(browser, base, 'ts-cardgame/index.html', '__cardgame');
+      await cg.page.waitForFunction(() => window.__cardgame, null, { timeout: 8000 });
+      await cg.page.evaluate(() => { const g = window.__cardgame.g; g.over = 'win'; g.player.hp = 5; g.enemy.hp = 0; });
+      await cg.page.waitForTimeout(120);
+      const overBefore = await cg.page.evaluate(() => window.__cardgame.g.over);
+      await cg.page.click('canvas');
+      await cg.page.keyboard.press('Enter'); await cg.page.waitForTimeout(150);
+      const after = await cg.page.evaluate(() => ({ over: window.__cardgame.g.over, php: window.__cardgame.g.player.hp, ehp: window.__cardgame.g.enemy.hp, turn: window.__cardgame.g.turn, status: window.__cardgame.statusText() }));
+      ok(overBefore === 'win' && after.over === undefined && after.php === 30 && after.ehp === 30 && after.turn === 'player', `card-game Enter restarts after win (over ${overBefore} -> ${after.over}, hp ${after.php}/${after.ehp})`);
+      ok(/Turn|回合|You|أنت/.test(after.status), `card-game aria-live reflects the restarted game (${JSON.stringify(after.status.slice(0, 40))})`);
+      ok(cg.errors.length === 0, `cardgame no console errors (${cg.errors.length})`);
+      await cg.page.close();
+    }
+
     // ---- screen-reader announcements: uikit toast/modal result + editor dialog semantics ----
     {
       console.log('\n[aria toast/modal]');
@@ -1318,6 +1356,32 @@ async function main() {
         await page.waitForTimeout(120);
         const st2 = await page.evaluate(() => { const el = document.getElementById('uidemo-status'); return { role: el ? el.getAttribute('role') : null, text: window.__uidemo.statusText() }; });
         ok(st2.role === 'status' && st2.text.length > 0, `[uikit-prod] canvas status region on the minified bundle (${JSON.stringify(st2.text.slice(0, 36))})`);
+        await page.close();
+      }
+
+      // editor-prod stepper + cardgame-prod restart on minified bundles
+      {
+        const { page } = await loadDemo(browser, base, 'ts-editor-prod/index.html', '__editor');
+        await page.waitForFunction(() => window.__editor && window.__editor.selectedPos, null, { timeout: 8000 });
+        await page.evaluate(() => { const e = window.__editor.ed; e.selected = [...e.game.world.iterate()].find((x) => x.name && x.name.startsWith('Rect')); });
+        await page.waitForTimeout(120);
+        const x0 = await page.evaluate(() => window.__editor.selectedPos().x);
+        const box = await page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); return { cw: c.width, ch: c.height, left: c.left, top: c.top }; });
+        const sx = box.left + (767 / 800) * box.cw, sy = box.top + (82 / 600) * box.ch;
+        await page.mouse.move(sx, sy); await page.mouse.down(); await page.waitForTimeout(50); await page.mouse.up(); await page.waitForTimeout(120);
+        const x1 = await page.evaluate(() => window.__editor.selectedPos().x);
+        ok(x1 === x0 + 1, `[editor-prod] '+' stepper increments X on the minified bundle (${x0} -> ${x1})`);
+        await page.close();
+      }
+      {
+        const { page } = await loadDemo(browser, base, 'ts-cardgame-prod/index.html', '__cardgame');
+        await page.waitForFunction(() => window.__cardgame, null, { timeout: 8000 });
+        await page.evaluate(() => { const g = window.__cardgame.g; g.over = 'win'; g.enemy.hp = 0; });
+        await page.waitForTimeout(120);
+        await page.click('canvas');
+        await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+        const a = await page.evaluate(() => ({ over: window.__cardgame.g.over, php: window.__cardgame.g.player.hp }));
+        ok(a.over === undefined && a.php === 30, `[cardgame-prod] Enter restarts after win on the minified bundle (${JSON.stringify(a)})`);
         await page.close();
       }
 

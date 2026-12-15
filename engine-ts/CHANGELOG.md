@@ -38,6 +38,13 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Inspector numeric steppers + card-game win/lose restart coverage
+- e2e asserts the editor inspector's numeric −/+ steppers are pointer-operable and update the selected
+  entity's value (click '+' -> X 300->301, '-' -> back to 300). Exposes selectedPos.
+- e2e asserts the card-game win → restart path: force over='win', press Enter, and the game resets (over
+  cleared, HP 30/30, turn back to player) with the aria-live status reflecting the new game.
+- Covered on the dev pages AND [editor-prod] (stepper) / [cardgame-prod] (restart) minified bundles.
+
 ### Editor export dialog Copy button clicked end-to-end
 - The editor export modal's mirrored **Copy** button is now clicked and verified: it writes the scene JSON to
   the clipboard and shows the localized "Copied to clipboard" flash. e2e stubs `navigator.clipboard.writeText`

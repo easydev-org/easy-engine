@@ -477,6 +477,7 @@ async function main() {
     /** localized toolbar strings currently in effect */
     labels() { const t = (k: string) => ed.i18n.t(k); return { select: t('select'), undo: t('undo'), export: t('export'), inspector: t('inspector'), copy: t('copy'), close: t('close'), importTitle: t('importTitle'), newScene: t('newScene'), del: t('del'), radius: t('radius'), alpha: t('alpha'), size: t('size'), textZ: t('textZ'), neu: t('neu'), lang: t('lang'), presets: t('presets') }; },
     get sel() { return ed.selected?.name; },
+    selectedPos() { const e = ed.selected; return e ? { x: e.transform.pos.x, y: e.transform.pos.y } : null; },
     statusText() { return ed.statusEl ? (ed.statusEl.textContent || '') : ''; },
     flashText() { return ed.statusLife > 0 ? ed.status : ''; },
     openExport() { ed.exportText = JSON.stringify(serialize(game.world, { excludeTag: 'ui' }), null, 2); ed.showImport = false; ed.showExport = true; },
