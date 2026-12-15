@@ -1,61 +1,54 @@
-# integrated — scene DSL + ECS + Lua + PixiJS, in the browser
+# integrated — live scene editor (scene DSL → ECS → Lua → PixiJS, in the browser)
 
-The phase-1 engine assembled end to end with the **scene DSL**: a `.scene` file (declarative Lua
-data) declares prefabs and entities; Rust's `engine_core` ECS spawns them; each entity's `Script`
-component runs Lua `update(e, dt)` per tick; PixiJS draws the world. All in one wasm module, in a
-real browser.
+Edit the `.scene` (declarative Lua data) in a textarea, press **Reload scene** (or Ctrl/Cmd+Enter),
+and the world rebuilds instantly: `load_scene` re-parses the Lua, resets `engine_core::World`,
+rebuilds the Lua VM, and the renderer re-creates sprites. This is the **"edit on a phone" seed** —
+no 3D dragging, just text + one button, which is exactly what works on a small touch screen.
 
 ```
-level1.scene (declarative Lua data: prefab/entity/scene + inline Script{} bodies)
-        │  load_scene (Rust, via mLua sandbox)
-        ▼
-engine_core::World  ── entities × {Transform, Sprite, Script} (component storage)
-        │  tick(dt): Rust integrates transforms ─► each Script.update(e,dt) in Lua ─► tick++
-        ▼
-body_x/y/w/h/tint(i)  ──►  PixiJS draws each entity (fixed 1/60 timestep)
+┌─ canvas (PixiJS) : entities drawn from the live world ────────────────────┐
+├─ [ Reload scene ]  loaded N entities     ← edit text, tap to re-parse ────┤
+├─ <textarea> : the .scene Lua (prefab/entity/scene + inline Script{}) ─────┤
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-## The scene DSL (option A: declarative Lua data)
-Valid Lua; `prefab`/`entity`/`scene` are plain calls; `from = "Prefab"` inherits components. See
-`level1.scene`:
-```lua
-prefab("Coin", {
-  Sprite = { texture = "coin", tint = 16740419, w = 32, h = 32 },
-  Script = { update = [[ if get_vx(e) == 0 then set_vx(e, 40) end ]] },
-})
-scene("level1", function()
-  entity("player", {
-    Transform = { x = 100, y = 200, vx = 60 },
-    Sprite = { texture = "hero", tint = 16734815, w = 36, h = 36 },
-    Script = { update = [[ set_vx(e, get_vx(e) + dt * 30) ]] },  -- accelerate
-  })
-  entity("coin1", { from = "Coin", Transform = { x = 320, y = 120 } })
-  entity("coin2", { from = "Coin", Transform = { x = 420, y = 300 } })
-end)
+## Pipeline (one wasm module)
+`.scene` Lua text → `load_scene` (mLua sandbox; prefabs expand) → `engine_core::World`
+(entities × {Transform, Sprite, Script}) → `tick(dt)` (Rust integrates, Lua runs each
+`Script.update(e,dt)`) → `body_*` → PixiJS draws. Renderer and script VM stay swappable adapters.
+
+## Component model & DSL
+`Entity` = u32; components are pure data; systems in fixed order. `prefab(...)` + `from="Prefab"`
+reuse with overrides; **Script attach = a `Script` component** with an inline `update` body calling
+host fns `get_x/get_vx/set_vx`. See `docs/architecture.md` §12.
+
+## WASI notes
+Lua (pure C) is linked into the same wasm module as the Rust core; a **minimal non-blocking WASI**
+(`wasi-mini.mjs`) is supplied by JS — not `browser_wasi_shim` (its `poll_oneoff` busy-loops). Statics
+use `static mut` (not `thread_local!`, which hung under wasip1 std); sound due to single-threaded wasm.
+
+## Build & run
+```sh
+CC_wasm32_wasip1="clang --target=wasm32-wasi --sysroot=/opt/wasi-sdk-25.0-x86_64-linux/share/wasi-sysroot" \
+AR_wasm32_wasip1=/usr/lib/llvm-21/bin/llvm-ar \
+RUSTFLAGS="-L /opt/wasi-sdk-25.0-x86_64-linux/share/wasi-sysroot/lib/wasm32-wasip1" \
+cargo build --target wasm32-wasip1 --release
+cp target/wasm32-wasip1/release/integrated.wasm .
+npm install pixi.js@8 && mkdir -p vendor && cp node_modules/pixi.js/dist/pixi.min.mjs vendor/pixi.js
+python3 -m http.server 8080   # open http://localhost:8080/
 ```
-**Script attach = a `Script` component** with an inline `update` body (compiled per entity) calling
-host fns `get_x/get_vx/set_vx`. `prefab` + `from` gives reuse with field overrides.
 
-## Component model
-`Entity` = u32 id; components are pure data (`Transform`, `Sprite`, `Script`) in sparse storage;
-systems run in fixed order (Rust integrates transforms; Lua runs script hooks). See
-`docs/architecture.md` §12.
-
-## WASI
-Lua is pure C, linked into the same wasm module as the Rust core. We supply a **minimal
-non-blocking WASI** (`wasi-mini.mjs`) — NOT `browser_wasi_shim` (its `poll_oneoff` busy-loops and
-stalls the main thread). Also note: `thread_local!` under wasip1's std hung on init here, so the
-Lua/world statics use plain `static mut` (sound: single-threaded wasm).
-
-## Verified
-- Node: `load_scene=3, count=3`; ticks show the player accelerating (x: 101→101.9→102.9→103.9) and
-  coins drifting — the Lua scripts drive velocities, Rust integrates.
-- Real headless Chrome (selenium): `window.__engine = { ready:true, scriptOk:true, count:3 }`,
-  HUD `frames=240 bodies=3 script_ok=true`; screenshot shows 3 entities from the `.scene`.
+## Verified (real headless Chrome)
+- Load → `__lastLoad = {ok:true, count:3}` (shipped level1.scene).
+- Programmatically replace the textarea with a 5-entity scene + click Reload →
+  `__lastLoad = {ok:true, count:5}`, HUD `entities=5`. Screenshot shows the editor: canvas with 5
+  entities, the source textarea, "Reload scene", "loaded 5 entities".
 
 ## Files
-- `level1.scene` — the scene DSL (data + inline scripts).
-- `src/lib.rs` — Rust: `load_scene` (DSL→ECS), `tick`, `body_*`, `out_*`; mLua for DSL + scripts.
+- `level1.scene` — the shipped scene (data + inline scripts).
+- `src/lib.rs` — Rust: `load_scene` (DSL→ECS, resets world+OUT), `tick`, `body_*`, `out_*`; mLua.
 - `wasi-mini.mjs` — minimal non-blocking WASI.
-- `main.mjs` — instantiate wasm, `load_scene`, fixed-timestep loop, draw with PixiJS.
-- `index.html`, `verify_selenium.py`.
+- `main.mjs` — instantiate, seed textarea, Reload handler, fixed-timestep loop, PixiJS draw.
+- `index.html` — editor layout (canvas + toolbar + textarea).
+- `verify_editor.py` — headless check (edit + reload + count change), `verify_selenium.py` — load check.
+- `min-web/`, `pixi-2d/`, `lua-script/` — earlier incremental proofs (boundary, render, script tier).

@@ -2,28 +2,41 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>easy-engine — integrated (Rust core + Lua + PixiJS)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>easy-engine — live scene editor</title>
   <style>
     html, body { margin: 0; background: #0b0e11; color: #cfd6df; font: 14px/1.4 system-ui, sans-serif; }
-    #hud { padding: 8px 12px; }
-    canvas { display: block; }
+    #layout { display: flex; height: 100vh; }
+    #left { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+    #hud { padding: 6px 12px; color: #9aa4b2; white-space: nowrap; overflow: hidden; }
+    #stage { flex: 1 1 auto; overflow: hidden; }
+    #editor { flex: 0 0 42%; border-top: 1px solid #1c2430; display: flex; flex-direction: column; }
+    #bar { display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: #0f1620; }
+    #bar button { background: #1f6feb; color: #fff; border: 0; border-radius: 5px; padding: 6px 14px; font: inherit; cursor: pointer; }
+    #bar button:active { transform: translateY(1px); }
+    #status { color: #7ee787; font-size: 12px; }
+    #status.err { color: #ff7b72; }
+    textarea { flex: 1 1 auto; resize: none; border: 0; outline: none; padding: 10px; background: #0d1117;
+               color: #c9d1d9; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; tab-size: 2; }
   </style>
   <script type="importmap">
-    {
-      "imports": {
-        "pixi.js": "./vendor/pixi.js",
-        "@bjorn3/browser_wasi_shim": "./vendor/browser_wasi_shim.js"
-      }
-    }
+    { "imports": { "pixi.js": "./vendor/pixi.js" } }
   </script>
 </head>
 <body>
-  <div id="hud"><span id="stat">booting…</span></div>
-  <script type="module">
-    import { run } from './main.mjs';
-    window.__hud = document.getElementById('stat');
-    run().catch(e => { document.getElementById('stat').textContent = 'ERROR: ' + e; window.__engine = { ready:false, error:String(e) }; console.error(e); });
-  </script>
+  <div id="layout">
+    <div id="left">
+      <div id="hud"><span id="stat">booting…</span></div>
+      <div id="stage"></div>
+      <div id="editor">
+        <div id="bar">
+          <button id="reload">Reload scene</button>
+          <span id="status">edit the .scene Lua on the right, then Reload</span>
+        </div>
+        <textarea id="src" spellcheck="false"></textarea>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./main.mjs"></script>
 </body>
 </html>

@@ -73,8 +73,8 @@ pub extern "C" fn load_scene(p: *const u8, len: usize) -> i64 {
     let src = unsafe { core::slice::from_raw_parts(p, len) };
     let code = core::str::from_utf8(src).unwrap_or("");
     
+    unsafe { OUT.clear(); }
     let lua = make_lua();
-    
     if lua.load(code).exec().is_err() {
         
         return -1;
