@@ -1,17 +1,41 @@
 // Minimal i18n: typed string tables with locale fallback and {placeholder} interpolation. Pure and
 // testable; a game asks t('key', {n}) and gets the string in the active locale (falling back to the base
 // locale, then the raw key). Locale can be switched at runtime (language toggle).
+/** Resolve localStorage if present (browser), else undefined. Access can throw in privacy mode. */
+function defaultLocaleStorage() {
+    try {
+        const ls = globalThis.localStorage;
+        return ls ?? undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
 export class I18n {
     tables;
     base;
     current;
     listeners = new Set();
     rtl;
+    storageKey;
+    storage;
     constructor(opts) {
         this.tables = opts.tables;
         this.base = opts.base;
-        this.current = opts.initial && opts.tables[opts.initial] ? opts.initial : opts.base;
         this.rtl = new Set(opts.rtl ?? ['ar', 'he', 'fa', 'ur']);
+        this.storageKey = opts.storageKey;
+        this.storage = opts.storage ?? (opts.storageKey ? defaultLocaleStorage() : undefined);
+        // restore a persisted locale if valid, else fall back to initial/base
+        let initial = opts.initial;
+        if (this.storage && this.storageKey) {
+            try {
+                const saved = this.storage.getItem(this.storageKey);
+                if (saved && this.tables[saved])
+                    initial = saved;
+            }
+            catch { /* ignore */ }
+        }
+        this.current = initial && this.tables[initial] ? initial : opts.base;
     }
     /** Writing direction of the active locale: 'rtl' for RTL locales, else 'ltr'. */
     get direction() { return this.rtl.has(this.current) ? 'rtl' : 'ltr'; }
@@ -26,6 +50,12 @@ export class I18n {
         if (locale === this.current)
             return true;
         this.current = locale;
+        if (this.storage && this.storageKey) {
+            try {
+                this.storage.setItem(this.storageKey, locale);
+            }
+            catch { /* ignore */ }
+        }
         for (const fn of this.listeners)
             fn(locale);
         return true;

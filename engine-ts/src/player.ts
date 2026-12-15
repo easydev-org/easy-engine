@@ -26,7 +26,7 @@ async function main() {
   const savemgr = new SaveManager(defaultStorage());
 
   const i18n = new I18n({
-    base: 'en', initial: 'en',
+    base: 'en', initial: 'en', storageKey: 'easy-engine:locale',
     tables: {
       en: { saved: 'Saved slot "{slot}"', rebound: 'Rebound {action} to {keys}', restored: 'Restored saved slot "{slot}"', loaded: 'Loaded {n} entities from {src}', help: 'drag to move · arrows/WASD move the hero', lang: 'Lang', loadFailed: 'Failed to load {src}: {err}' },
       zh: { saved: '已保存存档 "{slot}"', rebound: '已将 {action} 重新绑定到 {keys}', restored: '已恢复存档 "{slot}"', loaded: '已加载 {n} 个实体（来自 {src}）', help: '拖动移动 · 方向键/WASD 移动英雄', lang: '语言', loadFailed: '加载 {src} 失败：{err}' },

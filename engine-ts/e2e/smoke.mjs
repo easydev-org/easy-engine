@@ -623,6 +623,30 @@ async function main() {
       await page.close();
     }
 
+    // ---- locale persistence across reload (dev) ----
+    {
+      console.log('\n[locale persistence]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
+      await page.waitForFunction(() => window.__uidemo && window.__uidemo.setLocale, null, { timeout: 8000 });
+      // clear any prior locale then set Arabic (RTL) and reload
+      await page.evaluate(() => localStorage.removeItem('easy-engine:locale'));
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__uidemo && window.__uidemo.setLocale, null, { timeout: 8000 });
+      await page.evaluate(() => window.__uidemo.setLocale('ar'));
+      await page.waitForTimeout(120);
+      const stored = await page.evaluate(() => localStorage.getItem('easy-engine:locale'));
+      ok(stored === 'ar', `locale persisted to storage (${stored})`);
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__uidemo && window.__uidemo.liveLabels, null, { timeout: 8000 });
+      const after = await page.evaluate(() => ({ locale: window.__uidemo.locale, direction: window.__uidemo.direction }));
+      ok(after.locale === 'ar' && after.direction === 'rtl', `locale + RTL survive reload (${after.locale}/${after.direction})`);
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      // cleanup
+      await page.evaluate(() => localStorage.removeItem('easy-engine:locale'));
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
     // ---- accessibility: focusable DOM input + touch-target sizes + theme contrast ----
     {
       console.log('\n[accessibility]');
@@ -881,6 +905,15 @@ async function main() {
         const zhLoc = await page.evaluate(() => ({ rows: window.__uidemo.liveLabels(), modal: window.__uidemo.modalStrings(), dd: window.__uidemo.dropdownOptions() }));
         ok(zhLoc.rows.hover === '悬停' && zhLoc.modal.title === '确认' && zhLoc.dd[3] === '极高',
           `[uikit-prod] live-values + modal + dropdown localize on the minified bundle (${zhLoc.rows.hover}/${zhLoc.modal.title}/${zhLoc.dd[3]})`);
+        // locale persistence survives reload on the minified bundle
+        await page.evaluate(() => localStorage.removeItem('easy-engine:locale'));
+        await page.evaluate(() => window.__uidemo.setLocale('ar'));
+        await page.waitForTimeout(120);
+        await page.reload({ waitUntil: 'networkidle' });
+        await page.waitForFunction(() => window.__uidemo && window.__uidemo.liveLabels, null, { timeout: 8000 });
+        const reAr = await page.evaluate(() => ({ locale: window.__uidemo.locale, direction: window.__uidemo.direction }));
+        ok(reAr.locale === 'ar' && reAr.direction === 'rtl', `[uikit-prod] locale + RTL survive reload on the minified bundle (${reAr.locale}/${reAr.direction})`);
+        await page.evaluate(() => localStorage.removeItem('easy-engine:locale'));
         ok(errors.length === 0, `[uikit-prod] no console/page errors (${errors.length})`);
         await page.close();
       }

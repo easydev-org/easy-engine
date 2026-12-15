@@ -1287,7 +1287,11 @@ The UI-kit demo's remaining hardcoded English is also localized — the live-val
 toast text, the modal title/body + Cancel/OK, the 'Button clicked!' message, and the dropdown option labels
 (Low/Medium/High/Ultra); the rendered canvas rows use the localized labels (悬停: 0.60 / 画质: 中). e2e
 asserts these in zh on the dev page and ts-uikit-prod, so every shipped demo is now fully localized.
-- 148 unit tests.
+Locales also **persist across reload**: `I18n` accepts a `storageKey` (+ injectable `storage`), restores a
+valid persisted locale on construction (else initial/base) and writes it back on `setLocale`. All four demos
+use `easy-engine:locale`, so the selected locale (and RTL direction) survives a reload; e2e `[locale
+persistence]` sets Arabic, reloads, and asserts locale+rtl survive on the dev page and ts-uikit-prod.
+- 153 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 
 ### CI triggers: push AND pull_request (perf-trend independence verified on a PR)

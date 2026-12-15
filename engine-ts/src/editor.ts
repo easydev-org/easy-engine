@@ -35,7 +35,7 @@ class Editor {
   showExport = false;
   showImport = false;
   i18n = new I18n({
-    base: 'en', initial: 'en',
+    base: 'en', initial: 'en', storageKey: 'easy-engine:locale',
     tables: {
       en: { select: 'Select', place: 'Place', undo: 'Undo', redo: 'Redo', export: 'Export', import: 'Import', neu: 'New', inspector: 'Inspector', lang: 'Lang', exportTitle: 'Scene JSON (copy or download)', importTitle: 'Import scene JSON', importHint: 'Paste a scene JSON exported from this editor:', copy: 'Copy', close: 'Close', load: 'Load', copied: 'Copied to clipboard', imported: 'Imported {n} entities', newScene: 'New scene', placed: 'Placed {name} via keyboard', selectEntity: 'Select an entity', usePlace: 'or use Place to add one.', name: 'Name', texture: 'Texture', color: 'Color', content: 'Content:', del: 'Delete', entities: '{n} entities', parseErr: 'Parse error: ', radius: 'Radius', alpha: 'Alpha', size: 'Size', textZ: 'Text Z', presets: 'Content presets' },
       zh: { select: '选择', place: '放置', undo: '撤销', redo: '重做', export: '导出', import: '导入', neu: '新建', inspector: '属性', lang: '语言', exportTitle: '场景 JSON（复制或下载）', importTitle: '导入场景 JSON', importHint: '粘贴此编辑器导出的场景 JSON：', copy: '复制', close: '关闭', load: '载入', copied: '已复制到剪贴板', imported: '已导入 {n} 个实体', newScene: '新场景', placed: '已通过键盘放置 {name}', selectEntity: '选择一个实体', usePlace: '或使用“放置”添加一个。', name: '名称', texture: '贴图', color: '颜色', content: '内容：', del: '删除', entities: '{n} 个实体', parseErr: '解析错误：', radius: '圆角', alpha: '透明度', size: '字号', textZ: '文字层级', presets: '内容预设' },

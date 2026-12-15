@@ -23,6 +23,7 @@ class CardGame {
   readonly i18n = new I18n({
     base: 'en',
     initial: 'en',
+    storageKey: 'easy-engine:locale',
     tables: {
       en: { enemy: 'Enemy', you: 'You', hp: 'HP {v}', mana: 'Mana {a}/{b}', endTurn: 'End Turn', enemyTurn: 'Enemy…', win: 'YOU WIN', lose: 'YOU LOSE', restart: '(click to restart)', lang: 'Lang' },
       zh: { enemy: '敌方', you: '你', hp: '生命 {v}', mana: '法力 {a}/{b}', endTurn: '结束回合', enemyTurn: '敌方…', win: '你赢了', lose: '你输了', restart: '（点击重新开始）', lang: '语言' },

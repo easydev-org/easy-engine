@@ -3,8 +3,22 @@
 // locale, then the raw key). Locale can be switched at runtime (language toggle).
 
 export type Locale = string;
+
+/** Resolve localStorage if present (browser), else undefined. Access can throw in privacy mode. */
+function defaultLocaleStorage(): LocaleStorage | undefined {
+  try {
+    const ls = (globalThis as unknown as { localStorage?: LocaleStorage }).localStorage;
+    return ls ?? undefined;
+  } catch { return undefined; }
+}
 export type Dict = Record<string, string>;
 export type Tables = Record<Locale, Dict>;
+
+/** Minimal storage interface (localStorage-compatible) for locale persistence. */
+export interface LocaleStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
 
 export interface I18nOptions {
   tables: Tables;
@@ -12,6 +26,10 @@ export interface I18nOptions {
   initial?: Locale;
   /** locales written right-to-left (e.g. 'ar', 'he', 'fa') */
   rtl?: Locale[];
+  /** if set, persist the active locale under this storage key and restore it on construction */
+  storageKey?: string;
+  /** storage backend (default: localStorage in a browser, none otherwise) — injectable for tests */
+  storage?: LocaleStorage;
 }
 
 export class I18n {
@@ -21,11 +39,20 @@ export class I18n {
   private listeners = new Set<(locale: Locale) => void>();
 
   private rtl: Set<Locale>;
+  private storageKey: string | undefined;
+  private storage: LocaleStorage | undefined;
   constructor(opts: I18nOptions) {
     this.tables = opts.tables;
     this.base = opts.base;
-    this.current = opts.initial && opts.tables[opts.initial] ? opts.initial : opts.base;
     this.rtl = new Set(opts.rtl ?? ['ar', 'he', 'fa', 'ur']);
+    this.storageKey = opts.storageKey;
+    this.storage = opts.storage ?? (opts.storageKey ? defaultLocaleStorage() : undefined);
+    // restore a persisted locale if valid, else fall back to initial/base
+    let initial = opts.initial;
+    if (this.storage && this.storageKey) {
+      try { const saved = this.storage.getItem(this.storageKey); if (saved && this.tables[saved]) initial = saved; } catch { /* ignore */ }
+    }
+    this.current = initial && this.tables[initial] ? initial : opts.base;
   }
 
   /** Writing direction of the active locale: 'rtl' for RTL locales, else 'ltr'. */
@@ -41,6 +68,7 @@ export class I18n {
     if (!this.tables[locale]) return false;
     if (locale === this.current) return true;
     this.current = locale;
+    if (this.storage && this.storageKey) { try { this.storage.setItem(this.storageKey, locale); } catch { /* ignore */ } }
     for (const fn of this.listeners) fn(locale);
     return true;
   }

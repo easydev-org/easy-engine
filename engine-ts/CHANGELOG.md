@@ -38,6 +38,15 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Locale persistence across reload
+- `I18n` gains optional persistence: `storageKey` (+ injectable `storage` `LocaleStorage`). On construction it
+  restores a persisted locale if valid (else initial/base); `setLocale` writes it back. Defaults to
+  localStorage in the browser and is a no-op without a storageKey. All four demos use
+  `storageKey: 'easy-engine:locale'`, so the chosen locale (and RTL direction) survives a page reload.
+- +5 unit tests (persist on setLocale, restore on construct, ignore unknown stored locale, no-op without
+  storageKey, survive simulated reload with RTL). e2e `[locale persistence]` sets Arabic, reloads, and
+  asserts locale+rtl survive — on the dev page and ts-uikit-prod. Unit tests 148 -> 153.
+
 ### UI-kit demo fully localized (live values, modal, dropdown, toast)
 - The UI-kit demo's remaining hardcoded English is localized (en/zh/ar/ja/de): the live-values panel row
   labels (Hover/Loop/Quality/Name/Modal + preview-bar), the toast text, the modal title/body + Cancel/OK

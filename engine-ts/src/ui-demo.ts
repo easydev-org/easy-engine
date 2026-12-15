@@ -21,6 +21,7 @@ class UiDemo {
   i18n = new I18n({
     base: 'en',
     initial: 'en',
+    storageKey: 'easy-engine:locale',
     tables: {
       en: { title: 'easy-engine · UI kit', click: 'Click me', disabled: 'Disabled', hp: 'HP bars',
             hover: 'Hover intensity: {v}', loop: 'Loop animation', quality: 'Quality', name: 'Player name',
