@@ -46,11 +46,11 @@ async function main() {
   const i18n = new I18n({
     base: 'en', initial: 'en',
     tables: {
-      en: { restored: 'Restored saved slot "{slot}"', loaded: 'Loaded {n} entities from {src}', help: 'drag to move · arrows/WASD move the hero' },
-      zh: { restored: '已恢复存档 "{slot}"', loaded: '已加载 {n} 个实体（来自 {src}）', help: '拖动移动 · 方向键/WASD 移动英雄' },
-      ar: { restored: 'تمت استعادة الحفظ "{slot}"', loaded: 'تم تحميل {n} كائنًا من {src}', help: 'اسحب للتحريك · الأسهم/WASD لتحريك البطل' },
-      ja: { restored: 'セーブ "{slot}" を復元しました', loaded: '{src} から {n} 個のエンティティを読み込みました', help: 'ドラッグで移動 · 矢印キー/WASD でヒーロー移動' },
-      de: { restored: 'Spielstand "{slot}" wiederhergestellt', loaded: '{n} Entitäten aus {src} geladen', help: 'Ziehen zum Bewegen · Pfeile/WASD bewegt den Helden' },
+      en: { saved: 'Saved slot "{slot}"', rebound: 'Rebound {action} to {keys}', restored: 'Restored saved slot "{slot}"', loaded: 'Loaded {n} entities from {src}', help: 'drag to move · arrows/WASD move the hero' },
+      zh: { saved: '已保存存档 "{slot}"', rebound: '已将 {action} 重新绑定到 {keys}', restored: '已恢复存档 "{slot}"', loaded: '已加载 {n} 个实体（来自 {src}）', help: '拖动移动 · 方向键/WASD 移动英雄' },
+      ar: { saved: 'تم حفظ "{slot}"', rebound: 'تمت إعادة ربط {action} بـ {keys}', restored: 'تمت استعادة الحفظ "{slot}"', loaded: 'تم تحميل {n} كائنًا من {src}', help: 'اسحب للتحريك · الأسهم/WASD لتحريك البطل' },
+      ja: { saved: 'セーブ "{slot}" を保存しました', rebound: '{action} を {keys} に再割り当て', restored: 'セーブ "{slot}" を復元しました', loaded: '{src} から {n} 個のエンティティを読み込みました', help: 'ドラッグで移動 · 矢印キー/WASD でヒーロー移動' },
+      de: { saved: 'Spielstand "{slot}" gespeichert', rebound: '{action} auf {keys} umbelegt', restored: 'Spielstand "{slot}" wiederhergestellt', loaded: '{n} Entitäten aus {src} geladen', help: 'Ziehen zum Bewegen · Pfeile/WASD bewegt den Helden' },
     },
     rtl: ['ar'],
   });
@@ -67,6 +67,20 @@ async function main() {
   const order = ['en', 'zh', 'ar', 'ja', 'de'];
   langBtn.addEventListener('click', () => { i18n.setLocale(order[(order.indexOf(i18n.locale) + 1) % order.length]!); renderHint(); });
   document.body.appendChild(langBtn);
+
+  // localized confirmation line for save/rebind actions
+  const confirm = document.createElement('div');
+  confirm.id = 'confirm';
+  confirm.style.cssText = 'position:fixed;left:10px;top:8px;font:12px system-ui;color:#7ee787;pointer-events:none;z-index:5';
+  document.body.appendChild(confirm);
+  let confirmTimer = 0;
+  const showConfirm = (text: string) => {
+    confirm.textContent = text;
+    confirm.style.direction = i18n.direction;
+    confirmTimer = Date.now();
+    setTimeout(() => { if (Date.now() - confirmTimer >= 1500) confirm.textContent = ''; }, 1600);
+  };
+  (window as unknown as { __setConfirm?: unknown }).__setConfirm = showConfirm;
 
   // remappable input: "left/right/up/down" default to arrows+WASD; a key rebound via __player.rebind()
   // drives the same action. We move the hero by held actions each frame.
@@ -105,11 +119,12 @@ async function main() {
     frameOf(name: string) { const e = [...game.world.iterate()].find((x) => x.name === name); return e?.sprite?.frame ?? -1; },
     loadScene(json: unknown) { deserialize(game.world, json as never); return game.world.count(); },
     // persistence
-    save() { return savemgr.save(SLOT, game.world, { excludeTag: 'ui', state: { savedBy: 'player' } }).savedAt; },
+    save() { const r = savemgr.save(SLOT, game.world, { excludeTag: 'ui', state: { savedBy: 'player' } }); showConfirm(i18n.t('saved', { slot: SLOT })); return r.savedAt; },
+    get confirmText() { return confirm.textContent || ''; },
     hasSave() { return savemgr.has(SLOT); },
     clearSave() { savemgr.clear(SLOT); },
     // input remapping
-    rebind(action: string, keys: string[]) { game.input.rebind(action, keys); },
+    rebind(action: string, keys: string[]) { game.input.rebind(action, keys); showConfirm(i18n.t('rebound', { action, keys: keys.join('/') })); },
     actionHeld(action: string) { return game.input.action(action); },
     heroX() { return hero()?.transform.pos.x ?? -1; },
     heroY() { return hero()?.transform.pos.y ?? -1; },

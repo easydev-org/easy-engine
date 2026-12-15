@@ -38,6 +38,16 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Complete editor + player localization (modals, toasts, confirmations)
+- The editor's remaining user-facing strings are localized across en/zh/ar/ja/de: import/export modal
+  titles + hint, Copy/Close/Load buttons, the "Copied to clipboard" / "Imported N entities" / "New scene" /
+  "Placed X via keyboard" flash messages, the parse-error prefix, and the inspector labels (Select an
+  entity / or use Place / Name / Texture / Color / Content / Delete / "N entities").
+- The player's save + rebind confirmations are localized (a confirmation line): `Saved slot "{slot}"` and
+  `Rebound {action} to {keys}` with RTL direction. e2e asserts the editor modal strings (copy 复制 / close
+  关闭 / import 导入… / del 删除) and the player save ("已保存存档 …") + rebind ("已将 right 重新绑定到 l")
+  confirmations localize to zh on the dev pages AND `[editor-prod]` modal strings on the minified bundle.
+
 ### Editor + player localization; NetClient frame validation + backoff/retry
 - i18n wired into the **editor** (toolbar: Select/Place/Undo/Redo/Export/Import/New + Inspector title, with a
   `Lang` button cycling en/zh/ar/ja/de) and the **player** (the hint line + a DOM Lang button; RTL sets the

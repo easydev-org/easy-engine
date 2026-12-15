@@ -37,11 +37,11 @@ class Editor {
   i18n = new I18n({
     base: 'en', initial: 'en',
     tables: {
-      en: { select: 'Select', place: 'Place', undo: 'Undo', redo: 'Redo', export: 'Export', import: 'Import', neu: 'New', inspector: 'Inspector', lang: 'Lang' },
-      zh: { select: '选择', place: '放置', undo: '撤销', redo: '重做', export: '导出', import: '导入', neu: '新建', inspector: '属性', lang: '语言' },
-      ar: { select: 'تحديد', place: 'وضع', undo: 'تراجع', redo: 'إعادة', export: 'تصدير', import: 'استيراد', neu: 'جديد', inspector: 'المفتش', lang: 'اللغة' },
-      ja: { select: '選択', place: '配置', undo: '元に戻す', redo: 'やり直す', export: 'エクスポート', import: 'インポート', neu: '新規', inspector: 'インスペクタ', lang: '言語' },
-      de: { select: 'Auswählen', place: 'Platzieren', undo: 'Rückgängig', redo: 'Wiederholen', export: 'Export', import: 'Import', neu: 'Neu', inspector: 'Inspektor', lang: 'Sprache' },
+      en: { select: 'Select', place: 'Place', undo: 'Undo', redo: 'Redo', export: 'Export', import: 'Import', neu: 'New', inspector: 'Inspector', lang: 'Lang', exportTitle: 'Scene JSON (copy or download)', importTitle: 'Import scene JSON', importHint: 'Paste a scene JSON exported from this editor:', copy: 'Copy', close: 'Close', load: 'Load', copied: 'Copied to clipboard', imported: 'Imported {n} entities', newScene: 'New scene', placed: 'Placed {name} via keyboard', selectEntity: 'Select an entity', usePlace: 'or use Place to add one.', name: 'Name', texture: 'Texture', color: 'Color', content: 'Content:', del: 'Delete', entities: '{n} entities', parseErr: 'Parse error: ' },
+      zh: { select: '选择', place: '放置', undo: '撤销', redo: '重做', export: '导出', import: '导入', neu: '新建', inspector: '属性', lang: '语言', exportTitle: '场景 JSON（复制或下载）', importTitle: '导入场景 JSON', importHint: '粘贴此编辑器导出的场景 JSON：', copy: '复制', close: '关闭', load: '载入', copied: '已复制到剪贴板', imported: '已导入 {n} 个实体', newScene: '新场景', placed: '已通过键盘放置 {name}', selectEntity: '选择一个实体', usePlace: '或使用“放置”添加一个。', name: '名称', texture: '贴图', color: '颜色', content: '内容：', del: '删除', entities: '{n} 个实体', parseErr: '解析错误：' },
+      ar: { select: 'تحديد', place: 'وضع', undo: 'تراجع', redo: 'إعادة', export: 'تصدير', import: 'استيراد', neu: 'جديد', inspector: 'المفتش', lang: 'اللغة', exportTitle: 'JSON المشهد (نسخ أو تنزيل)', importTitle: 'استيراد JSON المشهد', importHint: 'الصق JSON المشهد المصدّر من هذا المحرر:', copy: 'نسخ', close: 'إغلاق', load: 'تحميل', copied: 'تم النسخ إلى الحافظة', imported: 'تم استيراد {n} كائنًا', newScene: 'مشهد جديد', placed: 'تم وضع {name} عبر لوحة المفاتيح', selectEntity: 'حدد كائنًا', usePlace: 'أو استخدم “وضع” لإضافة واحد.', name: 'الاسم', texture: 'النسيج', color: 'اللون', content: 'المحتوى:', del: 'حذف', entities: '{n} كائنًا', parseErr: 'خطأ في التحليل: ' },
+      ja: { select: '選択', place: '配置', undo: '元に戻す', redo: 'やり直す', export: 'エクスポート', import: 'インポート', neu: '新規', inspector: 'インスペクタ', lang: '言語', exportTitle: 'シーン JSON（コピーまたはダウンロード）', importTitle: 'シーン JSON をインポート', importHint: 'このエディタでエクスポートしたシーン JSON を貼り付け：', copy: 'コピー', close: '閉じる', load: '読み込み', copied: 'クリップボードにコピーしました', imported: '{n} 個のエンティティをインポートしました', newScene: '新規シーン', placed: 'キーボードで {name} を配置', selectEntity: 'エンティティを選択', usePlace: 'または“配置”で追加します。', name: '名前', texture: 'テクスチャ', color: '色', content: '内容：', del: '削除', entities: '{n} 個のエンティティ', parseErr: '解析エラー：' },
+      de: { select: 'Auswählen', place: 'Platzieren', undo: 'Rückgängig', redo: 'Wiederholen', export: 'Export', import: 'Import', neu: 'Neu', inspector: 'Inspektor', lang: 'Sprache', exportTitle: 'Szenen-JSON (kopieren oder herunterladen)', importTitle: 'Szenen-JSON importieren', importHint: 'Füge ein aus diesem Editor exportiertes Szenen-JSON ein:', copy: 'Kopieren', close: 'Schließen', load: 'Laden', copied: 'In die Zwischenablage kopiert', imported: '{n} Entitäten importiert', newScene: 'Neue Szene', placed: '{name} per Tastatur platziert', selectEntity: 'Wähle eine Entität', usePlace: 'oder nutze „Platzieren“ zum Hinzufügen.', name: 'Name', texture: 'Textur', color: 'Farbe', content: 'Inhalt:', del: 'Löschen', entities: '{n} Entitäten', parseErr: 'Parse-Fehler: ' },
     },
     rtl: ['ar'],
   });
@@ -217,24 +217,24 @@ class Editor {
     if (this.showExport) {
       this.ui.rect(0, 0, W, H, { fill: 0x000000, radius: 0, alpha: 0.7, z: 380 });
       this.ui.panel(40, 60, W - 80, H - 120, { z: 380 });
-      this.ui.text(W / 2, 84, 'Scene JSON (copy or download)', { size: 16, bold: true, anchorX: 0.5, anchorY: 0.5, z: 640 });
+      this.ui.text(W / 2, 84, this.t('exportTitle'), { size: 16, bold: true, anchorX: 0.5, anchorY: 0.5, z: 640 });
       // show a scrollable-ish snippet (first lines)
       const lines = this.exportText.split('\n').slice(0, 22);
       this.ui.text(56, 108, lines.join('\n'), { size: 11, color: 0x9fd39f, anchorX: 0, anchorY: 0, z: 640 });
-      if (this.ui.button(W / 2 - 150, H - 92, 140, 36, 'Copy', { z: 641 })) { navigator.clipboard?.writeText(this.exportText); this.flash('Copied to clipboard'); }
-      if (this.ui.button(W / 2 + 10, H - 92, 140, 36, 'Close', { fill: 0x2a3340, z: 641 })) this.showExport = false;
+      if (this.ui.button(W / 2 - 150, H - 92, 140, 36, this.t('copy'), { z: 641 })) { navigator.clipboard?.writeText(this.exportText); this.flash(this.t('copied')); }
+      if (this.ui.button(W / 2 + 10, H - 92, 140, 36, this.t('close'), { fill: 0x2a3340, z: 641 })) this.showExport = false;
     }
 
     // ---- import modal ----
     if (this.showImport) {
       this.ui.rect(0, 0, W, H, { fill: 0x000000, radius: 0, alpha: 0.7, z: 380 });
       this.ui.panel(40, 60, W - 80, H - 120, { z: 380 });
-      this.ui.text(W / 2, 84, 'Import scene JSON', { size: 16, bold: true, anchorX: 0.5, anchorY: 0.5, z: 640 });
-      this.ui.text(56, 104, 'Paste a scene JSON exported from this editor:', { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 640 });
+      this.ui.text(W / 2, 84, this.t('importTitle'), { size: 16, bold: true, anchorX: 0.5, anchorY: 0.5, z: 640 });
+      this.ui.text(56, 104, this.t('importHint'), { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 640 });
       this.importText = this.ui.textInput(56, 118, W - 112, 34, this.importText, { id: 'importjson', placeholder: '{"version":1,"entities":[...]}', maxLen: 20000 });
       if (this.importError) this.ui.text(56, 160, this.importError, { size: 12, color: 0xff7b72, anchorX: 0, anchorY: 0.5, z: 640 });
-      if (this.ui.button(W / 2 - 150, H - 92, 140, 36, 'Load', { fill: 0x2f7d4f, z: 641 })) this.doImport();
-      if (this.ui.button(W / 2 + 10, H - 92, 140, 36, 'Close', { fill: 0x2a3340, z: 641 })) this.showImport = false;
+      if (this.ui.button(W / 2 - 150, H - 92, 140, 36, this.t('load'), { fill: 0x2f7d4f, z: 641 })) this.doImport();
+      if (this.ui.button(W / 2 + 10, H - 92, 140, 36, this.t('close'), { fill: 0x2a3340, z: 641 })) this.showImport = false;
     }
 
     this.ui.end();
@@ -249,9 +249,9 @@ class Editor {
       this.selected = undefined;
       this.showImport = false;
       this.importError = '';
-      this.flash(`Imported ${parsed.entities.length} entities`);
+      this.flash(this.t('imported').replace('{n}', String(parsed.entities.length)));
     } catch (err) {
-      this.importError = 'Parse error: ' + (err instanceof Error ? err.message : String(err));
+      this.importError = this.t('parseErr') + (err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -260,13 +260,13 @@ class Editor {
     this.ui.text(px + 16, 24, this.t('inspector'), { size: 16, bold: true, anchorX: 0, anchorY: 0.5, z: 600 });
     const e = this.selected;
     if (!e) {
-      this.ui.text(px + 16, 60, 'Select an entity', { size: 13, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
-      this.ui.text(px + 16, 84, 'or use Place to add one.', { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
-      this.ui.text(px + 16, H - 40, `${[...this.game.world.iterate()].filter(e => !e.tags.has('ui')).length} entities`, { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
+      this.ui.text(px + 16, 60, this.t('selectEntity'), { size: 13, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
+      this.ui.text(px + 16, 84, this.t('usePlace'), { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
+      this.ui.text(px + 16, H - 40, this.t('entities').replace('{n}', String([...this.game.world.iterate()].filter(e => !e.tags.has('ui')).length)), { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
       return;
     }
     // name (editable via DOM text input)
-    this.ui.text(px + 16, 44, 'Name', { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
+    this.ui.text(px + 16, 44, this.t('name'), { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
     const newName = this.ui.textInput(px + 16, 52, 208, 28, e.name ?? '', { id: 'entname', maxLen: 32 });
     if (newName !== (e.name ?? '')) { e.name = newName; }
     let y = 78;
@@ -280,14 +280,14 @@ class Editor {
       y = this.numField(px, y, 'Alpha', () => e.sprite!.alpha, v => { e.sprite!.alpha = Math.max(0, Math.min(1, v)); }, 0.05);
       // texture (sprite frame) selector
       if (this.frameNames.length > 1) {
-        this.ui.text(px + 16, y, 'Texture', { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
+        this.ui.text(px + 16, y, this.t('texture'), { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
         let ti = Math.max(0, this.frameNames.indexOf(e.sprite!.texture ?? '(shape)'));
         const nt = this.ui.dropdown(px + 96, y - 12, 128, 26, this.frameNames, ti, { id: 'tex', z: 601 });
         if (nt !== ti) { e.sprite!.texture = nt === 0 ? undefined : this.frameNames[nt]; this.pushUndo(); }
         y += 34;
       }
       // tint swatches
-      this.ui.text(px + 16, y, 'Color', { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
+      this.ui.text(px + 16, y, this.t('color'), { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
       const cols = [0x5f7f9f, 0x9f5f7f, 0x6f9f5f, 0x9f9a5f, 0x9f5f5f, 0x5f9f9f, 0x8b5fff, 0xcccccc];
       cols.forEach((c, i) => {
         const cx = px + 16 + (i % 4) * 50, cy = y + 16 + Math.floor(i / 4) * 34;
@@ -298,7 +298,7 @@ class Editor {
     if (e.text) {
       y = this.numField(px, y, 'Size', () => e.text!.size, v => { e.text!.size = Math.max(6, v); }, 1);
       y = this.numField(px, y, 'TextZ', () => e.text!.z, v => { e.text!.z = Math.round(v); }, 1);
-      this.ui.text(px + 16, y, 'Content:', { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
+      this.ui.text(px + 16, y, this.t('content'), { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
       y += 20;
       // simple text edit via prompt-free cycling through presets (demo editor)
       const presets = ['Label', 'Hello', 'Card', 'Score', '★'];
@@ -308,7 +308,7 @@ class Editor {
       y += 76;
     }
     // delete
-    if (this.ui.button(px + 16, H - 52, 100, 34, 'Delete', { fill: 0x7d3f3f, z: 601 })) this.del(e);
+    if (this.ui.button(px + 16, H - 52, 100, 34, this.t('del'), { fill: 0x7d3f3f, z: 601 })) this.del(e);
   }
 
   // numeric field with - / + steppers; returns next y
@@ -325,7 +325,7 @@ class Editor {
     this.game.world.clear();
     this.selected = undefined;
     this.nextName = 1;
-    this.flash('New scene');
+    this.flash(this.t('newScene'));
   }
   private flash(msg: string) { this.status = msg; this.statusLife = 1.6; }
 
@@ -353,7 +353,7 @@ class Editor {
     const y = (p.y > 44 && p.y < H - 8) ? p.y : 300;
     const e = this.addEntity(PALETTE[this.paletteIdx]!.name, x, y);
     this.selected = e;
-    this.flash(`Placed ${e.name} via keyboard`);
+    this.flash(this.t('placed').replace('{name}', String(e.name ?? '')));
     return e;
   }
 }
@@ -377,7 +377,7 @@ async function main() {
     setLocale(l: string) { return ed.i18n.setLocale(l); },
     cycleLocale() { ed.cycleLocale(); return ed.i18n.locale; },
     /** localized toolbar strings currently in effect */
-    labels() { const t = (k: string) => ed.i18n.t(k); return { select: t('select'), undo: t('undo'), export: t('export'), inspector: t('inspector') }; },
+    labels() { const t = (k: string) => ed.i18n.t(k); return { select: t('select'), undo: t('undo'), export: t('export'), inspector: t('inspector'), copy: t('copy'), close: t('close'), importTitle: t('importTitle'), newScene: t('newScene'), del: t('del') }; },
     get sel() { return ed.selected?.name; },
     get count() { return game.world.count(); },
     /** count of game entities (UI widgets excluded) */

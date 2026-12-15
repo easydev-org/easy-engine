@@ -1269,6 +1269,12 @@ button cycling en/zh/ar/ja/de) and the **player** (hint line + DOM Lang button; 
 **auto-reconnect with exponential backoff** (`autoReconnect`, injectable scheduler; capped, and `close()`
 disables it). +5 unit tests cover validation accept/reject, malformed/non-state reporting, backoff growth and
 cap, and close-disables-retry.
+Localization is now **complete** for the editor and player, not just their toolbars: the editor's
+import/export modal titles + hint, Copy/Close/Load buttons, flash/toast messages (copied / imported N /
+new scene / placed X via keyboard), parse-error prefix, and inspector labels are all localized
+(en/zh/ar/ja/de); the player's save (`Saved slot "{slot}"`) and rebind (`Rebound {action} to {keys}`)
+confirmations are localized with RTL direction. e2e asserts these on the dev pages and the editor's modal
+strings on `[editor-prod]`.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 
 ### CI triggers: push AND pull_request (perf-trend independence verified on a PR)

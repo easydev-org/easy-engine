@@ -538,6 +538,11 @@ async function main() {
       await ed.page.evaluate(() => window.__editor.setLocale('ja'));
       const edJa = await ed.page.evaluate(() => window.__editor.labels());
       ok(/[\u3040-\u30FF\u4E00-\u9FFF]/.test(edJa.select), `editor localizes to ja (${edJa.select})`);
+      // modal/toast strings localized too (not just the toolbar)
+      await ed.page.evaluate(() => window.__editor.setLocale('zh'));
+      const edModal = await ed.page.evaluate(() => window.__editor.labels());
+      ok(edModal.copy === '复制' && edModal.close === '关闭' && /导入/.test(edModal.importTitle) && edModal.del === '删除',
+        `editor modal strings localize to zh (copy ${edModal.copy}, close ${edModal.close}, import ${edModal.importTitle}, del ${edModal.del})`);
       ok(ed.errors.length === 0, `editor no console/page errors (${ed.errors.length})`);
       await ed.page.close();
 
@@ -552,6 +557,16 @@ async function main() {
       await pl.page.evaluate(() => window.__player.setLocale('ar'));
       const plAr = await pl.page.evaluate(() => ({ text: window.__player.hintText(), dir: window.__player.hintDirection() }));
       ok(plAr.dir === 'rtl' && /[\u0600-\u06FF]/.test(plAr.text), `player hint Arabic + RTL direction (dir ${plAr.dir})`);
+      // localized save confirmation
+      await pl.page.evaluate(() => window.__player.setLocale('zh'));
+      await pl.page.evaluate(() => window.__player.save());
+      const saveZh = await pl.page.evaluate(() => window.__player.confirmText);
+      ok(/已保存存档/.test(saveZh), `player save confirmation localizes to zh (${JSON.stringify(saveZh)})`);
+      // localized rebind confirmation
+      await pl.page.evaluate(() => window.__player.rebind('right', ['l']));
+      const rebindZh = await pl.page.evaluate(() => window.__player.confirmText);
+      ok(/重新绑定/.test(rebindZh) && /right/.test(rebindZh), `player rebind confirmation localizes to zh (${JSON.stringify(rebindZh)})`);
+      await pl.page.evaluate(() => window.__player.clearSave());
       ok(pl.errors.length === 0, `player no console/page errors (${pl.errors.length})`);
       await pl.page.close();
     }
@@ -886,6 +901,7 @@ async function main() {
         await page.evaluate(() => window.__editor.setLocale('zh'));
         const edZh = await page.evaluate(() => window.__editor.labels());
         ok(edZh.select === '选择' && edZh.export === '导出', `[editor-prod] toolbar localizes on the minified bundle (${edZh.select}/${edZh.export})`);
+        ok(edZh.copy === '复制' && edZh.close === '关闭' && /导入/.test(edZh.importTitle), `[editor-prod] modal strings localize on the minified bundle (${edZh.copy}/${edZh.close})`);
         ok(errors.length === 0, `[editor-prod] no console/page errors (${errors.length})`);
         await page.close();
       }
