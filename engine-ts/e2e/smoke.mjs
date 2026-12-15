@@ -986,6 +986,19 @@ async function main() {
       await ed.page.waitForTimeout(200);
       const afterImport = await ed.page.evaluate(() => ({ count: window.__editor.entityCount(), has: [...window.__editor.ed.game.world.iterate()].some((e) => e.name === 'ClickedImport'), state: window.__editor.modalState }));
       ok(afterImport.has && afterImport.state.showImport === false, `editor clicking mirror Load performs the import (added ClickedImport, count ${beforeImport} -> ${afterImport.count})`);
+      // CLICK the mirrored Copy button on the export modal: clipboard write + 'Copied' flash
+      await ed.page.evaluate(() => {
+        // capture clipboard writes (headless may not grant clipboard permission)
+        window.__clip = [];
+        try { Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__clip.push(t); return Promise.resolve(); } }, configurable: true }); } catch {}
+        window.__editor.openExport();
+      });
+      await ed.page.waitForTimeout(120);
+      await ed.page.evaluate(() => { const b = [...document.querySelectorAll('#editor-dialog button')].find((x) => x.dataset.result === 'copy'); b.click(); });
+      await ed.page.waitForTimeout(150);
+      const copyRes = await ed.page.evaluate(() => ({ clipLen: (window.__clip || []).length, clipJson: (window.__clip || [])[0] || '', flash: window.__editor.flashText() }));
+      ok(copyRes.clipLen >= 1 && /entities/.test(copyRes.clipJson), `editor clicking mirror Copy writes the scene JSON to the clipboard (${copyRes.clipLen} write)`);
+      ok(/Copied|已复制|コピー|kopiert/.test(copyRes.flash), `editor Copy shows the localized 'Copied' flash (${JSON.stringify(copyRes.flash)})`);
       await ed.page.evaluate(() => { const b = document.getElementById('focus-anchor'); if (b) b.remove(); });
       ok(ed.errors.length === 0, `editor no console errors (${ed.errors.length})`);
       await ed.page.close();
@@ -1276,6 +1289,17 @@ async function main() {
         await page.waitForTimeout(120);
         const cState = await page.evaluate(() => window.__editor.modalState);
         ok(cState.showImport === false && cState.showExport === false, `[editor-prod] clicking mirror Close clears the modal on the minified bundle (${JSON.stringify(cState)})`);
+        // CLICK mirror Copy on the export modal (minified bundle): clipboard + flash
+        await page.evaluate(() => {
+          window.__clip = [];
+          try { Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__clip.push(t); return Promise.resolve(); } }, configurable: true }); } catch {}
+          window.__editor.openExport();
+        });
+        await page.waitForTimeout(120);
+        await page.evaluate(() => { const b = [...document.querySelectorAll('#editor-dialog button')].find((x) => x.dataset.result === 'copy'); b.click(); });
+        await page.waitForTimeout(150);
+        const copyP = await page.evaluate(() => ({ clipLen: (window.__clip || []).length, flash: window.__editor.flashText() }));
+        ok(copyP.clipLen >= 1 && /Copied|已复制|コピー|kopiert/.test(copyP.flash), `[editor-prod] clicking mirror Copy writes clipboard + shows Copied flash on the minified bundle (${copyP.clipLen}/${JSON.stringify(copyP.flash)})`);
         await page.close();
       }
 

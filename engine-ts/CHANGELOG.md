@@ -38,6 +38,12 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Editor export dialog Copy button clicked end-to-end
+- The editor export modal's mirrored **Copy** button is now clicked and verified: it writes the scene JSON to
+  the clipboard and shows the localized "Copied to clipboard" flash. e2e stubs `navigator.clipboard.writeText`
+  to capture the write and asserts both the clipboard payload (contains entities) and the flash, on the dev
+  page and ts-editor-prod. Exposes flashText for the assertion.
+
 ### Dialog mirror buttons actually drive the canvas action (click → result)
 - The visually-hidden DOM dialog buttons were previously only focused/Tabbed — now the e2e CLICKS them and
   asserts the real canvas result: UI-kit mirror **OK** closes the modal and records `modalResult === 'OK'`

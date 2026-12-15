@@ -1325,8 +1325,10 @@ elements (asserted: Copy->Close, wrap to Copy, Shift+Tab back to Close), and foc
 the exact prior element by identity (a known anchor focused before open), not merely "outside the dialog".
 The dialog-mirror buttons are also CLICKED (not just focused) and asserted to drive the real canvas action:
 UI-kit OK/Cancel close the modal and record the result (`modalResult`), editor Close clears the modal and
-Load actually performs the import (an entity appears). Covered on the dev pages and the uikit/editor minified
-bundles.
+Load actually performs the import (an entity appears). The editor export dialog's mirror **Copy** button is
+also clicked: it writes the scene JSON to the clipboard (stubbed `navigator.clipboard.writeText` capture) and
+shows the localized "Copied to clipboard" flash, asserted on the dev page and ts-editor-prod. Covered on the
+dev pages and the uikit/editor minified bundles.
 - 153 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 
