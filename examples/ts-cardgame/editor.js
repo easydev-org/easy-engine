@@ -387,6 +387,8 @@ async function main() {
     window.__editor = {
         get sel() { return ed.selected?.name; },
         get count() { return game.world.count(); },
+        /** serialize the current scene (UI entities excluded) — for round-trip tests */
+        serialize() { return serialize(game.world, { excludeTag: 'ui' }); },
         ed,
     };
 }

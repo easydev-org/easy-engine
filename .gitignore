@@ -5,3 +5,6 @@ core.*
 /dist/
 /dist/
 /export/
+
+# generated production bundles (rebuilt by engine-ts/bundle.sh)
+/examples/ts-*-prod/

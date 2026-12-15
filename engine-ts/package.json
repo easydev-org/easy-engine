@@ -11,9 +11,11 @@
     "test": "node --test \"test/*.test.mjs\"",
     "ci": "tsc --noEmit && tsc && node --test \"test/*.test.mjs\"",
     "e2e": "node e2e/smoke.mjs",
-    "ci:full": "tsc --noEmit && tsc && node --test \"test/*.test.mjs\" && ./build-demos.sh && node e2e/smoke.mjs"
+    "ci:full": "tsc --noEmit && tsc && node --test \"test/*.test.mjs\" && ./build-demos.sh && ./bundle.sh && node e2e/smoke.mjs",
+    "bundle": "./bundle.sh"
   },
   "devDependencies": {
+    "esbuild": "^0.28.0",
     "playwright": "^1.66.0",
     "typescript": "^5.9.0"
   },

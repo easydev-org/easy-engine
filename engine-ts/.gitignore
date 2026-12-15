@@ -1,6 +1,7 @@
 node_modules/
 dist/
 demo/
+bundle/
 test/**/*.js
 test-results/
 playwright-report/

@@ -53,6 +53,7 @@ export class Game {
             try {
                 this.hooks.update(this.fixedStep);
                 this.tweens.update(this.fixedStep);
+                this.renderer.advance(this.world, this.fixedStep);
             }
             catch (err) {
                 // one bad frame must not kill the whole loop (and freeze rendering forever)

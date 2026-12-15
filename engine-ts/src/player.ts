@@ -52,6 +52,10 @@ async function main() {
   (window as unknown as { __player: unknown }).__player = {
     get count() { return game.world.count(); },
     get selected() { return sel?.name; },
+    /** current animation frame of the named entity (for tests) */
+    frameOf(name: string) { const e = [...game.world.iterate()].find(x => x.name === name); return e?.sprite?.frame ?? -1; },
+    /** replace the running scene with a serialized one (round-trip test / hot-load) */
+    loadScene(json: unknown) { deserialize(game.world, json as never); return game.world.count(); },
     game,
   };
 }

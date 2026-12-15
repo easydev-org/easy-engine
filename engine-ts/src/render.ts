@@ -11,14 +11,22 @@ interface Display {
   tex?: string;
   w?: number;
   h?: number;
+  /** last frame index applied to an animated sprite (so we only swap textures on change) */
+  frame?: number;
 }
+
+interface AtlasFrame { x: number; y: number; w: number; h: number; strip?: number; fps?: number; }
 
 export class Renderer {
   readonly app: PIXI.Application;
   readonly world: PIXI.Container;
   private displays = new Map<number, Display>();
-  /** name -> PIXI.Texture from a loaded atlas */
+  /** name -> PIXI.Texture (single frame) */
   private atlas = new Map<string, PIXI.Texture>();
+  /** name -> array of PIXI.Texture (animation strip frames) for animated entries */
+  private atlasFrames = new Map<string, PIXI.Texture[]>();
+  /** name -> fps for animated entries */
+  private animFps = new Map<string, number>();
   private atlasSource: PIXI.TextureSource | undefined;
 
   constructor(app: PIXI.Application) {
@@ -28,19 +36,51 @@ export class Renderer {
     app.stage.addChild(this.world);
   }
 
-  /** Register an atlas: an image plus a frame table keyed by name. */
-  async loadAtlas(imageUrl: string, frames: Record<string, { x: number; y: number; w: number; h: number }>) {
+  /**
+   * Register an atlas: an image plus a frame table keyed by name. A frame with `strip: N` is a
+   * horizontal animation of N cells (each `w` wide); it gets expanded into N precomputed textures.
+   */
+  async loadAtlas(imageUrl: string, frames: Record<string, AtlasFrame>) {
     const tex = await PIXI.Assets.load(imageUrl);
     this.atlasSource = tex.source;
     for (const [name, f] of Object.entries(frames)) {
-      this.atlas.set(name, new PIXI.Texture({
-        source: tex.source,
-        frame: new PIXI.Rectangle(f.x, f.y, f.w, f.h),
-      }));
+      const strip = f.strip ?? 1;
+      if (strip > 1) {
+        const list: PIXI.Texture[] = [];
+        for (let i = 0; i < strip; i++) {
+          list.push(new PIXI.Texture({ source: tex.source, frame: new PIXI.Rectangle(f.x + i * f.w, f.y, f.w, f.h) }));
+        }
+        this.atlasFrames.set(name, list);
+        this.animFps.set(name, f.fps ?? 8);
+        this.atlas.set(name, list[0]!); // base texture = first frame
+      } else {
+        this.atlas.set(name, new PIXI.Texture({ source: tex.source, frame: new PIXI.Rectangle(f.x, f.y, f.w, f.h) }));
+      }
     }
   }
 
   hasFrame(name: string) { return this.atlas.has(name); }
+  isAnimated(name: string) { return this.atlasFrames.has(name); }
+
+  /** Number of frames registered for an animated atlas entry (1 if not animated). */
+  frameCount(name: string) { return this.atlasFrames.get(name)?.length ?? 1; }
+
+  /** Advance every animated entity's `sprite.frame` by dt. Called once per fixed tick. */
+  advance(world: World, dt: number) {
+    for (const e of world.iterate()) {
+      const s = e.sprite;
+      if (!s || !s.texture) continue;
+      const fps = s.fps ?? this.animFps.get(s.texture) ?? 0;
+      const count = s.frames ?? this.frameCount(s.texture);
+      if (count <= 1 || fps <= 0) continue;
+      s.frameTime = (s.frameTime ?? 0) + dt;
+      const per = 1 / fps;
+      while (s.frameTime >= per) {
+        s.frameTime -= per;
+        s.frame = ((s.frame ?? 0) + 1) % count;
+      }
+    }
+  }
 
   private dispose(id: number) {
     const d = this.displays.get(id);
@@ -94,6 +134,12 @@ export class Renderer {
       const s = d.obj as PIXI.Sprite;
       s.width = e.sprite.w; s.height = e.sprite.h;
       s.tint = e.sprite.tint;
+      // animated: swap to the current frame texture when the frame index changed
+      const frames = wantTex ? this.atlasFrames.get(wantTex) : undefined;
+      if (frames && frames.length > 1) {
+        const f = (e.sprite.frame ?? 0) % frames.length;
+        if (d.frame !== f) { s.texture = frames[f]!; d.frame = f; }
+      }
       s.visible = e.sprite.w > 0.5 && e.sprite.h > 0.5;
     } else if (e.sprite) {
       // shape: rounded rect / circle
@@ -137,7 +183,7 @@ export class Renderer {
       const texture = this.atlas.get(tex)!;
       const s = new PIXI.Sprite(texture);
       s.anchor.set(0.5);
-      return { obj: s, kind: 'sprite', tex };
+      return { obj: s, kind: 'sprite', tex, frame: 0 };
     }
     return { obj: new PIXI.Graphics(), kind: 'shape' };
   }

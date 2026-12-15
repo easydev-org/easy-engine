@@ -112,7 +112,7 @@ async function main() {
       const { page, errors } = await loadDemo(browser, base, 'ts-player/player.html', '__player');
       await page.waitForFunction(() => window.__player && window.__player.count > 0, null, { timeout: 8000 });
       const count = await page.evaluate(() => window.__player.count);
-      ok(count === 6, `scene loaded 6 entities (got ${count})`);
+      ok(count === 7, `scene loaded 7 entities (got ${count})`);
       const box = await page.evaluate(() => {
         const e = [...window.__player.game.world.iterate()].find((x) => x.name === 'hero');
         const c = document.querySelector('canvas').getBoundingClientRect();
@@ -124,9 +124,35 @@ async function main() {
       await page.mouse.move(s1.x, s1.y, { steps: 6 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(60);
       const heroX = await page.evaluate(() => [...window.__player.game.world.iterate()].find((x) => x.name === 'hero').transform.pos.x);
       ok(heroX - box.x > 60, `drag moves the hero in the played scene (${box.x} -> ${Math.round(heroX)})`);
+      // sprite-strip animation: the sparkle entity must advance its frame over time
+      const f0 = await page.evaluate(() => window.__player.frameOf('sparkle'));
+      await page.waitForTimeout(130); // ~1.3 frames at 10fps, avoids aliasing a full 4-frame cycle
+      const f1 = await page.evaluate(() => window.__player.frameOf('sparkle'));
+      ok(f0 >= 0 && f1 >= 0 && f0 !== f1, `animated sprite advances its frame (${f0} -> ${f1})`);
       ok(errors.length === 0, `no console/page errors (${errors.length})`);
       if (errors.length) console.error('   errors:', errors.slice(0, 5));
       await page.close();
+    }
+
+    // ---- round-trip: editor export -> player load ----
+    {
+      console.log('\n[editor -> player round-trip]');
+      // 1) open the editor and serialize its scene
+      const edDemo = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
+      await edDemo.page.waitForFunction(() => window.__editor && window.__editor.count > 0, null, { timeout: 8000 });
+      const exported = await edDemo.page.evaluate(() => window.__editor.serialize());
+      const edEntCount = exported.entities.length;
+      ok(edEntCount >= 2, `editor serialized a scene (${edEntCount} entities)`);
+      ok(edDemo.errors.length === 0, `editor clean (${edDemo.errors.length})`);
+      await edDemo.page.close();
+
+      // 2) open the player, load that scene, confirm it took the editor's entities
+      const plDemo = await loadDemo(browser, base, 'ts-player/player.html', '__player');
+      await plDemo.page.waitForFunction(() => window.__player, null, { timeout: 8000 });
+      const loaded = await plDemo.page.evaluate((scene) => window.__player.loadScene(scene), exported);
+      ok(loaded === edEntCount, `player loaded the exported scene (${loaded} entities)`);
+      ok(plDemo.errors.length === 0, `player clean (${plDemo.errors.length})`);
+      await plDemo.page.close();
     }
 
     // ---- uikit: slider drag changes value ----
@@ -144,6 +170,27 @@ async function main() {
       ok(errors.length === 0, `no console/page errors (${errors.length})`);
       if (errors.length) console.error('   errors:', errors.slice(0, 5));
       await page.close();
+    }
+
+    // ---- production bundles: each minified, self-contained build boots and runs ----
+    {
+      console.log('\n[production bundles (esbuild minified, no import map)]');
+      const prod = [
+        ['ts-cardgame-prod', '__cardgame'],
+        ['ts-editor-prod', '__editor'],
+        ['ts-player-prod', '__player'],
+        ['ts-uikit-prod', '__uidemo'],
+      ];
+      for (const [dir, global] of prod) {
+        const { page, errors } = await loadDemo(browser, base, `${dir}/index.html`, global);
+        const booted = await page.evaluate((g) => window[g] !== undefined, global);
+        const hasCanvas = await page.evaluate(() => document.querySelectorAll('canvas').length > 0);
+        ok(booted, `${dir}: prodbundle booted (${global} present)`);
+        ok(hasCanvas, `${dir}: rendered a canvas`);
+        ok(errors.length === 0, `${dir}: no console/page errors (${errors.length})`);
+        if (errors.length) console.error('   errors:', errors.slice(0, 5));
+        await page.close();
+      }
     }
   } finally {
     await browser.close();
