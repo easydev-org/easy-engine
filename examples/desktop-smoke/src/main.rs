@@ -6,7 +6,7 @@ fn main() {
     let mut w = World::new();
     let p = w.spawn();
     w.attach_transform(p, Transform { pos: Vec2::new(100.0, 240.0), vel: Vec2::new(0.0, 0.0) });
-    w.attach_body(p, Body { radius: 20.0, tag: "player".into(), dynamic: true, solid: false });
+    w.attach_body(p, Body { radius: 20.0, tag: "player".into(), dynamic: true, solid: false, hw: 0.0, hh: 0.0 });
     w.controlled = Some(p);
     w.input = Input { right: true, ..Default::default() };
     for _ in 0..60 { w.step(1.0 / 60.0); }
