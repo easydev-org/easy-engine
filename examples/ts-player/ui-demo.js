@@ -253,6 +253,7 @@ async function main() {
     d.openModal = () => { d.modalOpen = true; };
     d.closeModal = () => { d.modalOpen = false; };
     Object.defineProperty(d, 'isModalOpen', { get() { return d.modalOpen; } });
+    Object.defineProperty(d, 'modalResultValue', { get() { return d.modalResult; } });
     d.focusInsideDialog = () => { const el = d.dialogEl; return !!(el && !el.hidden && el.contains(document.activeElement)); };
     d.closeByEscape = () => { d.closeModalWith(d.i18n.t('cancel')); };
     d.focusedButton = () => { const b = document.activeElement; return b && b.tagName === 'BUTTON' ? (b.textContent || '') : ''; };

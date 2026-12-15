@@ -915,6 +915,20 @@ async function main() {
       const ukRestored = await uk.page.evaluate(() => document.activeElement && document.activeElement.id);
       ok(ukRestored === 'uk-anchor', `uikit focus restored to the exact prior element (${JSON.stringify(ukRestored)})`);
       await uk.page.evaluate(() => { const b = document.getElementById('uk-anchor'); if (b) b.remove(); });
+      // CLICK the mirrored dialog buttons (not just focus): OK closes the modal and records 'OK'
+      await uk.page.evaluate(() => window.__uidemo.openModal());
+      await uk.page.waitForTimeout(120);
+      await uk.page.evaluate(() => { const b = [...document.querySelectorAll('#uidemo-dialog button')].find((x) => x.dataset.result === 'OK'); b.click(); });
+      await uk.page.waitForTimeout(120);
+      const okState = await uk.page.evaluate(() => ({ open: window.__uidemo.isModalOpen, result: window.__uidemo.modalResultValue }));
+      ok(okState.open === false && okState.result === 'OK', `uikit clicking mirror OK closes the modal and records the result (${JSON.stringify(okState)})`);
+      // CLICK Cancel on a fresh open records 'Cancel'
+      await uk.page.evaluate(() => window.__uidemo.openModal());
+      await uk.page.waitForTimeout(120);
+      await uk.page.evaluate(() => { const b = [...document.querySelectorAll('#uidemo-dialog button')].find((x) => x.dataset.result === 'Cancel'); b.click(); });
+      await uk.page.waitForTimeout(120);
+      const cancelState = await uk.page.evaluate(() => ({ open: window.__uidemo.isModalOpen, result: window.__uidemo.modalResultValue }));
+      ok(cancelState.open === false && cancelState.result === 'Cancel', `uikit clicking mirror Cancel records the result (${JSON.stringify(cancelState)})`);
       ok(uk.errors.length === 0, `uikit no console errors (${uk.errors.length})`);
       await uk.page.close();
 
@@ -951,6 +965,27 @@ async function main() {
       // focus restored to the EXACT prior element (the anchor), then clean it up
       const restoredEl = await ed.page.evaluate(() => document.activeElement && document.activeElement.id);
       ok(restoredEl === 'focus-anchor', `editor focus restored to the exact prior element (${JSON.stringify(restoredEl)})`);
+      // CLICK the mirrored Close button (not just Escape): showImport/showExport cleared
+      await ed.page.evaluate(() => window.__editor.openImport());
+      await ed.page.waitForTimeout(120);
+      const openBefore = await ed.page.evaluate(() => window.__editor.modalState);
+      await ed.page.evaluate(() => { const b = [...document.querySelectorAll('#editor-dialog button')].find((x) => x.dataset.result === 'close'); b.click(); });
+      await ed.page.waitForTimeout(120);
+      const clickClosed = await ed.page.evaluate(() => window.__editor.modalState);
+      ok((openBefore.showImport || openBefore.showExport) && clickClosed.showImport === false && clickClosed.showExport === false,
+        `editor clicking mirror Close clears the canvas modal (${JSON.stringify(clickClosed)})`);
+      // CLICK the mirrored Load button on an import -> entities imported (entityCount grows)
+      await ed.page.evaluate(() => window.__editor.openImport());
+      await ed.page.evaluate(() => {
+        const scene = JSON.stringify({ version: 1, entities: [{ id: 1, x: 100, y: 100, name: 'ClickedImport', sprite: { tint: 0x88cc88, w: 60, h: 60, radius: 6, alpha: 1, z: 2 }, tags: ['entity'] }] });
+        window.__editor.ed.importText = scene;
+      });
+      await ed.page.waitForTimeout(120);
+      const beforeImport = await ed.page.evaluate(() => window.__editor.entityCount());
+      await ed.page.evaluate(() => { const b = [...document.querySelectorAll('#editor-dialog button')].find((x) => x.dataset.result === 'load'); b.click(); });
+      await ed.page.waitForTimeout(200);
+      const afterImport = await ed.page.evaluate(() => ({ count: window.__editor.entityCount(), has: [...window.__editor.ed.game.world.iterate()].some((e) => e.name === 'ClickedImport'), state: window.__editor.modalState }));
+      ok(afterImport.has && afterImport.state.showImport === false, `editor clicking mirror Load performs the import (added ClickedImport, count ${beforeImport} -> ${afterImport.count})`);
       await ed.page.evaluate(() => { const b = document.getElementById('focus-anchor'); if (b) b.remove(); });
       ok(ed.errors.length === 0, `editor no console errors (${ed.errors.length})`);
       await ed.page.close();
@@ -1210,6 +1245,13 @@ async function main() {
         await page.keyboard.press('Escape'); await page.waitForTimeout(120);
         const closed = await page.evaluate(() => ({ info: window.__uidemo.dialogInfo(), open: window.__uidemo.isModalOpen }));
         ok(closed.info === null && closed.open === false, '[uikit-prod] Escape closes the modal on the minified bundle');
+        // CLICK mirror OK on the minified bundle
+        await page.evaluate(() => window.__uidemo.openModal());
+        await page.waitForTimeout(120);
+        await page.evaluate(() => { const b = [...document.querySelectorAll('#uidemo-dialog button')].find((x) => x.dataset.result === 'OK'); b.click(); });
+        await page.waitForTimeout(120);
+        const okRes = await page.evaluate(() => ({ open: window.__uidemo.isModalOpen, result: window.__uidemo.modalResultValue }));
+        ok(okRes.open === false && okRes.result === 'OK', `[uikit-prod] clicking mirror OK records the result on the minified bundle (${JSON.stringify(okRes)})`);
         await page.close();
       }
       {
@@ -1227,6 +1269,13 @@ async function main() {
         await page.keyboard.press('Escape'); await page.waitForTimeout(120);
         const closed2 = await page.evaluate(() => ({ info: window.__editor.dialogInfo(), state: window.__editor.modalState }));
         ok(closed2.info === null && closed2.state.showImport === false && closed2.state.showExport === false, '[editor-prod] Escape closes the modal on the minified bundle');
+        // CLICK mirror Close on the minified bundle
+        await page.evaluate(() => window.__editor.openImport());
+        await page.waitForTimeout(120);
+        await page.evaluate(() => { const b = [...document.querySelectorAll('#editor-dialog button')].find((x) => x.dataset.result === 'close'); b.click(); });
+        await page.waitForTimeout(120);
+        const cState = await page.evaluate(() => window.__editor.modalState);
+        ok(cState.showImport === false && cState.showExport === false, `[editor-prod] clicking mirror Close clears the modal on the minified bundle (${JSON.stringify(cState)})`);
         await page.close();
       }
 

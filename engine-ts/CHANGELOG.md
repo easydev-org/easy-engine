@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Dialog mirror buttons actually drive the canvas action (click → result)
+- The visually-hidden DOM dialog buttons were previously only focused/Tabbed — now the e2e CLICKS them and
+  asserts the real canvas result: UI-kit mirror **OK** closes the modal and records `modalResult === 'OK'`
+  (and **Cancel** records 'Cancel'); editor mirror **Close** clears showImport/showExport, and **Load**
+  actually performs the import (a ClickedImport entity appears). Demos expose modalResultValue.
+- Covered on the dev pages AND ts-uikit-prod (OK records result) / ts-editor-prod (Close clears state)
+  minified bundles.
+
 ### Meaningful multi-button dialog cycle + exact focus restore
 - The editor dialog mirror now has **two focusable buttons** (Copy/Load primary + Close) so Tab/Shift+Tab
   actually **cycle across elements** (not a trivial single-button loop). e2e asserts Tab moves Copy->Close,
