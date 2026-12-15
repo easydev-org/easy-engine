@@ -63,32 +63,38 @@ function redraw() {
 }
 
 function drawHud() {
-  // enemy hp (top) / player hp (bottom) + mana
-  const eHp = text(`Enemy  ❤ ${enemy.hp}`, 22, 0xff8a8a, { bold:true });
-  eHp.position.set(20, 14); eHp.eventMode = 'none'; layer.hud.addChild(eHp);
-  const eMana = text(`🔷 ${enemy.mana}/${enemy.maxMana}`, 18, 0x8ab4ff);
-  eMana.position.set(20, 44); eMana.eventMode = 'none'; layer.hud.addChild(eMana);
-
-  // enemy hero avatar — redrawn every frame so the click zone never disappears. Shown as a
-  // visible portrait with HP in the centre; highlighted when you have something that can hit it.
+  // enemy hero avatar (top-centre) — redrawn every frame so the click zone never disappears.
+  // HP is shown in the centre; it highlights when you have something that can hit it.
   const targetable = turn==='player' && !busy && !winner && selected &&
     (selected.kind==='attacker' || selected.kind==='spellTarget');
-  const heroX = W/2, heroY = 62, heroR = 38;
+  const heroX = W/2, heroY = 62, heroR = 40;
   const heroG = new PIXI.Graphics();
   heroG.circle(heroX, heroY, heroR).fill({ color: 0x5a2222, alpha: 1 });
   heroG.circle(heroX, heroY, heroR).stroke({ color: targetable?0xff5555:0x804040, width: targetable?4:2 });
   heroG.eventMode = 'static'; heroG.cursor = targetable?'pointer':'default';
   heroG.on('pointertap', () => onHeroTap('enemy'));
   layer.hud.addChild(heroG);
-  const ehHp = text(String(enemy.hp), 26, 0xffffff, { anchor:0.5, bold:true });
+  const ehHp = text(String(enemy.hp), 28, 0xffffff, { anchor:0.5, bold:true });
   ehHp.position.set(heroX, heroY); ehHp.eventMode = 'none'; layer.hud.addChild(ehHp);
-  const ehLbl = text('Enemy Hero', 12, 0xffb0b0, { anchor:0.5 });
-  ehLbl.position.set(heroX, heroY + heroR + 10); ehLbl.eventMode = 'none'; layer.hud.addChild(ehLbl);
+  const ehLbl = text('Enemy Hero', 13, 0xffb0b0, { anchor:0.5 });
+  ehLbl.position.set(heroX, heroY + heroR + 12); ehLbl.eventMode = 'none'; layer.hud.addChild(ehLbl);
+  const eMana = text(`🔷 ${enemy.mana}/${enemy.maxMana}`, 18, 0x8ab4ff);
+  eMana.anchor.set(0, 0.5); eMana.position.set(heroX + heroR + 14, heroY); eMana.eventMode='none';
+  layer.hud.addChild(eMana);
 
-  const pHp = text(`You  ❤ ${player.hp}`, 22, 0x8affa0, { bold:true });
-  pHp.anchor.set(0,0); pHp.position.set(20, H-64); layer.hud.addChild(pHp);
+  // player hero avatar (mirror of the enemy hero) — bottom-left, HP in the centre
+  const phX = 74, phY = H-96, phR = 38;
+  const phG = new PIXI.Graphics();
+  phG.circle(phX, phY, phR).fill({ color: 0x1d4a2a, alpha: 1 });
+  phG.circle(phX, phY, phR).stroke({ color: 0x3f8f5a, width: 2 });
+  phG.eventMode = 'none';
+  layer.hud.addChild(phG);
+  const phHp = text(String(player.hp), 28, 0xffffff, { anchor:0.5, bold:true });
+  phHp.position.set(phX, phY); phHp.eventMode = 'none'; layer.hud.addChild(phHp);
+  const phLbl = text('You', 13, 0xa8ffbf, { anchor:0.5 });
+  phLbl.position.set(phX, phY + phR + 12); phLbl.eventMode = 'none'; layer.hud.addChild(phLbl);
   const pMana = text(`🔷 ${player.mana}/${player.maxMana}`, 18, 0x8ab4ff);
-  pMana.position.set(20, H-36); layer.hud.addChild(pMana);
+  pMana.anchor.set(0, 0.5); pMana.position.set(phX + phR + 14, phY); layer.hud.addChild(pMana);
 
   // end turn button
   const btn = new PIXI.Graphics();
@@ -112,6 +118,17 @@ function cardGraphics(card, cw, ch, faceUp) {
   return g;
 }
 
+// blue mana-cost gem in the top-left corner of a card
+function addCostBadge(cont, card, cw, ch, small) {
+  if (card.cost == null) return;
+  const r = small ? 10 : 13;
+  const gem = new PIXI.Graphics(); gem.circle(-cw/2+14, -ch/2+14, r).fill({ color: 0x2f6fd0 });
+  gem.circle(-cw/2+14, -ch/2+14, r).stroke({ color: 0x9cc4ff, width: small?1:1.5 });
+  cont.addChild(gem);
+  const cost = text(String(card.cost), small?12:16, 0xffffff, { anchor:0.5, bold:true });
+  cost.position.set(-cw/2+14, -ch/2+14); cont.addChild(cost);
+}
+
 function minionCard(card, {small=false}={}) {
   const cw = small?70:96, ch = small?92:128;
   const cont = new PIXI.Container();
@@ -126,6 +143,8 @@ function minionCard(card, {small=false}={}) {
   const hp = text(String(card.hp), small?16:22, 0xff9a9a, {anchor:0.5, bold:true});
   hp.position.set(cw/2-16, ch/2-16); cont.addChild(hp);
   cont.__atkLabel = atk; cont.__hpLabel = hp;
+  // cost gem: only on the in-hand card (board minions don't show cost in Hearthstone style)
+  if (!small) addCostBadge(cont, card, cw, ch, small);
   return cont;
 }
 
@@ -139,9 +158,7 @@ function spellCard(card, {small=false}={}) {
   const e = text(eff, small?16:22, card.dmg?0xffd27a:0x9affc0, {anchor:0.5, bold:true});
   e.position.set(0, ch/2-20); cont.addChild(e);
   // cost crystal (top-left)
-  const cost = text(String(card.cost), small?13:16, 0xffffff, {anchor:0.5, bold:true});
-  const gem = new PIXI.Graphics(); gem.circle(-cw/2+14, -ch/2+14, small?10:13).fill({color:0x2f6fd0});
-  cont.addChild(gem); cost.position.set(-cw/2+14, -ch/2+14); cont.addChild(cost);
+  addCostBadge(cont, card, cw, ch, small);
   return cont;
 }
 
