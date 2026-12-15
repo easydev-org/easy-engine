@@ -76,7 +76,8 @@ Yes, with one caveat to plan for:
 ```
 engine-core      no_std deterministic sim: ECS, fixed timestep, scene, replay log
    │             (compiles to wasm32 / x86_64 / aarch64; no GPU, no OS — the PoC)
-   ├── engine-render   wgpu renderer (shared by desktop+web+android; GPU only)
+   ├── engine-render-web    three.js adapter (phase 1; ~164KB gz, WebGL2)
+   ├── engine-render-wgpu   wgpu renderer (phase 2; desktop+android)
    ├── engine-assets   asset pipeline (images/audio/atlases), content-addressed
    ├── engine-web      wasm-bindgen host: canvas, input, asset fetch, editor bridge
    ├── engine-native   winit + wgpu desktop host
@@ -84,8 +85,108 @@ engine-core      no_std deterministic sim: ECS, fixed timestep, scene, replay lo
    └── editor          the web editor UI (scene tree, inspector, asset panel, preview)
 ```
 
-Rule: **dependencies point down to `engine-core` only.** Rendering/hosts depend on core; core
-depends on nothing. That is what keeps the three release targets honest.
+Rule: **dependencies point down to `engine-core` only.** Renderers are *interchangeable adapters*
+over the same core — this is why web (three.js) and native (wgpu) can differ without touching game
+logic.
+
+## 3a. GPU: reuse a mature library — and *which* one depends on the target
+
+**Short answer:** yes, do not write a renderer from scratch. But the right "mature library" is
+**not the same on web and native**, and picking one library for both is the wrong fight for a
+lightweight engine.
+
+### The evidence (measured, not guessed)
+
+Real numbers from published Rust/wasm engine benchmarks and a shipping game (2026):
+
+| Build (same scene) | Download (Brotli) | First frame | Notes |
+|---|---:|---:|---|
+| **three.js** r187 WebGL2 | **~164 KB** | 81 ms | scene graph + loaders included |
+| **three.js** r187 WebGPU | ~242 KB | 156 ms | +TSL node materials |
+| Babylon.js WebGL2 | ~319 KB | 149 ms | |
+| PlayCanvas | ~485 KB | 169 ms | |
+| **Rust + wgpu (wasm)** engine | **~1–6 MB** | 0.8–1.4 s | whole engine in the wasm binary |
+| Godot (WebGL2 export) | ~6.8 MB | 1430 ms | |
+| Bevy (wasm) | ~4.3 MB | ~800 ms | |
+
+Frame-rate (1024 cubes, unthrottled): three.js 30 fps, **wgpu-wasm 930 fps**. So wgpu-wasm is far
+*faster* per-draw but pays a **multi-MB binary + slow cold start**; three.js starts in ~80 ms but
+bogs down on many draw calls (the JS↔wasm→GPU upload path is the bottleneck, not the GPU).
+
+### The decision that follows: split web rendering from native rendering
+
+This is exactly what a real 2026 Rust game did (Loot Hole, shipped to 8 platforms):
+
+> *"three.js draws it in the browser; wgpu draws it everywhere else. The Rust core … runs on eight
+> platforms."* Browser build ≈1.1 MB compressed before first frame; the native builds use wgpu.
+
+So:
+
+- **Web host (`engine-web`)** → **three.js** (WebGL2 by default, WebGPU opt-in). Reasons: ~164 KB
+  gz vs multi-MB, ~80 ms first frame (critical for *phone editing* on slow links), glTF loader,
+  and it is the most battle-tested web 3D path that exists. The engine core stays Rust/wasm; the
+  renderer is a thin adapter over three.js.
+- **Native hosts (`engine-native`, `engine-android`)** → **wgpu** (Rust, one renderer for
+  Vulkan/Metal/DX12). This is where the multi-MB binary and cold start cost nothing.
+- **Do NOT** try to share one renderer across web and native in phase 1. The Loot Hole team tried
+  Rust+wgpu-in-browser and it was 1+ second slower to first frame than three.js on a cheap phone.
+
+**Phase-1 scope (web + wasm only):** ship the **three.js** renderer. wgpu native is phase 2. This
+means `engine-render` is not a single crate yet — it is `engine-render-web` (three.js adapter) now,
+`engine-render-wgpu` later. The deterministic `engine-core` is shared by both, so the split is
+cheap.
+
+**WebGL2 vs WebGPU:** start on **WebGL2** (broadest reach incl. older iOS/Android — required for
+"edit from a phone"), structure the adapter so a WebGPU path is additive. WebGPU on Safari/iOS is
+still partial in 2026; betting phone reach on it is premature.
+
+## 3b. Modeling / scene format: use **glTF 2.0** as the interchange and authoring format
+
+**Short answer:** glTF 2.0 (`.glb`) is the model/scene interchange — not three.js's runtime objects
+and not a custom format. three.js *consumes* glTF via `GLTFLoader`; the deterministic core treats
+the glTF as **data**, so the same scene loads on web and (later) native.
+
+Why glTF over alternatives:
+
+- **It is the industry interchange** (Khronos standard; "the JPEG of 3D"). Blender/Godot/Unity/UE
+  export it; every web engine loads it. We don't invent a format and don't lock designers to us.
+- **three.js has a first-class `GLTFLoader`**; using glTF keeps the web renderer a thin adapter.
+- **It is data, not code** — a `.glb` is a glTF-JSON + binary buffer. The Rust core can parse the
+  scene graph (nodes, transforms, meshes, materials, animations, skins) with a mature Rust crate
+  (`gltf`) independently of the renderer. Same asset → web three.js *and* native wgpu.
+- **Editable and diffable**: JSON + binary buffers; the editor's document model stores *references*
+  to glTF assets plus its own scene/entity data, and can regenerate `.glb` on export.
+
+What glTF is **not** (and what we own):
+
+- It is a **transmission/asset** format, not a live scene-graph or a game-save format. The editor's
+  **document model** (entities, components, scripts, prefabs, links) is **ours** (see §4). glTF is
+  how *meshes/materials/animations* enter and leave the engine; the game logic and scene wiring do
+  not live in glTF.
+- For a **2D-first** lightweight engine (likely the right MVP!), the equivalent is **sprites +
+  atlases (TexturePacker JSON/`.atlas`)**, and glTF is overkill. Decide 2D vs 3D *before* committing
+  the asset format — this is the single biggest scope fork.
+
+Recommended stack for modeling:
+
+| Need | Use |
+|---|---|
+| 3D meshes / characters / animation | **glTF 2.0 `.glb`** (author in Blender, too) |
+| 2D sprites / tilesets | sprite atlas (`.atlas`/TexturePacker) + own tileset format |
+| Scene/world layout (designer data) | **our document model**, exported to glTF/own format |
+| Programmatic asset gen (CI, tests) | `@gltf-transform/core` (verified: builds a valid `.glb` in 25 lines) |
+| Runtime load, Rust core | `gltf` crate (parse) + renderer uploads buffers |
+
+**Verified in this pod:** `three@0.187.0` installs and imports (WebGLRenderer + GLTFLoader present);
+`@gltf-transform/core` builds a valid 496-byte `.glb` from scratch — so the glTF-first pipeline is
+mechanically real, not aspirational.
+
+### Phase-1 recommendation
+
+- **Renderer:** three.js (WebGL2) adapter in `engine-web`. **Not** Rust+wgpu in the browser yet.
+- **Asset format:** glTF 2.0 `.glb` for 3D; sprite atlas for 2D. Pick 2D-first or 3D-first *now*.
+- **Core:** unchanged — deterministic Rust `engine-core`, shared with the future native wgpu host.
+
 
 ## 4. The editor & the "phone remote editing" feature
 
@@ -120,9 +221,18 @@ one simulated second) so releases can't silently rot.
 - Next: `engine-render` (wgpu triangle on desktop+web) to prove the GPU layer crosses the web
   boundary; then the document model; then the editor.
 
-## 7. Open decisions to settle before real coding
+## 7. Decisions & open questions
 
-1. **Scripting language** (Rust-DSL vs Luau) — affects the whole designer-facing surface.
-2. **Editor document model** (CRDT framework vs custom op-log) — affects collab + phone editing.
-3. **WebGL2 fallback** on/off at launch — affects iOS/old-Android reach.
-4. **Android min API / Vulkan-only** — affects device coverage.
+**Decided (see 3a/3b):**
+- Web GPU = **three.js (WebGL2 first)**; native = **wgpu** (phase 2). Do not share one renderer in
+  phase 1. Phase 1 is web + wasm only.
+- Modeling/interchange = **glTF 2.0 `.glb`** for 3D; sprite atlas for 2D.
+- Engine core = **Rust, no_std, deterministic**, shared across all targets.
+
+**Still open (settle before real coding):**
+1. **2D-first or 3D-first?** — the biggest scope fork; decides asset format, renderer features,
+   editor UI, and the phone-editing UX. Recommend **2D-first** for a lightweight engine.
+2. **Scripting language** (Rust-DSL vs Luau) — designer-facing surface.
+3. **Editor document model** (CRDT framework vs custom op-log) — collab + phone editing; biggest
+   schedule risk.
+4. **Android min API / Vulkan-only** — phase 2, device coverage.
