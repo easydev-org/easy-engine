@@ -417,3 +417,40 @@ so a future independent-syntax DSL (option B) would be a mechanical swap.
 Design settled (option A). Implementing the minimum closed loop: parse a `.scene` →
 `engine-core` ECS (entities + components) → `Script` component drives Lua `update` → render via
 PixiJS, verified in a real browser.
+
+## 13. Assets + collaborative document model (implemented)
+
+### 13.1 Asset pipeline (real sprite atlas)
+Art is a real PNG atlas, not runtime color. A zero-dependency generator (`gen-atlas.cjs`, Node
+`zlib`) writes `assets/atlas.png` (a packed sheet with distinct shapes) + `assets/atlas.json`
+(`frames: name -> {x,y,w,h}`). The scene DSL references textures **by name**
+(`Sprite { texture = "gem" }`); the renderer resolves the name to a sub-rect of the atlas
+(`PIXI.Texture` with a frame). Unknown names fall back to a tinted rect, so a scene never breaks on
+a typo. This is the seam for a real DCC pipeline later: swap the generator for an exporter, keep the
+`atlas.json` contract.
+
+Wasm exposes the entity's texture name to JS via `body_tex(i)` (writes the name into a shared
+buffer, returns length) + `tex_ptr()` — a narrow, allocation-free handoff.
+
+### 13.2 Collaborative document model (server-side, SSE)
+The scene document lives on a small HTTP server (`doc-server.cjs`) — the "server-side document
+model" from §4:
+- `GET /doc` → `{version, text}` (authoritative scene).
+- `POST /doc {text}` → save; bumps `version`; broadcasts.
+- `GET /events` (SSE) → push `{version}` to all clients on change.
+
+The editor (web **and phone**) is a thin client: it pulls the doc on load, `POST`s on save, and on an
+SSE bump from *another* client it re-pulls and reloads the world. The phone is not a port — it is the
+same textarea+Reload UI over the same contract. **Last-write-wins per document** for now (a version
+counter lets a client ignore its own echo); swapping in a CRDT later keeps this HTTP/SSE contract.
+
+### 13.3 Verified (real headless Chrome, two sessions)
+- Asset pipeline: initial scene (6 entities) renders **real atlas sprites** (hero/coin/gem/crate/
+  slime), not color blocks.
+- Collaboration: session A edits to a 7-entity scene and saves; **session B receives it over SSE**
+  and reloads to 7 entities; a fresh session pulls `{version:2, 7 entities}` from the server. HUD
+  shows `entities=7 doc=v2`, status "loaded 7 entities (remote)".
+
+### 13.4 Deployment
+- Static editor on `:8080` (Service `pixi-2d`), doc server on `:8090` (Service `easy-doc`), both
+  exposed via the infra caddy (`<port>--<svc>.sandbox.<node-ip>.nip.io`). Pod stays as-is.

@@ -11,6 +11,7 @@ use mlua::{Lua, Variadic};
 static mut WORLD: Option<World> = None;
 static mut LUA: Option<Lua> = None;
 static mut OUT: Vec<u8> = Vec::new();
+static mut TEXBUF: Vec<u8> = Vec::new();
 
 fn with_world<R>(f: impl FnOnce(&mut World) -> R) -> R {
     unsafe {
@@ -173,4 +174,20 @@ pub extern "C" fn out_ptr() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn out_len() -> usize {
     unsafe { OUT.len() }
+}
+
+/// Copy entity `i`'s sprite texture name into a shared buffer; returns its length (0 if none).
+/// JS reads the bytes via `tex_ptr()`.
+#[no_mangle]
+pub extern "C" fn body_tex(i: usize) -> usize {
+    let name = with_world(|w| w.sprite(i as u32).map(|s| s.texture.clone())).unwrap_or_default();
+    unsafe {
+        TEXBUF.clear();
+        TEXBUF.extend_from_slice(name.as_bytes());
+        TEXBUF.len()
+    }
+}
+#[no_mangle]
+pub extern "C" fn tex_ptr() -> *const u8 {
+    unsafe { TEXBUF.as_ptr() }
 }
