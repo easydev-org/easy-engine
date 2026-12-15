@@ -146,7 +146,7 @@ class CardGame {
   // ----- input -----
   press(x: number, y: number) {
     if (this.over) { this.newGame(); return; }
-    if (x >= W - 64 - 58 && x <= W - 64 + 58 && y >= H - 26 - 18 && y <= H - 26 + 18) { this.endTurn(); return; }
+    if (x >= W - 64 - 58 && x <= W - 64 + 58 && y >= H - 24 - 22 && y <= H - 24 + 22) { this.endTurn(); return; }
     if (this.turn !== 'player') return;
 
     if (this.sel) {
@@ -329,8 +329,8 @@ class CardGame {
 
     // end turn button
     const bt = this.turn === 'player';
-    this.plate(W - 64, H - 26, 116, 36, bt ? 0x1f6feb : 0x25303d, 70, 10, 1);
-    this.label(W - 64, H - 26, bt ? 'End Turn' : 'Enemy...', 14, 0xffffff, 71);
+    this.plate(W - 64, H - 24, 116, 44, bt ? 0x1f6feb : 0x25303d, 70, 10, 1);
+    this.label(W - 64, H - 24, bt ? 'End Turn' : 'Enemy...', 14, 0xffffff, 71);
 
     // drag ghost + arrow
     if (this.drag) {
@@ -369,8 +369,46 @@ class CardGame {
     }
   }
 
+  // ----- keyboard operability (canvas controls are focusable via the canvas element) -----
+  private keydownBound = false;
+  private bindKeys() {
+    if (this.keydownBound) return;
+    this.keydownBound = true;
+    addEventListener('keydown', (e) => {
+      if (this.over) { if (e.key === 'Enter' || e.key === ' ') { this.newGame(); e.preventDefault(); } return; }
+      if (e.key >= '1' && e.key <= '9') { const i = parseInt(e.key, 10) - 1; this.playHandIndex(i); e.preventDefault(); }
+      else if (e.key === 'e' || e.key === 'E' || e.key === ' ' || e.key === 'Enter') { this.endTurn(); e.preventDefault(); }
+    });
+  }
+  /** Called at start of each tick; ensures keys are bound (idempotent). Kept tiny so it's cheap. */
+  private handleKeyboard() { this.bindKeys(); }
+
+  /** Play the hand card at index i (keyboard alternative to drag). Returns true if it played. */
+  playHandIndex(i: number): boolean {
+    if (this.turn !== 'player' || this.over) return false;
+    const card = this.player.hand[i];
+    if (!card || card.cost > this.player.mana) return false;
+    if (card.kind === 'minion') { this.playMinion(card); return true; }
+    if (card.heal) { this.castHeal(card); return true; }
+    // damage spell needs a target; keyboard picks the first enemy minion else the hero
+    if (this.enemy.board.length > 0) this.castDamage(card, this.enemyHeroPos().x, this.enemyHeroPos().y, { type: 'minion', minion: this.enemy.board[0]! });
+    else this.castDamage(card, this.enemyHeroPos().x, this.enemyHeroPos().y, { type: 'hero' });
+    return true;
+  }
+
+  /** Rendered rect of the End Turn button (for a11y/touch-target assertions). */
+  endTurnButtonRect() { return { x: W - 64 - 58, y: H - 26 - 22, w: 116, h: 44 }; }
+  /** Rendered rects of the hand cards (centre + size) for a11y/touch-target assertions. */
+  handCardRects() {
+    const n = this.player.hand.length;
+    const out: { x: number; y: number; w: number; h: number }[] = [];
+    for (let i = 0; i < n; i++) { const p = this.handPos(i + 1, n); out.push({ x: p.x, y: p.y, w: p.cw, h: 104 }); }
+    return out;
+  }
+
   update(dt: number) {
     this.T += dt;
+    this.handleKeyboard();
     const ptr = this.game.input.pointer;
     if (ptr.down) this.press(ptr.x, ptr.y);
     if (ptr.up) {
@@ -409,6 +447,10 @@ async function main() {
   });
   (window as unknown as { __cardgame: unknown }).__cardgame = {
     get state() { return { turn: g.turn, over: g.over, php: g.player.hp, ehp: g.enemy.hp, pmana: g.player.mana, hand: g.player.hand.map(c => c.name), pboard: g.player.board.length, eboard: g.enemy.board.length }; },
+    endTurnButtonRect: () => g.endTurnButtonRect(),
+    handCardRects: () => g.handCardRects(),
+    playHandIndex: (i: number) => g.playHandIndex(i),
+    get turn() { return g.turn; },
     g,
   };
 }

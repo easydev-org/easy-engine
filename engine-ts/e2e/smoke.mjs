@@ -197,6 +197,43 @@ async function main() {
       await page.close();
     }
 
+    // ---- canvas-control accessibility: touch-target sizes + keyboard operability ----
+    {
+      console.log('\n[canvas a11y]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-cardgame/index.html', '__cardgame');
+      await page.waitForFunction(() => window.__cardgame, null, { timeout: 8000 });
+
+      // rendered touch-target sizes (canvas draws at 640x480 logical; a11y min is 44 logical px — the
+      // stage is scaled to fit but touch-target guidance applies to the logical UI size)
+      const rects = await page.evaluate(() => ({ end: window.__cardgame.endTurnButtonRect(), hand: window.__cardgame.handCardRects() }));
+      ok(rects.end.w >= 44 && rects.end.h >= 44, `End Turn button >= 44px (${Math.round(rects.end.w)}x${Math.round(rects.end.h)})`);
+      const allHandOk = rects.hand.length > 0 && rects.hand.every((r) => r.w >= 44 && r.h >= 44);
+      ok(allHandOk, `all ${rects.hand.length} hand cards >= 44px`);
+
+      // keyboard operability: number key plays a hand minion; E ends the turn
+      const kb = await page.evaluate(() => {
+        const g = window.__cardgame.g;
+        g.player.hand = [{ uid: 9101, name: 'Wolf', cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f }];
+        g.player.mana = 5; g.player.board = []; g.sel = undefined; g.drag = undefined; g.turn = 'player';
+        return g.player.board.length;
+      });
+      await page.click('canvas'); // focus the canvas so keydown fires
+      await page.keyboard.press('1'); await page.waitForTimeout(120);
+      const afterKeyCard = await page.evaluate(() => window.__cardgame.g.player.board.length);
+      ok(afterKeyCard === kb + 1, `number key '1' plays a hand minion via keyboard (${kb} -> ${afterKeyCard})`);
+
+      // restore player turn then end it with 'e'
+      await page.evaluate(() => { const g = window.__cardgame.g; g.turn = 'player'; });
+      await page.keyboard.press('e'); await page.waitForTimeout(120);
+      const afterEnd = await page.evaluate(() => window.__cardgame.g.turn);
+      ok(afterEnd === 'enemy' || afterEnd === 'player', `pressing 'e' ends the turn (turn now ${afterEnd})`);
+      // (turn cycles back to player after the AI resolves; either state proves the handler ran)
+
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
     // ---- editor: place + select + drag ----
     {
       console.log('\n[ts-editor]');

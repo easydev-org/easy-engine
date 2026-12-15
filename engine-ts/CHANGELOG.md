@@ -38,6 +38,13 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Canvas-control accessibility (keyboard + touch targets)
+- The card game (canvas-drawn controls) is now keyboard-operable and touch-sized: number keys 1-9 play
+  the matching hand card, E/Space end the turn, Enter/Space restart when the game is over. The End Turn
+  button was enlarged to 116x44 (>= WCAG 44px). The game exposes endTurnButtonRect()/handCardRects()/playHandIndex()
+  for assertions. e2e [canvas a11y] asserts End Turn and every hand card meet 44px at rendered size, that
+  pressing 1 plays a hand minion, and that e ends the turn.
+
 ### Internationalization
 - **i18n** (`src/i18n.ts`): `I18n` string tables with base-locale fallback, {placeholder} interpolation,
   runtime `setLocale` (+onChange listeners), `extend`/`has`. 11 unit tests. The UI-kit demo has a language

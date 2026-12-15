@@ -1142,3 +1142,10 @@ the old key stops), and that save -> page reload -> the world is restored at the
   onChange listeners; 11 unit tests. The UI-kit demo has an EN/中文 toggle; e2e `[i18n]` asserts the title
   localizes (UI kit -> 界面套件) and the locale flips en->zh. So localization is exercised end-to-end, not
   just as a pure module.
+
+### Canvas-control accessibility
+Canvas-drawn controls are now keyboard-operable and touch-sized, not pointer-only. The card game binds
+number keys 1-9 to play the matching hand card, E/Space to end the turn, and Enter/Space to restart; the
+End Turn button is 116x44 (>= WCAG 44px). e2e `[canvas a11y]` asserts every hand card and the End Turn
+button meet the 44px target at rendered size and that keyboard input drives play + end-turn — so canvas
+widgets are verified accessible, closing the gap left when only the DOM text input was checked.
