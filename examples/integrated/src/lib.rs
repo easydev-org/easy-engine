@@ -410,14 +410,14 @@ pub extern "C" fn entity_json(i: usize) -> usize {
         }
         if let Some(s) = w.sprite(e) {
             if !first { out.push(','); }
-            out.push_str(&format!("\"Sprite\":{{\"texture\":\"{}\",\"w\":{},\"h\":{},\"tint\":{}}}",
-                s.texture, s.w, s.h, s.tint));
+            out.push_str(&format!("\"Sprite\":{{\"texture\":\"{}\",\"w\":{},\"h\":{},\"tint\":{},\"frames\":{},\"fps\":{}}}",
+                s.texture, s.w, s.h, s.tint, s.frames, s.fps));
             first = false;
         }
         if let Some(b) = w.body_of(e) {
             if !first { out.push(','); }
-            out.push_str(&format!("\"Body\":{{\"radius\":{},\"tag\":\"{}\",\"dynamic\":{},\"solid\":{}}}",
-                b.radius, b.tag, b.dynamic, b.solid));
+            out.push_str(&format!("\"Body\":{{\"radius\":{},\"tag\":\"{}\",\"dynamic\":{},\"solid\":{},\"hw\":{},\"hh\":{}}}",
+                b.radius, b.tag, b.dynamic, b.solid, b.hw, b.hh));
             first = false;
         }
         if w.scripts.iter().any(|(id, _)| *id == e) {
