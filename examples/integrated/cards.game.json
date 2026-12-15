@@ -1,1 +1,160 @@
-{"scripts":{"card":"-- card.lua — when the player clicks this card (pointer_hit == me), mark it \"picked\".\nfunction update(e, dt)\n  if pointer_down() and pointer_hit() == e then\n    state_add(\"clicks\", 1)\n  end\nend\n","hud":"-- hud.lua — show the click count on the HUD label.\nfunction update(e, dt)\n  set_text(e, \"clicks: \" .. state_get(\"clicks\"))\nend\n"},"scene":{"prefabs":{"Card":{"Body":{"radius":40,"tag":"card","dynamic":false},"Script":{"source":"card"}}},"entities":[{"name":"title","components":{"Transform":{"x":320,"y":40},"Text":{"content":"Hearth-style demo — click a card","size":20,"color":12040119,"z":200}}},{"name":"card1","from":"Card","components":{"Transform":{"x":140,"y":220},"Sprite":{"texture":"a_gem","w":96,"h":128,"z":10},"Text":{"content":"Fireball\n4","size":16,"color":16777215,"z":11}}},{"name":"card2","from":"Card","components":{"Transform":{"x":320,"y":220},"Sprite":{"texture":"a_crate","w":96,"h":128,"z":10},"Text":{"content":"Shield\n2","size":16,"color":16777215,"z":11}}},{"name":"card3","from":"Card","components":{"Transform":{"x":500,"y":220},"Sprite":{"texture":"a_coin","w":96,"h":128,"z":10},"Text":{"content":"Heal\n3","size":16,"color":16777215,"z":11}}},{"name":"hud","components":{"Transform":{"x":320,"y":420},"Text":{"content":"clicks: 0","size":18,"color":7527359,"z":200},"Script":{"source":"hud"}}}]},"assets":{"a_hero":{"type":"sprite","frame":"hero","name":"Hero"},"a_coin":{"type":"sprite","frame":"coin","name":"Coin"},"a_gem":{"type":"sprite","frame":"gem","name":"Gem"},"a_crate":{"type":"sprite","frame":"crate","name":"Crate"},"a_slime":{"type":"sprite","frame":"slime","name":"Slime"},"a_spike":{"type":"sprite","frame":"spike","name":"Spike"},"a_sparkle":{"type":"sprite","frame":"sparkle","name":"Sparkle (animated)","frames":4,"fps":8}}}
+{
+  "scripts": {
+    "card": "-- card.lua — when the player clicks this card (pointer_hit == me), mark it \"picked\".\nfunction update(e, dt)\n  if pointer_down() and pointer_hit() == e then\n    state_add(\"clicks\", 1)\n  end\nend\n",
+    "hud": "-- hud.lua — show the click count on the HUD label.\nfunction update(e, dt)\n  set_text(e, \"clicks: \" .. state_get(\"clicks\"))\nend\n"
+  },
+  "scene": {
+    "prefabs": {
+      "Card": {
+        "Body": {
+          "radius": 40,
+          "tag": "card",
+          "dynamic": false
+        },
+        "Script": {
+          "source": "card"
+        }
+      }
+    },
+    "entities": [
+      {
+        "name": "title",
+        "components": {
+          "Transform": {
+            "x": 320,
+            "y": 40
+          },
+          "Text": {
+            "content": "Hearth-style demo — click a card",
+            "size": 20,
+            "color": 12040119,
+            "z": 200
+          }
+        }
+      },
+      {
+        "name": "card1",
+        "from": "Card",
+        "components": {
+          "Transform": {
+            "x": 140,
+            "y": 220
+          },
+          "Sprite": {
+            "texture": "a_gem",
+            "w": 96,
+            "h": 128,
+            "z": 10
+          },
+          "Text": {
+            "content": "Fireball\n4",
+            "size": 16,
+            "color": 16777215,
+            "z": 11
+          }
+        }
+      },
+      {
+        "name": "card2",
+        "from": "Card",
+        "components": {
+          "Transform": {
+            "x": 320,
+            "y": 220
+          },
+          "Sprite": {
+            "texture": "a_crate",
+            "w": 96,
+            "h": 128,
+            "z": 10
+          },
+          "Text": {
+            "content": "Shield\n2",
+            "size": 16,
+            "color": 16777215,
+            "z": 11
+          }
+        }
+      },
+      {
+        "name": "card3",
+        "from": "Card",
+        "components": {
+          "Transform": {
+            "x": 500,
+            "y": 220
+          },
+          "Sprite": {
+            "texture": "a_coin",
+            "w": 96,
+            "h": 128,
+            "z": 10
+          },
+          "Text": {
+            "content": "Heal\n3",
+            "size": 16,
+            "color": 16777215,
+            "z": 11
+          }
+        }
+      },
+      {
+        "name": "hud",
+        "components": {
+          "Transform": {
+            "x": 320,
+            "y": 420
+          },
+          "Text": {
+            "content": "clicks: 0",
+            "size": 18,
+            "color": 7527359,
+            "z": 200
+          },
+          "Script": {
+            "source": "hud"
+          }
+        }
+      }
+    ]
+  },
+  "assets": {
+    "a_hero": {
+      "type": "sprite",
+      "frame": "hero",
+      "name": "Hero"
+    },
+    "a_coin": {
+      "type": "sprite",
+      "frame": "coin",
+      "name": "Coin"
+    },
+    "a_gem": {
+      "type": "sprite",
+      "frame": "gem",
+      "name": "Gem"
+    },
+    "a_crate": {
+      "type": "sprite",
+      "frame": "crate",
+      "name": "Crate"
+    },
+    "a_slime": {
+      "type": "sprite",
+      "frame": "slime",
+      "name": "Slime"
+    },
+    "a_spike": {
+      "type": "sprite",
+      "frame": "spike",
+      "name": "Spike"
+    },
+    "a_sparkle": {
+      "type": "sprite",
+      "frame": "sparkle",
+      "name": "Sparkle (animated)",
+      "frames": 4,
+      "fps": 8
+    }
+  }
+}

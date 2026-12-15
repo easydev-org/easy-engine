@@ -243,7 +243,8 @@ async function run() {
   await bootPixi();
   await loadAtlas();
   await instantiate();
-  gameData = await (await fetch('./game.json')).json();
+  const gameFile = new URLSearchParams(location.search).get('game') || 'game.json';
+  gameData = await (await fetch('./' + gameFile)).json();
   const srv = new URLSearchParams(location.search).get('server');
   if (srv) connectGame(srv);
   bindInput();
