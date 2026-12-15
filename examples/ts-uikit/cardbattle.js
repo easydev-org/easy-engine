@@ -6,27 +6,8 @@ import { sprite, text } from './ecs.js';
 import { Sfx } from './audio.js';
 const W = 640, H = 480;
 const HERO_R = 34;
-const LIB = {
-    wolf: { name: 'Wolf', cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f },
-    guard: { name: 'Guard', cost: 2, kind: 'minion', atk: 2, hp: 5, color: 0x9f8a5f },
-    golem: { name: 'Golem', cost: 4, kind: 'minion', atk: 5, hp: 6, color: 0x5f7f9f },
-    dragon: { name: 'Dragon', cost: 7, kind: 'minion', atk: 8, hp: 8, color: 0x9f5f5f },
-    bolt: { name: 'Bolt', cost: 1, kind: 'spell', dmg: 2, color: 0x9f8a5f },
-    fire: { name: 'Fireball', cost: 4, kind: 'spell', dmg: 6, color: 0x9f6f4f },
-    heal: { name: 'Heal', cost: 2, kind: 'spell', heal: 4, color: 0x5f9f7f },
-};
-const DECK_LIST = ['wolf', 'wolf', 'guard', 'guard', 'golem', 'golem', 'dragon', 'bolt', 'bolt', 'fire', 'heal', 'heal'];
-let uid = 1;
-function freshDeck() {
-    return DECK_LIST.map(k => ({ uid: uid++, ...LIB[k] }));
-}
-function shuffle(a) {
-    for (let i = a.length - 1; i > 0; i--) {
-        const j = (Math.random() * (i + 1)) | 0;
-        [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-}
+// ---------- card model (shared, unit-tested rules in cardrules.ts) ----------
+import { freshDeck, shuffle } from './cardrules.js';
 // ---------- game ----------
 class CardGame {
     game;

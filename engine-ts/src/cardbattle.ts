@@ -8,40 +8,12 @@ import { Sfx } from './audio.js';
 const W = 640, H = 480;
 const HERO_R = 34;
 
-// ---------- card model ----------
-interface CardDef {
-  name: string; cost: number; kind: 'minion' | 'spell';
-  atk?: number; hp?: number; dmg?: number; heal?: number; color: number;
-}
-type Card = CardDef & { uid: number };
+// ---------- card model (shared, unit-tested rules in cardrules.ts) ----------
+import { LIB, DECK_LIST, freshDeck, shuffle, type Card as SharedCard, type Side as SharedSide, type Minion as SharedMinion, type CardDef } from './cardrules.js';
 
-interface Minion {
-  uid: number; name: string; atk: number; hp: number; color: number;
-  exhausted: boolean; born: number;
-  ent?: Entity; hpText?: Entity;
-}
-
-interface Side { hp: number; mana: number; maxmana: number; deck: Card[]; hand: Card[]; board: Minion[]; }
-
-const LIB: Record<string, CardDef> = {
-  wolf:   { name: 'Wolf',   cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f },
-  guard:  { name: 'Guard',  cost: 2, kind: 'minion', atk: 2, hp: 5, color: 0x9f8a5f },
-  golem:  { name: 'Golem',  cost: 4, kind: 'minion', atk: 5, hp: 6, color: 0x5f7f9f },
-  dragon: { name: 'Dragon', cost: 7, kind: 'minion', atk: 8, hp: 8, color: 0x9f5f5f },
-  bolt:   { name: 'Bolt',   cost: 1, kind: 'spell', dmg: 2,  color: 0x9f8a5f },
-  fire:   { name: 'Fireball',cost: 4,kind: 'spell', dmg: 6,  color: 0x9f6f4f },
-  heal:   { name: 'Heal',   cost: 2, kind: 'spell', heal: 4, color: 0x5f9f7f },
-};
-const DECK_LIST = ['wolf','wolf','guard','guard','golem','golem','dragon','bolt','bolt','fire','heal','heal'] as const;
-
-let uid = 1;
-function freshDeck(): Card[] {
-  return DECK_LIST.map(k => ({ uid: uid++, ...LIB[k]! }));
-}
-function shuffle<T>(a: T[]): T[] {
-  for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j]!, a[i]!]; }
-  return a;
-}
+type Card = SharedCard;
+interface Minion extends SharedMinion { ent?: Entity; hpText?: Entity; }
+interface Side extends SharedSide { board: Minion[]; }
 
 // ---------- game ----------
 class CardGame {
