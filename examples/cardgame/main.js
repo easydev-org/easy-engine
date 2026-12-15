@@ -36,7 +36,7 @@ function newGame() {
 }
 
 // ---------- pixi scaffolding ----------
-const layer = { board: null, hand: null, hud: null, fx: null };
+const layer = { board: null, hand: null, hud: null, fx: null, drag: null };
 function mkLayer(z){ const c = new PIXI.Container(); c.zIndex = z; app.stage.addChild(c); return c; }
 
 function roundRect(g, x, y, w, h, r, fill, alpha=1, stroke=null) {
@@ -65,9 +65,25 @@ function redraw() {
 function drawHud() {
   // enemy hp (top) / player hp (bottom) + mana
   const eHp = text(`Enemy  ❤ ${enemy.hp}`, 22, 0xff8a8a, { bold:true });
-  eHp.position.set(20, 14); layer.hud.addChild(eHp);
+  eHp.position.set(20, 14); eHp.eventMode = 'none'; layer.hud.addChild(eHp);
   const eMana = text(`🔷 ${enemy.mana}/${enemy.maxMana}`, 18, 0x8ab4ff);
-  eMana.position.set(20, 44); layer.hud.addChild(eMana);
+  eMana.position.set(20, 44); eMana.eventMode = 'none'; layer.hud.addChild(eMana);
+
+  // enemy hero avatar — redrawn every frame so the click zone never disappears. Shown as a
+  // visible portrait with HP in the centre; highlighted when you have something that can hit it.
+  const targetable = turn==='player' && !busy && !winner && selected &&
+    (selected.kind==='attacker' || selected.kind==='spellTarget');
+  const heroX = W/2, heroY = 62, heroR = 38;
+  const heroG = new PIXI.Graphics();
+  heroG.circle(heroX, heroY, heroR).fill({ color: 0x5a2222, alpha: 1 });
+  heroG.circle(heroX, heroY, heroR).stroke({ color: targetable?0xff5555:0x804040, width: targetable?4:2 });
+  heroG.eventMode = 'static'; heroG.cursor = targetable?'pointer':'default';
+  heroG.on('pointertap', () => onHeroTap('enemy'));
+  layer.hud.addChild(heroG);
+  const ehHp = text(String(enemy.hp), 26, 0xffffff, { anchor:0.5, bold:true });
+  ehHp.position.set(heroX, heroY); ehHp.eventMode = 'none'; layer.hud.addChild(ehHp);
+  const ehLbl = text('Enemy Hero', 12, 0xffb0b0, { anchor:0.5 });
+  ehLbl.position.set(heroX, heroY + heroR + 10); ehLbl.eventMode = 'none'; layer.hud.addChild(ehLbl);
 
   const pHp = text(`You  ❤ ${player.hp}`, 22, 0x8affa0, { bold:true });
   pHp.anchor.set(0,0); pHp.position.set(20, H-64); layer.hud.addChild(pHp);
@@ -140,8 +156,13 @@ function drawBoardSide(side, who) {
   side.board.forEach((m, i) => {
     const c = minionCard(m, {small:true});
     c.position.set(startX + i*spacing, y);
-    c.eventMode = 'static'; c.cursor = 'pointer';
-    c.on('pointertap', () => onMinionTap(who, m));
+    c.eventMode = 'static';
+    const canAttack = isPlayer && turn==='player' && !m.exhausted && !busy && !winner;
+    c.cursor = canAttack ? 'grab' : 'pointer';
+    c.on('pointerdown', (e) => {
+      if (isPlayer) startAttackDrag('player', m, c.x, c.y, e.global.x, e.global.y);
+      else startAttackDrag('enemy', m, c.x, c.y, e.global.x, e.global.y);
+    });
     // attack-ready glow
     if (isPlayer && turn==='player' && !m.exhausted && !busy) {
       const ring = new PIXI.Graphics(); ring.roundRect(-36,-48,72,96,10).stroke({color:0x7ee787,width:2});
@@ -168,15 +189,173 @@ function drawHand() {
       c.y -= 24; const r = new PIXI.Graphics(); r.roundRect(-52,-70,104,140,10).stroke({color:0xffd700,width:3}); c.addChild(r);
     }
     if (!affordable || turn!=='player' || busy) c.alpha = 0.5;
-    c.on('pointertap', () => onHandTap(card));
+    c.eventMode = 'static'; c.cursor = affordable ? 'grab' : 'default';
+    c.on('pointerdown', (e) => startPlayDrag(card, c.x, c.y, e.global.x, e.global.y));
     layer.hand.addChild(c);
   });
 
-  // enemy hand (face down)
+  // enemy hand (face down) — below the hero portrait
   const en = enemy.hand.length;
   for (let i=0;i<en;i++){
     const c = new PIXI.Container(); c.addChild(cardGraphics({}, 60, 84, false));
-    c.position.set(W/2 - (en-1)*30 + i*60, 120); layer.hand.addChild(c);
+    c.position.set(W/2 - (en-1)*30 + i*60, 150); layer.hand.addChild(c);
+  }
+}
+
+// ---------- drag interaction (Hearthstone-style) ----------
+// Drag a hand card to play it (minion: drop on the table; spell: drop on a target), or drag one of
+// your ready minions onto an enemy minion / the enemy hero to attack. While dragging, a dashed
+// curved arrow follows the pointer. A quick tap (no movement) still works as a click fallback.
+let drag = null;
+const TAP_SLOP = 8;
+
+function heroPos() { return { x: W/2, y: 62, r: 38 }; }
+
+function boardLayout(n) {
+  const spacing = 110, total = (n-1)*spacing;
+  return { startX: W/2 - total/2, spacing };
+}
+
+// Return the enemy target under a point: {type:'minion', minion} | {type:'hero'} | null.
+function enemyTargetAt(x, y) {
+  const hp = heroPos();
+  if (Math.hypot(x-hp.x, y-hp.y) <= hp.r + 14) return { type:'hero' };
+  const { startX, spacing } = boardLayout(enemy.board.length);
+  for (let i=0;i<enemy.board.length;i++){
+    const cx = startX + i*spacing, cy = 250;
+    if (Math.abs(x-cx) <= 36 && Math.abs(y-cy) <= 48) return { type:'minion', minion: enemy.board[i] };
+  }
+  return null;
+}
+
+function pathPoints(x0,y0,x1,y1) {
+  const mx = (x0+x1)/2, my = Math.min(y0,y1) - Math.max(60, Math.abs(x1-x0)*0.22);
+  const pts = [];
+  const N = 48;
+  for (let i=0;i<=N;i++){ const t=i/N, it=1-t;
+    pts.push([it*it*x0 + 2*it*t*mx + t*t*x1, it*it*y0 + 2*it*t*my + t*t*y1]); }
+  return pts;
+}
+
+// Draw a dashed curved arrow with an arrowhead from (x0,y0) to (x1,y1).
+function drawArrow(g, x0,y0, x1,y1, color) {
+  g.clear();
+  const pts = pathPoints(x0,y0,x1,y1);
+  const dash = 10, gap = 7;
+  let acc = 0, on = true;
+  g.setStrokeStyle({ width: 5, color, cap:'round' });
+  for (let i=1;i<pts.length;i++){
+    const [ax,ay] = pts[i-1], [bx,by] = pts[i];
+    const seg = Math.hypot(bx-ax, by-ay);
+    if (on) { g.moveTo(ax,ay); g.lineTo(bx,by); }
+    acc += seg;
+    if (acc >= (on?dash:gap)) { on = !on; acc = 0; }
+  }
+  g.stroke();
+  // arrowhead
+  const [ex,ey] = pts[pts.length-1];
+  const [px,py] = pts[pts.length-4] || pts[pts.length-2];
+  const ang = Math.atan2(ey-py, ex-px);
+  const hl = 20, hw = 0.5;
+  g.setStrokeStyle({ width: 5, color, cap:'round' });
+  g.moveTo(ex,ey); g.lineTo(ex - hl*Math.cos(ang-hw), ey - hl*Math.sin(ang-hw));
+  g.moveTo(ex,ey); g.lineTo(ex - hl*Math.cos(ang+hw), ey - hl*Math.sin(ang+hw));
+  g.stroke();
+}
+
+function startPlayDrag(card, originX, originY, gx, gy) {
+  if (turn!=='player' || busy || winner) return;
+  if (card.cost > player.mana) { flash('Not enough mana'); return; }
+  // a ghost of the card follows the pointer; arrows only matter for targeted spells
+  const ghost = makeCard(card, { small:false });
+  ghost.alpha = 0.92; ghost.eventMode = 'none';
+  ghost.position.set(gx, gy);
+  layer.drag.addChild(ghost);
+  const arrow = new PIXI.Graphics(); arrow.eventMode = 'none';
+  layer.drag.addChild(arrow);
+  drag = { kind:'play', card, originX, originY, ghost, arrow, startGX:gx, startGY:gy, moved:false, lastGX:gx, lastGY:gy };
+  layer.hand.alpha = 0.4; // dim the resting hand while a card is out
+  onDragMove(gx, gy);
+}
+
+function startAttackDrag(who, minion, originX, originY, gx, gy) {
+  if (turn!=='player' || busy || winner) return;
+  if (who!=='player') {
+    // clicking an enemy while something is selected resolves it (click fallback)
+    const t = enemyTargetAt(gx, gy);
+    if (t && selected) { resolveSelectedOn(t); }
+    return;
+  }
+  if (minion.exhausted) { flash('Already attacked'); return; }
+  const arrow = new PIXI.Graphics(); arrow.eventMode = 'none';
+  layer.drag.addChild(arrow);
+  drag = { kind:'attack', minion, originX, originY, arrow, startGX:gx, startGY:gy, moved:false, lastGX:gx, lastGY:gy };
+  onDragMove(gx, gy);
+}
+
+function onDragMove(gx, gy) {
+  if (!drag) return;
+  drag.lastGX = gx; drag.lastGY = gy;
+  if (Math.hypot(gx-drag.startGX, gy-drag.startGY) > TAP_SLOP) drag.moved = true;
+  if (drag.kind==='play') {
+    drag.ghost.position.set(gx, gy);
+    if (drag.card.type==='spell' && drag.card.dmg) {
+      const t = enemyTargetAt(gx, gy);
+      const col = t ? 0xff4d4d : 0x9ad0ff;
+      drawArrow(drag.arrow, drag.originX, drag.originY, gx, gy, col);
+    } else if (drag.card.type === 'minion') {
+      // green arrow toward where the minion will land
+      drawArrow(drag.arrow, drag.originX, drag.originY, gx, gy, 0x8effa0);
+    } else {
+      drag.arrow.clear();
+    }
+  } else if (drag.kind==='attack') {
+    const t = enemyTargetAt(gx, gy);
+    const col = t ? 0xff4d4d : 0x9affa0;
+    drawArrow(drag.arrow, drag.originX, drag.originY, gx, gy, col);
+  }
+}
+
+function onDragEnd(gx, gy) {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.ghost) d.ghost.destroy();
+  if (d.arrow) d.arrow.destroy();
+  layer.hand.alpha = 1;
+
+  if (d.kind==='play') {
+    const card = d.card;
+    if (card.type==='spell' && card.heal) { castHeal(card); return; }        // heal: self, no target
+    if (card.type==='spell') {                                             // damage spell: needs a target
+      const t = enemyTargetAt(gx, gy);
+      if (!t) { flash('Drop on a target'); redraw(); return; }
+      if (t.type==='hero') { castSpellHero(card); } else { castSpell(card, t.minion); }
+      return;
+    }
+    // minion: tap drops instantly; drag requires dropping onto the table (above the hand)
+    if (!d.moved || gy < H - 150) { playMinion(card); }
+    else { flash('Drop on the table'); redraw(); }
+    return;
+  }
+
+  if (d.kind==='attack') {
+    const t = enemyTargetAt(gx, gy);
+    if (!d.moved) { // no drag: select for the click fallback
+      selected = { kind:'attacker', minion: d.minion };
+      flash('Now click an enemy (or drag)'); redraw(); return;
+    }
+    if (!t) { flash('Drop on an enemy'); redraw(); return; }
+    if (t.type==='hero') { attackHeroWith(d.minion); } else { attack(d.minion, t.minion); }
+    return;
+  }
+}
+
+// click fallback: resolve a selected attacker/spell on the tapped enemy target
+function resolveSelectedOn(t) {
+  if (selected.kind==='attacker') {
+    if (t.type==='hero') attackHeroWith(selected.minion); else attack(selected.minion, t.minion);
+  } else if (selected.kind==='spellTarget') {
+    if (t.type==='hero') castSpellHero(selected.card); else castSpell(selected.card, t.minion);
   }
 }
 
@@ -253,15 +432,30 @@ function castHeal(card) {
   redraw();
 }
 
-function attackHero(who) {
-  // clicking the enemy hero: attack face
-  if (turn!=='player' || busy || !selected || selected.kind!=='attacker') return;
-  const a = selected.minion;
-  a.exhausted = true;
-  enemy.hp -= a.atk;
-  floatTextAt(W/2, 120, `-${a.atk}`, 0xff6b6b);
-  log(`${a.name} hits the enemy hero for ${a.atk}`);
+function castSpellHero(card) {
+  const idx = player.hand.indexOf(card); if (idx<0) { selected=null; redraw(); return; }
+  player.hand.splice(idx,1); player.mana -= card.cost;
+  enemy.hp -= (card.dmg||0);
+  floatTextAt(W/2, 62, `-${card.dmg}`, 0xffd27a);
+  log(`You cast ${card.name} at the enemy hero (-${card.dmg})`);
   selected = null; redraw(); checkWinner();
+}
+
+function attackHeroWith(minion) {
+  minion.exhausted = true;
+  enemy.hp -= minion.atk;
+  floatTextAt(W/2, 62, `-${minion.atk}`, 0xff6b6b);
+  log(`${minion.name} hits the enemy hero for ${minion.atk}`);
+  selected = null; redraw(); checkWinner();
+}
+
+function onHeroTap(who) {
+  if (turn!=='player' || busy || winner || !selected) return;
+  // spell aimed at the enemy hero (e.g. Fireball / Bolt face)
+  if (selected.kind==='spellTarget') { castSpellHero(selected.card); return; }
+  // minion attacking face
+  if (selected.kind!=='attacker') return;
+  attackHeroWith(selected.minion);
 }
 
 // ---------- turn flow ----------
@@ -383,17 +577,31 @@ async function run() {
   layer.hand  = mkLayer(20);
   layer.hud   = mkLayer(30);
   layer.fx    = mkLayer(40);
+  layer.drag  = mkLayer(50);
 
-  // hero click zones (attack face)
-  const enemyHero = new PIXI.Graphics(); enemyHero.circle(W/2, 120, 46).fill({color:0x000000, alpha:0.01});
-  enemyHero.eventMode='static'; enemyHero.on('pointertap', ()=>attackHero('enemy'));
-  layer.hud.addChild(enemyHero);
+  // global drag tracking: the drag ghost + dashed arrow follow the pointer; releasing resolves it.
+  app.stage.eventMode = 'static';
+  app.stage.hitArea = app.screen;
+  app.stage.on('pointermove', (e) => onDragMove(e.global.x, e.global.y));
+  app.stage.on('pointerup', (e) => onDragEnd(e.global.x, e.global.y));
+  app.stage.on('pointerupoutside', (e) => onDragEnd(e.global.x, e.global.y));
 
   newGame();
   window.__cardgame = {
     get state(){ return { turn, winner, php: player.hp, ehp: enemy.hp,
       pmana: player.mana, hand: player.hand.map(c=>c.name), pboard: player.board.length, eboard: enemy.board.length }; },
     endTurn, playFirst: ()=>onHandTap(player.hand[0]),
+    // test helpers
+    playFirstAffordable: ()=>{ const c=player.hand.find(x=>x.cost<=player.mana); if(c) onHandTap(c); return !!c; },
+    selectFirstReadyMinion: ()=>{ const m=player.board.find(x=>!x.exhausted); if(m){ selected={kind:'attacker',minion:m}; } return !!m; },
+    tapEnemyHero: ()=>onHeroTap('enemy'),
+    // drag simulation helpers (exercise the real drag code paths)
+    dragPlay(card, toX, toY){ if(!card) return false; startPlayDrag(card, W/2, H-130, W/2, H-130); onDragMove(toX,toY); onDragEnd(toX,toY); return true; },
+    dragAttackSelf(toX,toY){ const m=player.board.find(x=>!x.exhausted); if(!m) return false; startAttackDrag('player', m, W/2, H-250, W/2, H-250); onDragMove(toX,toY); onDragEnd(toX,toY); return true; },
+    // drag a specific hand card of a type (minion/spell) through the real drag path
+    dragPlayType(type, toX, toY){ const c=player.hand.find(x=>x.type===type && x.cost<=player.mana); if(!c) return false; startPlayDrag(c, W/2, H-130, W/2, H-130); onDragMove(toX,toY); onDragEnd(toX,toY); return true; },
+    get dragging(){ return !!drag; },
+    layer,
   };
 }
 run();
