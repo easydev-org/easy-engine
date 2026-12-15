@@ -1,6 +1,6 @@
 {
-  "dependencies": {
-    "ws": "^8.23.2",
-    "yjs": "^13.6.33"
-  }
+  "name": "integrated",
+  "private": true,
+  "type": "module",
+  "dependencies": { "pixi.js": "^8.23.0" }
 }

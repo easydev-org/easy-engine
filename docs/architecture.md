@@ -515,3 +515,41 @@ that pipeline rather than a parallel state.
   a collaborative operation with no extra code.
 - Natural next step: field-level **editing** in the inspector = small targeted text diffs on the
   matched `entity(...)` block (same CRDT path).
+
+## 16. Refactor: JSON scene + external scripts + structured editing (no collaboration)
+
+Per the decision to drop multi-client collaboration, the scene is now **structured JSON** (not Lua
+data) and each user keeps a local copy. This fixes the fragile "regex-edit the text" problem and
+makes field edits operate on an object tree.
+
+### 16.1 Format
+One JSON package → wasm `load_scene_json(ptr,len)`:
+```json
+{ "scripts": { "coin": "<lua source>" },
+  "scene": {
+    "prefabs": { "Coin": { "Sprite": {...}, "Body": {...}, "Script": { "source": "coin" } } },
+    "entities": [
+      { "name": "player", "components": { "Transform": {...}, "Sprite": {...}, "Body": {...}, "PlayerController": {} } },
+      { "name": "coin1", "from": "Coin", "components": { "Transform": { "x": 320, "y": 200 } } }
+    ] } }
+```
+- **Scripts are separate files** referenced by name (`Script { source = "coin" }`), so data and code
+  are separated; a script file is plain Lua defining `update(e, dt)`.
+- **Prefabs** via `from`: components merge with the entity's own (own wins per component).
+- Parsing uses `serde_json` (in the wasm build); no bespoke parser.
+
+### 16.2 Structured editing
+- The editor holds the scene as a JS object. Clicking an object reads the compiled ECS via
+  `entity_json(i)` and shows **editable inputs**; changing a field mutates the object
+  (`ent.components[comp][field] = v`) then reloads the wasm world — no text diffing.
+- `+Player/+Coin/+Crate` push a structured entity object. `Apply JSON` parses the whole textarea
+  package. Default `Body.solid` is now `false` (static doesn't block unless `solid: true`).
+
+### 16.3 Removed
+Yjs, the WebSocket relay (`yjs-server.cjs`), the doc server (`doc-server.cjs`), the `easy-yjs` and
+`easy-doc` Services, and the CRDT text-binding. No multi-client sync; each user's copy is local.
+
+### 16.4 Verified (real headless Chrome)
+- `level1.scene.json` loads 6 entities (prefab expansion: coin1/coin2 inherit Coin).
+- Click the player → inspector shows editable Transform/Sprite/Body/PlayerController.
+- Set Transform.x = 233 → scene doc x=233 **and** world x 100→233 after reload.

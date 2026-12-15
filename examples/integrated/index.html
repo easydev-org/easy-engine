@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-  <title>easy-engine — live scene editor</title>
+  <title>easy-engine — scene editor</title>
   <style>
     html, body { margin: 0; background: #0b0e11; color: #cfd6df; font: 14px/1.4 system-ui, sans-serif; }
     #layout { display: flex; height: 100vh; }
@@ -24,8 +24,10 @@
     #inspector .entname { font-weight: 600; margin-bottom: 8px; color: #e6edf3; }
     #inspector .comp { background: #131a24; border-radius: 6px; padding: 8px; margin-bottom: 8px; }
     #inspector .cname { color: #58a6ff; font-weight: 600; margin-bottom: 4px; }
-    #inspector .cfields .k { color: #8b949e; }
+    #inspector .cfields .k { color: #8b949e; margin-right: 2px; }
     #inspector .cfields .v { color: #a5d6ff; }
+    #inspector .fld { display: inline-flex; align-items: center; gap: 4px; margin: 0 8px 4px 0; }
+    #inspector .fld input { width: 64px; background: #0d1117; border: 1px solid #26303d; color: #c9d1d9; border-radius: 4px; padding: 2px 4px; font: inherit; }
     #panelTitle { padding: 10px 10px 0; color: #8b949e; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
     @media (max-width: 720px) { #right { display: none; } }
   </style>
@@ -40,7 +42,8 @@
       <div id="stage"></div>
       <div id="editor">
         <div id="bar">
-          <button id="reload">Reload scene</button>
+          <button id="reload">Reload</button>
+          <button id="applyjson">Apply JSON</button>
           <button class="ghost" data-new="player">+ Player</button>
           <button class="ghost" data-new="coin">+ Coin</button>
           <button class="ghost" data-new="crate">+ Crate</button>
@@ -50,7 +53,7 @@
       </div>
     </div>
     <div id="right">
-      <div id="panelTitle">ECS components</div>
+      <div id="panelTitle">ECS components (editable)</div>
       <div id="inspector"></div>
     </div>
   </div>

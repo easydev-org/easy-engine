@@ -1,23 +1,22 @@
-// Collaborative editor with a real CRDT (Yjs). The scene text lives in a Y.Text; two editors can
-// type at once and Yjs merges the edits (no last-write-wins clobbering). A tiny WebSocket relay
-// (yjs-server.cjs) fans updates out. The world reloads from the merged text.
-//
-// Protocol (matches yjs-server.cjs): binary frames, [0x00 | full state] on connect,
-// [0x01 | update] for incremental updates (both directions).
+// Live scene editor: structured JSON scene + editable inspector, no collaboration.
+// Each user edits their own local copy; the scene lives as a JS object, serialized to JSON and
+// handed to the Rust wasm loader (load_scene_json). Field edits mutate the object and reload.
 import * as PIXI from 'pixi.js';
 import { miniWasi } from './wasi-mini.mjs';
-import * as Y from './vendor/yjs.js';
-
-const params = new URLSearchParams(location.search);
-const WS_URL = params.get('ws') || 'wss://8091--easy-yjs.sandbox.10.199.64.20.nip.io';
 
 const W = 640, H = 480;
 let app, ex, instRef = {}, sprites = new Map();
-let atlasTex = null, frames = {};
+let atlasTex = null, framesMap = {};
 
-const ydoc = new Y.Doc();
-const ytext = ydoc.getText('scene');
-let applyingRemote = false;
+// The scene document (structured) + named scripts. This is the user's local copy.
+let scene = null;         // { prefabs, entities }
+let scripts = {};         // name -> lua source
+let entityPos = [];       // {x,y,w,h} for hit-testing
+let selected = -1;
+let count = 0, framesN = 0, last = 0, acc = 0;
+const FIXED = 1 / 60;
+
+const keys = { left:false, right:false, up:false, down:false, action:false };
 
 async function bootPixi() {
   app = new PIXI.Application();
@@ -28,7 +27,7 @@ async function bootPixi() {
 async function loadAtlas() {
   try {
     const meta = await (await fetch('./assets/atlas.json')).json();
-    frames = meta.frames || {};
+    framesMap = meta.frames || {};
     atlasTex = await PIXI.Assets.load('./assets/' + meta.image);
   } catch (e) { console.warn('atlas load failed', e); }
 }
@@ -41,17 +40,30 @@ async function instantiate() {
   if (ex._initialize) ex._initialize();
 }
 
-function writeAndLoad(sceneText) {
-  const bytes = new TextEncoder().encode(sceneText);
+// Serialize the scene package (scripts + scene) into wasm memory and load it.
+function loadScene() {
+  const pkg = JSON.stringify({ scripts, scene });
+  const bytes = new TextEncoder().encode(pkg);
   const pages = Math.ceil(bytes.length / 65536) + 1;
   ex.memory.grow(pages);
   const base = ex.memory.buffer.byteLength - pages * 65536;
   new Uint8Array(ex.memory.buffer).set(bytes, base);
-  return Number(ex.load_scene(base, bytes.length));
+  const n = Number(ex.load_scene_json(base, bytes.length));
+  if (n < 0) { setStatus('scene load error (bad JSON/script)', true); return -1; }
+  count = n; rebuildSprites();
+  setStatus(`loaded ${count} entities`);
+  window.__lastLoad = { ok: true, count };
+  return n;
+}
+
+function setStatus(t, err) {
+  const s = document.getElementById('status');
+  s.className = err ? 'err' : '';
+  s.textContent = t;
 }
 
 function makeDisplay(texName) {
-  const f = frames[texName];
+  const f = framesMap[texName];
   if (atlasTex && f) {
     const tex = new PIXI.Texture({ source: atlasTex.source, frame: new PIXI.Rectangle(f.x, f.y, f.w, f.h) });
     const s = new PIXI.Sprite(tex); s.anchor.set(0.5);
@@ -60,26 +72,15 @@ function makeDisplay(texName) {
   return { disp: new PIXI.Graphics(), isSprite: false };
 }
 
-const statEl = document.getElementById('stat');
-const statusEl = document.getElementById('status');
-const srcEl = document.getElementById('src');
-
-const keys = { left:false, right:false, up:false, down:false, action:false };
-function bindInput() {
-  const map = { ArrowLeft:'left', a:'left', A:'left', ArrowRight:'right', d:'right', D:'right',
-                ArrowUp:'up', w:'up', W:'up', ArrowDown:'down', s:'down', S:'down', ' ':'action' };
-  addEventListener('keydown', (e) => { if (document.activeElement === srcEl) return; const k = map[e.key]; if (k) { keys[k] = true; e.preventDefault(); } });
-  addEventListener('keyup', (e) => { const k = map[e.key]; if (k) { keys[k] = false; e.preventDefault(); } });
+function rebuildSprites() {
+  for (const [, d] of sprites) { app.stage.removeChild(d.disp); d.disp.destroy(); }
+  sprites.clear(); entityPos.length = 0;
 }
 
-let count = 0, framesN = 0, last = performance.now(), acc = 0;
-const entityPos = []; // {x,y,w,h,name} refreshed each frame for hit-testing
-let selected = -1;
-const FIXED = 1 / 60;
-
+// ---- per-frame render ----
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.1);
-  last = now;
+  if (!last) last = now;
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;
   acc += dt;
   ex.set_input(keys.left, keys.right, keys.up, keys.down, keys.action);
   while (acc >= FIXED) { ex.tick(FIXED); acc -= FIXED; }
@@ -99,91 +100,81 @@ function frame(now) {
     e.x = ex.body_x(i); e.y = ex.body_y(i); e.w = w; e.h = h;
   }
   framesN++;
-  statEl.textContent = `frames=${framesN} entities=${count} peers=${peers}`;
-  window.__track = window.__track || {}; window.__track.frames = framesN;
+  document.getElementById('stat').textContent = `frames=${framesN} entities=${count}`;
+  if (selected >= 0) refreshInspectorLive();
   requestAnimationFrame(frame);
 }
 
-function rebuildSprites() {
-  for (const [, d] of sprites) { app.stage.removeChild(d.disp); d.disp.destroy(); }
-  sprites.clear();
+// ---- input ----
+function bindInput() {
+  const map = { ArrowLeft:'left', a:'left', A:'left', ArrowRight:'right', d:'right', D:'right',
+                ArrowUp:'up', w:'up', W:'up', ArrowDown:'down', s:'down', S:'down', ' ':'action' };
+  addEventListener('keydown', (e) => { if (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') return; const k = map[e.key]; if (k) { keys[k] = true; e.preventDefault(); } });
+  addEventListener('keyup', (e) => { const k = map[e.key]; if (k) { keys[k] = false; e.preventDefault(); } });
 }
 
-function applyScene(text) {
-  const n = writeAndLoad(text);
-  if (n < 0) { statusEl.className = 'err'; statusEl.textContent = 'load error (check Lua)'; window.__lastLoad = { ok:false, count:0 }; return; }
-  count = n; rebuildSprites();
-  statusEl.className = ''; statusEl.textContent = `loaded ${count} entities`;
-  window.__lastLoad = { ok: true, count };
-}
-
-// --- Yjs <-> textarea binding ---
-let peers = 0;
-function bindYjs() {
-  // textarea -> Y.Text (as a diff: replace whole text; Yjs diffs internally)
-  srcEl.addEventListener('input', () => {
-    if (applyingRemote) return;
-    // Apply a minimal diff (common prefix/suffix) so concurrent edits merge instead of clobbering.
-    const prev = ytext.toString();
-    const next = srcEl.value;
-    let pre = 0;
-    const maxPre = Math.min(prev.length, next.length);
-    while (pre < maxPre && prev[pre] === next[pre]) pre++;
-    let suf = 0;
-    const maxSuf = Math.min(prev.length - pre, next.length - pre);
-    while (suf < maxSuf && prev[prev.length - 1 - suf] === next[next.length - 1 - suf]) suf++;
-    const delCount = prev.length - pre - suf;
-    const insText = next.slice(pre, next.length - suf);
-    ydoc.transact(() => {
-      if (delCount > 0) ytext.delete(pre, delCount);
-      if (insText.length > 0) ytext.insert(pre, insText);
-    }, 'local');
-  });
-  // Y.Text -> textarea + world (on any change, local or remote)
-  ytext.observe((_, origin) => {
-    applyingRemote = true;
-    const t = ytext.toString();
-    if (srcEl.value !== t) {
-      const pos = srcEl.selectionStart;
-      srcEl.value = t;
-      srcEl.selectionStart = srcEl.selectionEnd = Math.min(pos, t.length);
-    }
-    applyingRemote = false;
-    applyScene(t);
-    window.__doc = { len: t.length, peers };
-  });
-}
-
-function connectWs() {
-  let sock;
-  try { sock = new WebSocket(WS_URL); } catch (e) { window.__wsError = String(e); return; }
-  sock.binaryType = 'arraybuffer';
-  sock.onopen = () => { peers = 1; window.__wsOpen = true; };
-  sock.onclose = () => { peers = 0; window.__wsOpen = false; };
-  sock.onerror = () => { window.__wsError = true; };
-  sock.onmessage = (ev) => {
-    const buf = new Uint8Array(ev.data);
-    if (buf.length < 1) return;
-    const kind = buf[0]; const payload = buf.subarray(1);
-    if (kind === 0x00) { Y.applyUpdate(ydoc, payload); }        // full state
-    else if (kind === 0x01) { Y.applyUpdate(ydoc, payload); }   // incremental
-  };
-  // broadcast our local updates
-  ydoc.on('update', (update, origin) => {
-    if (origin === 'remote' || sock.readyState !== 1) return;
-    const frame = new Uint8Array(1 + update.length);
-    frame[0] = 0x01; frame.set(update, 1);
-    sock.send(frame);
-  });
-  window.__ws = sock;
-}
-
-// ---- selection & inspector ----
+// ---- ECS inspection (read live from wasm) ----
 function entityJson(i) {
   const n = Number(ex.entity_json(i));
   if (n === 0) return null;
   const p = Number(ex.tex_ptr());
   return JSON.parse(new TextDecoder().decode(new Uint8Array(ex.memory.buffer, p, n)));
+}
+
+function pickEntity(clientX, clientY) {
+  const rect = app.canvas.getBoundingClientRect();
+  const sx = (clientX - rect.left) * (W / rect.width);
+  const sy = (clientY - rect.top) * (H / rect.height);
+  for (let i = entityPos.length - 1; i >= 0; i--) {
+    const e = entityPos[i]; if (!e) continue;
+    if (Math.abs(sx - e.x) <= e.w / 2 && Math.abs(sy - e.y) <= e.h / 2) return i;
+  }
+  return -1;
+}
+
+// Find the entity object in the scene document by name (for structured edits).
+function sceneEntityByName(name) {
+  if (!scene || !Array.isArray(scene.entities)) return null;
+  return scene.entities.find(e => e.name === name) || null;
+}
+
+// Which component map actually holds a field for this entity (its own, or the prefab it inherits).
+function fieldHolder(ent, comp, field) {
+  const own = ent.components && ent.components[comp];
+  if (own && field in own) return own;
+  if (ent.from && scene.prefabs && scene.prefabs[ent.from]) {
+    const pf = scene.prefabs[ent.from][comp];
+    if (pf && field in pf) return pf;
+  }
+  if (own) return own; // create-on-write into own
+  return null;
+}
+
+function setFieldByName(name, comp, field, value, type) {
+  const ent = sceneEntityByName(name);
+  if (!ent) { setStatus('entity not found in scene', true); return; }
+  let holder = fieldHolder(ent, comp, field);
+  if (!holder) {
+    // create the component (and field) on the entity's own components
+    ent.components = ent.components || {};
+    ent.components[comp] = ent.components[comp] || {};
+    holder = ent.components[comp];
+  }
+  holder[field] = value;
+  loadScene();
+  selectEntity(selected);
+}
+
+// ---- inspector panel (editable) ----
+function refreshInspectorLive() {
+  // update read-only runtime values (Transform x/y during play) without rebuilding inputs
+  const j = entityJson(selected);
+  if (!j) return;
+  const set = (field, val) => {
+    const el = document.querySelector(`#inspector input[data-live="${field}"]`);
+    if (el && document.activeElement !== el) el.value = val;
+  };
+  if (j.components.Transform) { set('x', j.components.Transform.x.toFixed(1)); set('y', j.components.Transform.y.toFixed(1)); }
 }
 
 function selectEntity(i) {
@@ -192,76 +183,76 @@ function selectEntity(i) {
   if (i < 0 || i >= count) { panel.innerHTML = '<div class="muted">click an object on the canvas</div>'; return; }
   const j = entityJson(i);
   if (!j) { panel.innerHTML = '<div class="muted">no data</div>'; return; }
-  const comps = Object.entries(j.components).map(([k, v]) => {
-    const fields = Object.entries(v).map(([fk, fv]) => `<span class="k">${fk}</span>=<span class="v">${JSON.stringify(fv)}</span>`).join(' ');
-    return `<div class="comp"><div class="cname">${k}</div><div class="cfields">${fields || '<span class="muted">(empty)</span>'}</div></div>`;
+  const ent = sceneEntityByName(j.name);
+  const html = Object.entries(j.components).map(([comp, fields]) => {
+    const rows = Object.entries(fields).map(([fk, fv]) => {
+      const t = typeof fv;
+      if (comp === 'Script' || comp === 'PlayerController' || t === 'object') {
+        return `<span class="k">${fk}</span>=<span class="v">${JSON.stringify(fv)}</span>`;
+      }
+      const live = (comp === 'Transform' && (fk === 'x' || fk === 'y')) ? `data-live="${fk}"` : '';
+      return `<label class="fld"><span class="k">${fk}</span>` +
+        `<input data-comp="${comp}" data-field="${fk}" data-type="${t}" ${live} value="${String(fv).replace(/"/g,'&quot;')}"/></label>`;
+    }).join(' ');
+    return `<div class="comp"><div class="cname">${comp}</div><div class="cfields">${rows || '<span class="muted">(empty)</span>'}</div></div>`;
   }).join('');
-  panel.innerHTML = `<div class="entname">#${j.id} ${j.name}</div>${comps}`;
+  panel.innerHTML = `<div class="entname">#${j.id} ${j.name}</div>${html}`;
+  panel.querySelectorAll('input[data-field]').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const comp = inp.dataset.comp, field = inp.dataset.field, type = inp.dataset.type;
+      let v = inp.value;
+      if (type === 'number') v = parseFloat(v);
+      else if (type === 'boolean') v = (v === 'true' || v === '1');
+      setFieldByName(j.name, comp, field, v, type);
+    });
+  });
   window.__selected = j;
 }
 
-function pickEntity(clientX, clientY) {
-  // convert canvas client coords to world coords (canvas is at top-left of #stage)
-  const rect = app.canvas.getBoundingClientRect();
-  const sx = (clientX - rect.left) * (W / rect.width);
-  const sy = (clientY - rect.top) * (H / rect.height);
-  // topmost (last drawn) within its half-size box
-  for (let i = entityPos.length - 1; i >= 0; i--) {
-    const e = entityPos[i]; if (!e) continue;
-    if (Math.abs(sx - e.x) <= e.w / 2 && Math.abs(sy - e.y) <= e.h / 2) return i;
-  }
-  return -1;
-}
-
 function bindPick() {
-  app.canvas.addEventListener('click', (ev) => {
-    const i = pickEntity(ev.clientX, ev.clientY);
-    selectEntity(i);
-  });
+  app.canvas.addEventListener('click', (ev) => selectEntity(pickEntity(ev.clientX, ev.clientY)));
 }
 
-// ---- new entity: append an entity(...) line to the scene text (goes through CRDT) ----
+// ---- create entity (structured) ----
 function newEntity(kind) {
   const presets = {
-    player: `  entity("player2", { Transform = { x = 120, y = 120 }, Sprite = { texture = "hero", w = 40, h = 40 }, Body = { radius = 20, tag = "player", dynamic = true }, PlayerController = {} })`,
-    coin:   `  entity("coin", { Transform = { x = 260, y = 120 }, Sprite = { texture = "coin", w = 28, h = 28 }, Body = { radius = 14, tag = "coin", dynamic = false }, Script = { update = [[ if touching(e, "player") then set_scale(e, 0) end ]] } })`,
-    crate:  `  entity("crate", { Transform = { x = 380, y = 160 }, Sprite = { texture = "crate", w = 64, h = 64 }, Body = { radius = 40, tag = "wall", dynamic = false, solid = true } })`,
+    player: { Transform:{x:120,y:120}, Sprite:{texture:'hero',w:40,h:40}, Body:{radius:20,tag:'player',dynamic:true}, PlayerController:{} },
+    coin:   { Transform:{x:260,y:120}, Sprite:{texture:'coin',w:28,h:28}, Body:{radius:14,tag:'coin',dynamic:false}, Script:{source:'coin'} },
+    crate:  { Transform:{x:380,y:160}, Sprite:{texture:'crate',w:64,h:64}, Body:{radius:40,tag:'wall',dynamic:false,solid:true} },
   };
-  const line = (presets[kind] || presets.coin) + '\n';
-  // insert just before the final "end)" of the scene body
-  let t = ytext.toString();
-  const idx = t.lastIndexOf('end)');
-  if (idx >= 0) { ydoc.transact(() => ytext.insert(idx, line), 'local'); }
-  else { ydoc.transact(() => ytext.insert(t.length, line), 'local'); }
-  statusEl.textContent = 'added ' + kind;
+  const base = kind + Date.now().toString().slice(-4);
+  scene.entities.push({ name: base, components: JSON.parse(JSON.stringify(presets[kind] || presets.coin)) });
+  loadScene();
+  setStatus('added ' + kind);
+}
+
+// ---- JSON text editor (advanced) ----
+function syncTextarea() { document.getElementById('src').value = JSON.stringify({ scripts, scene }, null, 2); }
+function applyTextarea() {
+  try {
+    const pkg = JSON.parse(document.getElementById('src').value);
+    if (pkg.scene) scene = pkg.scene;
+    if (pkg.scripts) scripts = pkg.scripts;
+    loadScene(); selectEntity(-1);
+  } catch (e) { setStatus('JSON parse error: ' + e.message, true); }
 }
 
 async function run() {
   await bootPixi();
   await loadAtlas();
   await instantiate();
-  bindYjs();
-  bindInput();
-  connectWs();
-  // seed: if Y.Text empty after a moment, load the shipped scene; else apply current
-  setTimeout(() => {
-    if (ytext.length === 0) {
-      fetch('./level1.scene').then(r => r.text()).then(t => {
-        ydoc.transact(() => ytext.insert(0, t), 'local');
-      }).catch(() => {});
-    } else {
-      srcEl.value = ytext.toString();
-      applyScene(srcEl.value);
-    }
-  }, 600);
-
-  bindPick();
-  document.getElementById('reload').addEventListener('click', () => applyScene(srcEl.value));
+  // load the shipped JSON scene + the coin script from disk (each user's local copy)
+  scene = await (await fetch('./level1.scene.json')).json();
+  try { scripts = { coin: await (await fetch('./coin.lua')).text() }; } catch { scripts = {}; }
+  bindInput(); bindPick();
+  document.getElementById('reload').addEventListener('click', () => loadScene());
+  document.getElementById('applyjson').addEventListener('click', applyTextarea);
   document.querySelectorAll('[data-new]').forEach(b => b.addEventListener('click', () => newEntity(b.dataset.new)));
-  selectEntity(-1);
+  loadScene(); syncTextarea(); selectEntity(-1);
   requestAnimationFrame(frame);
   window.__ex = ex;
-  window.__editor = { ready: true, atlasFrames: Object.keys(frames) };
+  window.__scene = () => scene;
+  window.__editor = { ready: true, atlasFrames: Object.keys(framesMap), get scene() { return scene; } };
 }
 
 run();

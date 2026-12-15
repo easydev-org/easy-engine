@@ -87,71 +87,120 @@ fn make_lua() -> Lua {
 // entity -> compiled update function (kept in the Lua registry via a table).
 // We store per-entity update chunks in a Lua table `__updates[e]`.
 
-/// Load a `.scene` (Lua data). Inline `Script { update = "…" }` bodies are compiled per entity.
-/// Returns entity count, or -1 on error.
-#[no_mangle]
-pub extern "C" fn load_scene(p: *const u8, len: usize) -> i64 {
-    let src = unsafe { core::slice::from_raw_parts(p, len) };
-    let code = core::str::from_utf8(src).unwrap_or("");
-    
-    unsafe { OUT.clear(); }
-    let lua = make_lua();
-    if lua.load(code).exec().is_err() {
-        
-        return -1;
+// ---- JSON scene loader (option A: structured scene data + external scripts) ----
+//
+// Scene package shape (one JSON string passed to load_scene_json):
+// {
+//   "scripts": { "coin": "function update(e,dt) ... end" },   // named Lua chunks
+//   "scene": {                                               // the scene document
+//     "prefabs": { "Coin": { "Sprite": {...}, "Script": {"source":"coin"} } },
+//     "entities": [
+//       { "name": "player", "components": { "Transform": {...}, ... } },
+//       { "name": "coin1", "from": "Coin", "components": { "Transform": {...} } }
+//     ]
+//   }
+// }
+
+use serde_json::Value as J;
+
+fn merge_components(base: &mut serde_json::Map<String, J>, over: &serde_json::Map<String, J>) {
+    for (k, v) in over {
+        // shallow per-component override: a component present in `over` replaces the base one
+        base.insert(k.clone(), v.clone());
     }
-    
-    let ents: mlua::Table = match lua.globals().get("__entities") { Ok(t) => t, Err(_) => return -1 };
+}
+
+/// Load a JSON scene package. Returns entity count, or -1 on parse error. Scripts are compiled by
+/// name (`Script.source`); an unknown name leaves the entity scriptless (no error, just inert).
+#[no_mangle]
+pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
+    let src = unsafe { core::slice::from_raw_parts(p, len) };
+    let text = match core::str::from_utf8(src) { Ok(t) => t, Err(_) => return -1 };
+    let root: J = match serde_json::from_str(text) { Ok(v) => v, Err(_) => return -1 };
+
+    unsafe { OUT.clear(); }
+    let mut lua = make_lua();
     let updates = lua.create_table().unwrap();
-    let mut spawned = 0i64;
-    with_world(|w| { *w = World::new(); });
-    for pair in ents.sequence_values::<mlua::Table>() {
-        let e_desc = match pair { Ok(t) => t, Err(_) => continue };
-        let comps: mlua::Table = e_desc.get("components").unwrap_or_else(|_| lua.create_table().unwrap());
-        let name: String = e_desc.get("name").unwrap_or_default();
-        let e = with_world(|w| w.spawn());
-        with_world(|w| w.set_name(e, name));
-        if let Ok(t) = comps.get::<mlua::Table>("Transform") {
-            let x: f32 = t.get("x").unwrap_or(0.0);
-            let y: f32 = t.get("y").unwrap_or(0.0);
-            let vx: f32 = t.get("vx").unwrap_or(0.0);
-            let vy: f32 = t.get("vy").unwrap_or(0.0);
-            with_world(|w| w.attach_transform(e, Transform { pos: Vec2::new(x, y), vel: Vec2::new(vx, vy) }));
-        }
-        if let Ok(s) = comps.get::<mlua::Table>("Sprite") {
-            let texture: String = s.get("texture").unwrap_or_default();
-            let tint: u64 = s.get("tint").unwrap_or(0xffffff);
-            let sw: f32 = s.get("w").unwrap_or(32.0);
-            let sh: f32 = s.get("h").unwrap_or(32.0);
-            with_world(|w| w.attach_sprite(e, Sprite { texture, tint: tint as u32, w: sw, h: sh, frame: 0 }));
-        }
-        if let Ok(sc) = comps.get::<mlua::Table>("Script") {
-            let on_update: String = sc.get("on_update").unwrap_or_else(|_| "update".into());
-            // inline behaviour body -> a function(e, dt)
-            if let Ok(body) = sc.get::<String>("update") {
-                let chunk = format!("return function(e, dt)\n{}\nend", body);
-                if let Ok(f) = lua.load(&chunk).eval::<mlua::Function>() {
-                    let _ = updates.set(e as u32, f);
+
+    // 1) preload named scripts into Lua globals under a private table __scripts[name] = function
+    let scripts_tbl = lua.create_table().unwrap();
+    if let Some(scripts) = root.get("scripts").and_then(|v| v.as_object()) {
+        for (name, code) in scripts {
+            if let Some(body) = code.as_str() {
+                // a script file is plain Lua defining update(e,dt); compile it as a chunk
+                let chunk = format!("return function()\n{}\nend", body);
+                if let Ok(fmake) = lua.load(&chunk).eval::<mlua::Function>() {
+                    if let Ok(tbl) = fmake.call::<mlua::Table>(()) {
+                        let _ = scripts_tbl.set(name.as_str(), tbl);
+                    }
                 }
             }
-            with_world(|w| w.attach_script(e, Script { source: String::new(), on_update }));
         }
-        if let Ok(b) = comps.get::<mlua::Table>("Body") {
-            let radius: f32 = b.get("radius").unwrap_or(16.0);
-            let tag: String = b.get("tag").unwrap_or_default();
-            let dynamic: bool = b.get("dynamic").unwrap_or(true);
-            let solid: bool = b.get("solid").unwrap_or(!dynamic);
+    }
+    let _ = lua.globals().set("__scripts", &scripts_tbl);
+
+    let scene = match root.get("scene") { Some(s) => s, None => return -1 };
+    let prefabs = scene.get("prefabs").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+    let entities = scene.get("entities").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+
+    let mut spawned = 0i64;
+    with_world(|w| { *w = World::new(); });
+
+    for ent in &entities {
+        let name = ent.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        // build the component map: start from a prefab (by `from`) if present, then override
+        let mut comps: serde_json::Map<String, J> = serde_json::Map::new();
+        if let Some(from) = ent.get("from").and_then(|v| v.as_str()) {
+            if let Some(base) = prefabs.get(from).and_then(|v| v.as_object()) {
+                for (k, v) in base { comps.insert(k.clone(), v.clone()); }
+            }
+        }
+        if let Some(over) = ent.get("components").and_then(|v| v.as_object()) {
+            merge_components(&mut comps, over);
+        }
+
+        let e = with_world(|w| w.spawn());
+        with_world(|w| w.set_name(e, name.to_string()));
+
+        if let Some(t) = comps.get("Transform").and_then(|v| v.as_object()) {
+            let g = |k: &str| t.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            with_world(|w| w.attach_transform(e, Transform { pos: Vec2::new(g("x"), g("y")), vel: Vec2::new(g("vx"), g("vy")) }));
+        }
+        if let Some(s) = comps.get("Sprite").and_then(|v| v.as_object()) {
+            let texture = s.get("texture").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let tint = s.get("tint").and_then(|v| v.as_u64()).unwrap_or(0xffffff) as u32;
+            let sw = s.get("w").and_then(|v| v.as_f64()).unwrap_or(32.0) as f32;
+            let sh = s.get("h").and_then(|v| v.as_f64()).unwrap_or(32.0) as f32;
+            with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0 }));
+        }
+        if let Some(b) = comps.get("Body").and_then(|v| v.as_object()) {
+            let radius = b.get("radius").and_then(|v| v.as_f64()).unwrap_or(16.0) as f32;
+            let tag = b.get("tag").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let dynamic = b.get("dynamic").and_then(|v| v.as_bool()).unwrap_or(true);
+            let solid = b.get("solid").and_then(|v| v.as_bool()).unwrap_or(false);
             with_world(|w| w.attach_body(e, Body { radius, tag, dynamic, solid }));
         }
-        if comps.contains_key("PlayerController").unwrap_or(false) {
+        if let Some(sc) = comps.get("Script").and_then(|v| v.as_object()) {
+            let source = sc.get("source").and_then(|v| v.as_str()).unwrap_or("");
+            // bind the named script's update() to this entity
+            if let Ok(script_tbl) = scripts_tbl.get::<mlua::Table>(source) {
+                if let Ok(update) = script_tbl.get::<mlua::Function>("update") {
+                    let _ = updates.set(e as u32, update);
+                }
+            }
+            with_world(|w| w.attach_script(e, Script { source: source.to_string(), on_update: "update".into() }));
+        }
+        if comps.contains_key("PlayerController") {
             with_world(|w| w.controlled = Some(e));
         }
         spawned += 1;
     }
+
     let _ = lua.globals().set("__updates", updates);
     unsafe { LUA = Some(lua); }
     spawned
 }
+
 
 /// Advance one tick: integrate transforms (Rust), then run each entity's update(e, dt) (Lua).
 #[no_mangle]
