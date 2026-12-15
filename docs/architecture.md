@@ -1009,3 +1009,16 @@ freeze rendering (this bug was found and fixed while building the UI demo).
 ### Build
 `engine-ts/build-demos.sh` — one command: typecheck, build, run 40 tests, assemble the shared runtime
 (compiled js + vendored pixi + atlas + scene.json) and publish all four demos + a landing page.
+
+### End-to-end test (CI proves the demos actually run)
+`engine-ts/e2e/smoke.mjs` (Playwright + a tiny static server) loads each demo in headless Chromium and
+asserts zero console/page errors, expected entity counts, and a real interaction:
+- ts-cardgame: drag a hand card onto the table → board 0→1, mana spent.
+- ts-editor: select + drag an entity → its position changes.
+- ts-player: loads the exported scene (6 entities) → drag moves the hero.
+- ts-uikit: drag the slider → value rises.
+The CI `typescript` job now runs: install → tsc --noEmit → tsc → node --test →
+`playwright install --with-deps chromium` → `./build-demos.sh` → `node e2e/smoke.mjs`. This is what
+caught a real bug (editor/player fetched `./atlas.json` that the TS CI job didn't ship → 404 console
+error); fixed by committing a canonical `engine-ts/assets/atlas.*` that build-demos always copies.
+`package.json` exposes `npm run e2e` and `npm run ci:full`.
