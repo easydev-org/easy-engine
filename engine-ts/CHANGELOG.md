@@ -44,8 +44,9 @@ Rules:
   factor, falling back to the seed `perf/budget.json` on the first run. `src/trend.ts` (median,
   trailingWindow, trendBaseline, withinRegression) has 9 unit tests. Verified enforcement: injecting a
   too-fast baseline history makes the gate FAIL; restored history PASSes. CI persists
-  `perf/history.jsonl` across runs with `actions/cache` (restore-keys prefix + per-run key) so the window
-  grows run-over-run instead of reading a frozen seed.
+  `perf/history.jsonl` is committed back to git by a CI step (bot author, [skip ci], guarded against
+  re-trigger) and CI asserts the entry count grows beyond the committed seed -- durable across fresh
+  runners / PRs / cache eviction, unlike a branch-scoped actions cache.
 
 ### Canvas-control accessibility (keyboard + touch targets)
 - The card game (canvas-drawn controls) is now keyboard-operable and touch-sized: number keys 1-9 play

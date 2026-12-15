@@ -1157,7 +1157,10 @@ back to `perf/budget.json` when history is empty. `src/trend.ts` (median/trailin
 withinRegression) is unit-tested (9 cases). Enforcement verified: a too-fast injected baseline makes the
 gate fail; restored history passes. **CI persists the history across runs** via `actions/cache`
 (restore-keys prefix `perf-history-<branch>-`, saved under a per-run key), so the trailing-window median
-reflects genuine recent CI history rather than a frozen seed. Wired into CI before the e2e. Proven
-across two CI runs: run #1 saved the cache (perf-history-main-<run1>); run #2 logged
-"Cache hit for restore-key: perf-history-main-<run1>", gated on **trend(last 5)** and printed
-"history entries: 6" (seed 3 + two appends) — i.e. the window accumulates run-over-run.
+reflects genuine recent CI history rather than a frozen seed. The history is **committed to git**
+(`engine-ts/perf/history.jsonl`) by a CI commit-back step, not kept in the volatile, branch-scoped
+actions cache — so a fresh runner, a PR, or a post-eviction run still starts from genuine committed
+history via `checkout`. CI records the committed entry count, runs the gate, and **asserts the count
+grew** (`after > before`, `before >= 3`) before committing the new sample back (bot author
+`ci@easy-engine.local`, `[skip ci]`, guarded so the bot commit can't re-trigger). This makes the
+trailing-window median durable across runs, independent of cache TTL/branch scope.
