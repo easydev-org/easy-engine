@@ -11,8 +11,9 @@
     "test": "node --test \"test/*.test.mjs\"",
     "ci": "tsc --noEmit && tsc && node --test \"test/*.test.mjs\"",
     "e2e": "node e2e/smoke.mjs",
-    "ci:full": "tsc --noEmit && tsc && node --test \"test/*.test.mjs\" && ./build-demos.sh && ./bundle.sh && node e2e/smoke.mjs",
-    "bundle": "./bundle.sh"
+    "ci:full": "tsc --noEmit && tsc && node --test \"test/*.test.mjs\" && ./build-demos.sh && ./bundle.sh && node e2e/validate-maps.mjs && node e2e/smoke.mjs",
+    "bundle": "./bundle.sh",
+    "validate-maps": "node e2e/validate-maps.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.0",

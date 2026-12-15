@@ -44,7 +44,9 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build demos (typecheck + build + assemble examples/)
         run: ./build-demos.sh
-      - name: Production bundles (esbuild minified, self-contained)
+      - name: Production bundles (esbuild minified, self-contained, source maps)
         run: ./bundle.sh
+      - name: Validate prod source maps
+        run: node e2e/validate-maps.mjs
       - name: E2E smoke test (dev demos + prod bundles, headless Chromium)
         run: node e2e/smoke.mjs

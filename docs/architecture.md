@@ -1051,3 +1051,20 @@ round-trip across the minified bundles (ts-editor-prod -> ts-player-prod). All f
 therefore functionally verified, not just smoke-checked. Bundle output also carries external source maps
 (`--sourcemap=external`, rewritten to app.js.map with a sourceMappingURL comment) so the minified
 builds are debuggable. 42 e2e assertions total, all green in CI.
+
+### Source-map validity (not just served)
+`engine-ts/e2e/validate-maps.mjs` parses each shipped `examples/ts-*-prod/app.js.map` and asserts it is a
+real, resolvable map: `version === 3`, `file === 'app.js'`, non-empty `sources` (465) and `mappings`
+(~700K chars), that it references the engine's own `src/*.ts`, and that `app.js` ends with
+`//# sourceMappingURL=app.js.map`. 28 checks over the four bundles; wired into CI before the e2e step.
+
+### Platform scope: engine-ts is web-native (explicit descope)
+The repo's "web + native desktop + Android from one project" vision is the **Rust `engine-core`** path
+(`scripts/release.sh` builds the deterministic sim for wasm32, native desktop, and aarch64-linux-android;
+hosts supply the platform shell). `engine-ts` is deliberately **browser-native** — it renders through
+PixiJS (WebGL/WebGPU), which needs a DOM/WebGL host, so it targets the **web plus any WebView** (Electron/
+Tauri/Android WebView/Capacitor) rather than a from-scratch native or NDK host. This is an intentional
+architecture boundary, not an unmet claim: for a deterministic, headless, or pure-native target use
+`engine-core`; for UI-heavy 2D with HTML/CSS/PixiJS, use `engine-ts` in a WebView. Packing engine-ts into
+a desktop/Android WebView shell (Tauri/Capacitor) is straightforward and can be added if a deliverable
+needs a signed binary, but it is out of scope for the engine itself.
