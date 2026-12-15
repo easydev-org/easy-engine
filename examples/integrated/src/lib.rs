@@ -137,9 +137,49 @@ use serde_json::Value as J;
 
 fn merge_components(base: &mut serde_json::Map<String, J>, over: &serde_json::Map<String, J>) {
     for (k, v) in over {
-        // shallow per-component override: a component present in `over` replaces the base one
-        base.insert(k.clone(), v.clone());
+        // deep-merge per-component: if both base and override are objects, merge their fields so an
+        // override of `Transform.x` keeps `y`, etc. Otherwise the override replaces it.
+        if v.is_null() {
+            base.insert(k.clone(), v.clone()); // null explicitly removes the component
+            continue;
+        }
+        match (base.get_mut(k), v) {
+            (Some(J::Object(bm)), J::Object(om)) => { for (fk, fv) in om { bm.insert(fk.clone(), fv.clone()); } }
+            _ => { base.insert(k.clone(), v.clone()); }
+        }
     }
+}
+
+/// Resolve a prefab's full component map, following an optional `"from"` chain (nested prefabs).
+/// Cycle-safe (bounded). Returns None if the prefab name is unknown.
+fn resolve_prefab(prefabs: &serde_json::Map<String, J>, name: &str) -> Option<serde_json::Map<String, J>> {
+    let mut chain: Vec<&str> = Vec::new();
+    let mut cur = name;
+    let mut guard = 0;
+    loop {
+        guard += 1;
+        if guard > 64 { break; }
+        let p = prefabs.get(cur)?.as_object()?;
+        chain.push(cur);
+        match p.get("from").and_then(|v| v.as_str()) {
+            Some(next) if !next.is_empty() => {
+                if chain.contains(&next) { break; } // cycle: stop
+                cur = next;
+            }
+            _ => break,
+        }
+    }
+    // apply from the root ancestor down to `name`
+    let mut acc: serde_json::Map<String, J> = serde_json::Map::new();
+    for n in chain.into_iter().rev() {
+        if let Some(obj) = prefabs.get(n).and_then(|v| v.as_object()) {
+            // ignore the `from` key itself; merge the rest
+            let mut comps = obj.clone();
+            comps.remove("from");
+            merge_components(&mut acc, &comps);
+        }
+    }
+    Some(acc)
 }
 
 /// Load a JSON scene package. Returns entity count, or -1 on parse error. Scripts are compiled by
@@ -196,8 +236,8 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
         // build the component map: start from a prefab (by `from`) if present, then override
         let mut comps: serde_json::Map<String, J> = serde_json::Map::new();
         if let Some(from) = ent.get("from").and_then(|v| v.as_str()) {
-            if let Some(base) = prefabs.get(from).and_then(|v| v.as_object()) {
-                for (k, v) in base { comps.insert(k.clone(), v.clone()); }
+            if let Some(base) = resolve_prefab(&prefabs, from) {
+                comps = base;
             }
         }
         if let Some(over) = ent.get("components").and_then(|v| v.as_object()) {
@@ -492,5 +532,35 @@ mod tests {
         let p = with_world(|w| w.world_pos(1));
         assert_eq!((p.x, p.y), (110.0, 55.0));
         assert_eq!(with_world(|w| w.parent_of(1)), Some(0));
+    }
+
+    #[test]
+    fn nested_prefab_chain_and_deep_override() {
+        // Base -> Mid (adds Body, overrides Sprite.texture) -> entity from Mid (overrides Transform.x)
+        let json = r#"{ "scene": {
+          "prefabs": {
+            "Base": { "Transform": {"x":1,"y":2}, "Sprite": {"texture":"a","w":10,"h":10} },
+            "Mid":  { "from":"Base", "Sprite": {"texture":"b"}, "Body": {"radius":5,"tag":"m","dynamic":false} }
+          },
+          "entities": [
+            { "name":"e", "from":"Mid", "components": { "Transform": {"x":99} } } ] } }"#;
+        let n = load(json);
+        assert_eq!(n, 1);
+        // Sprite came from Mid (texture b), size kept from Base (w/h 10) via deep merge
+        assert_eq!(with_world(|w| w.sprite(0).map(|s| s.texture.clone())), Some("b".to_string()));
+        assert_eq!(with_world(|w| w.sprite(0).map(|s| s.w)), Some(10.0));
+        // Body from Mid present
+        assert!(with_world(|w| w.body_of(0).is_some()));
+        // Transform: x overridden to 99, y kept from Base (2)
+        assert_eq!(with_world(|w| w.transform(0).map(|t| (t.pos.x, t.pos.y))), Some((99.0, 2.0)));
+    }
+
+    #[test]
+    fn prefab_cycle_is_safe() {
+        let json = r#"{ "scene": {
+          "prefabs": { "A": {"from":"B","Transform":{"x":1,"y":1}}, "B":{"from":"A","Transform":{"x":2,"y":2}} },
+          "entities": [ { "name":"e","from":"A" } ] } }"#;
+        let n = load(json); // must not hang; returns 1
+        assert_eq!(n, 1);
     }
 }

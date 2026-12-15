@@ -14,6 +14,25 @@
       "Script": {
         "source": "coin"
       }
+    },
+    "GemNode": {
+      "Sprite": {
+        "texture": "gem",
+        "w": 24,
+        "h": 24
+      },
+      "Body": {
+        "radius": 12,
+        "tag": "deco",
+        "dynamic": false
+      }
+    },
+    "ShinyGem": {
+      "from": "GemNode",
+      "Sprite": {
+        "w": 28,
+        "h": 28
+      }
     }
   },
   "entities": [
@@ -167,6 +186,16 @@
           "texture": "gem",
           "w": 20,
           "h": 20
+        }
+      }
+    },
+    {
+      "name": "deco1",
+      "from": "ShinyGem",
+      "components": {
+        "Transform": {
+          "x": 120,
+          "y": 80
         }
       }
     }

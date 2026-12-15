@@ -655,3 +655,22 @@ The core of a real object system: entities can be parented, and a child's Transf
 - Moving parent: parent 100→130 over 30 ticks; child stays at parent+10 = 140 (tracks). PASS.
 - Browser: the child gem renders above the crate at (320,100). Editor dropdown: player→parent wall1
   recorded in the scene. engine-core 13 tests, integrated 5 tests.
+
+## 20. Nested prefabs + deep-merge overrides
+
+Prefabs can now be built from other prefabs (`"from"` inside a prefab), and component overrides are
+**deep-merged** field-by-field instead of replacing the whole component.
+
+### Loader (integrated/src/lib.rs)
+- `resolve_prefab(prefabs, name)` walks the `"from"` chain (root → leaf), merging each level; cycle-safe
+  (bounded, stops on repeat). Unknown prefab ⇒ empty base.
+- `merge_components` deep-merges: if base and override are both objects, their fields merge (so an
+  override of `Transform.x` keeps `y`, and overriding `Sprite.w` keeps `texture`); a `null` value
+  still removes the component.
+- +2 tests (nested chain + deep override; prefab cycle is safe) → **7 integrated tests**.
+
+### Verified (published dist)
+`ShinyGem` = `from GemNode` (GemNode: Sprite texture=gem w=24, Body radius=12) with `Sprite{w:28}`.
+Entity `deco1 from ShinyGem` resolves to: `Sprite{texture:gem, w:28}` (texture from base, w from
+override), `Body{radius:12}` (inherited), `Transform{x:120,y:80}` — printed from `entity_json` on the
+published `game.json` + wasm. engine-core 13 tests, integrated 7 tests.
