@@ -21,3 +21,22 @@ jobs:
         run: cargo build -p engine-core --target wasm32-unknown-unknown
       - name: Core builds for bare-metal no_std (proves platform-free core)
         run: cargo build -p engine-core --target x86_64-unknown-none
+
+  typescript:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine-ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Build
+        run: npx tsc
+      - name: Unit tests (node:test)
+        run: node --test "test/*.test.mjs"

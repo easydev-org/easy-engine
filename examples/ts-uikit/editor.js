@@ -27,6 +27,9 @@ class Editor {
     status = '';
     statusLife = 0;
     showExport = false;
+    showImport = false;
+    importText = '';
+    importError = '';
     exportText = '';
     init() {
         this.ui = new Ui(this.game.world, this.game.input, DefaultTheme, 100);
@@ -144,6 +147,11 @@ class Editor {
             this.showExport = true;
         }
         bx += 66;
+        if (this.ui.button(bx, tbY, 60, 28, 'Import', { fill: 0x2f5f7d })) {
+            this.showImport = true;
+            this.importText = '';
+        }
+        bx += 66;
         if (this.ui.button(bx, tbY, 56, 28, 'New', { fill: 0x7d3f3f })) {
             this.newScene();
         }
@@ -214,7 +222,37 @@ class Editor {
             if (this.ui.button(W / 2 + 10, H - 92, 140, 36, 'Close', { fill: 0x2a3340, z: 641 }))
                 this.showExport = false;
         }
+        // ---- import modal ----
+        if (this.showImport) {
+            this.ui.rect(0, 0, W, H, { fill: 0x000000, radius: 0, alpha: 0.7, z: 380 });
+            this.ui.panel(40, 60, W - 80, H - 120, { z: 380 });
+            this.ui.text(W / 2, 84, 'Import scene JSON', { size: 16, bold: true, anchorX: 0.5, anchorY: 0.5, z: 640 });
+            this.ui.text(56, 104, 'Paste a scene JSON exported from this editor:', { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 640 });
+            this.importText = this.ui.textInput(56, 118, W - 112, 34, this.importText, { id: 'importjson', placeholder: '{"version":1,"entities":[...]}', maxLen: 20000 });
+            if (this.importError)
+                this.ui.text(56, 160, this.importError, { size: 12, color: 0xff7b72, anchorX: 0, anchorY: 0.5, z: 640 });
+            if (this.ui.button(W / 2 - 150, H - 92, 140, 36, 'Load', { fill: 0x2f7d4f, z: 641 }))
+                this.doImport();
+            if (this.ui.button(W / 2 + 10, H - 92, 140, 36, 'Close', { fill: 0x2a3340, z: 641 }))
+                this.showImport = false;
+        }
         this.ui.end();
+    }
+    doImport() {
+        try {
+            const parsed = JSON.parse(this.importText);
+            if (!parsed || !Array.isArray(parsed.entities))
+                throw new Error('missing entities[]');
+            this.pushUndo();
+            deserialize(this.game.world, parsed, { keepTag: 'ui' });
+            this.selected = undefined;
+            this.showImport = false;
+            this.importError = '';
+            this.flash(`Imported ${parsed.entities.length} entities`);
+        }
+        catch (err) {
+            this.importError = 'Parse error: ' + (err instanceof Error ? err.message : String(err));
+        }
     }
     drawInspector(px) {
         this.ui.panel(px, 0, 240, H, { fill: 0x151b24, border: 0x232c38, radius: 0, z: 100 });
@@ -226,8 +264,12 @@ class Editor {
             this.ui.text(px + 16, H - 40, `${[...this.game.world.iterate()].filter(e => !e.tags.has('ui')).length} entities`, { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
             return;
         }
-        // name
-        this.ui.text(px + 16, 54, `Name: ${e.name ?? '?'}`, { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
+        // name (editable via DOM text input)
+        this.ui.text(px + 16, 44, 'Name', { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
+        const newName = this.ui.textInput(px + 16, 52, 208, 28, e.name ?? '', { id: 'entname', maxLen: 32 });
+        if (newName !== (e.name ?? '')) {
+            e.name = newName;
+        }
         let y = 78;
         y = this.numField(px, y, 'X', () => e.transform.pos.x, v => { e.transform.pos.x = v; }, 1);
         y = this.numField(px, y, 'Y', () => e.transform.pos.y, v => { e.transform.pos.y = v; }, 1);
