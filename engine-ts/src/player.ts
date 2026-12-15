@@ -90,9 +90,14 @@ async function main() {
   status.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
   document.body.appendChild(status);
   let lastStatus = '';
+  let transientUntil = 0;
+  let transientText = '';
+  const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const announceTransient = (text: string) => { transientText = text; transientUntil = clock() + 2000; status.textContent = text; lastStatus = text; };
   const announce = () => {
+    const active = clock() < transientUntil && transientText;
     const selText = sel ? i18n.t('statusSel', { name: sel.name ?? '?' }) : i18n.t('statusNone');
-    const text = i18n.t('statusLoaded', { n: game.world.count(), sel: selText });
+    const text = active ? transientText : i18n.t('statusLoaded', { n: game.world.count(), sel: selText });
     if (text !== lastStatus) { status.textContent = text; lastStatus = text; }
   };
   let confirmTimer = 0;
@@ -148,7 +153,7 @@ async function main() {
     hasSave() { return savemgr.has(SLOT); },
     clearSave() { savemgr.clear(SLOT); },
     // input remapping
-    rebind(action: string, keys: string[]) { game.input.rebind(action, keys); showConfirm(i18n.t('rebound', { action, keys: keys.join('/') })); },
+    rebind(action: string, keys: string[]) { game.input.rebind(action, keys); const msg = i18n.t('rebound', { action, keys: keys.join('/') }); showConfirm(msg); announceTransient(msg); },
     actionHeld(action: string) { return game.input.action(action); },
     heroX() { return hero()?.transform.pos.x ?? -1; },
     heroY() { return hero()?.transform.pos.y ?? -1; },

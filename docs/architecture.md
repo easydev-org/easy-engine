@@ -1354,3 +1354,7 @@ equivalent of the X/Y steppers; e2e asserts 300 -> 301 -> 300 without the mouse 
 - Network mid-move disconnect: the server drops the socket as soon as the client move arrives (before
   state); client sees onClose, state stays uncorrupted (undefined), send() returns false after — dev +
   minified ts-uikit-prod net-demo.
+
+### Player selection + rebind announced via aria-live
+- Player #player-status announces canvas selection ("Selected hero.") and rebind actions as a transient
+  message ("Rebound right to l"), localized; e2e asserts both on the dev page and ts-player-prod.

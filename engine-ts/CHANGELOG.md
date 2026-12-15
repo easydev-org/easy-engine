@@ -38,6 +38,12 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Player canvas selection + rebind announcement via aria-live
+- The scene player now announces canvas **selection** through its `#player-status` aria-live region
+  ("Selected hero.") and **rebind** actions through that same region as a transient message
+  ("Rebound right to l"), localized — not only via the visible confirm line. e2e asserts the status updates
+  on a real canvas selection and that a rebind is announced, on the dev page and ts-player-prod.
+
 ### Keyboard stepper nudge + network mid-move disconnect
 - The editor now supports **keyboard nudging** of the selected entity (Arrow keys move it 1px; Shift+Arrow
   pushes an undo step) — the keyboard equivalent of the X/Y steppers. e2e asserts ArrowRight/Left change X

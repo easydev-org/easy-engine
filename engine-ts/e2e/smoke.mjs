@@ -840,6 +840,11 @@ async function main() {
       await pl.page.mouse.move(sx, sy); await pl.page.mouse.down(); await pl.page.waitForTimeout(60); await pl.page.mouse.up(); await pl.page.waitForTimeout(150);
       const pAfter = await pl.page.evaluate(() => window.__player.statusText());
       ok(pAfter !== pBefore && /Selected|已选择|选定|ausgewählt/.test(pAfter), `player status updates on selection (${JSON.stringify(pAfter.slice(0, 48))})`);
+      // rebind is announced through the player's aria-live status region (localized)
+      await pl.page.evaluate(() => window.__player.rebind('right', ['l']));
+      await pl.page.waitForTimeout(120);
+      const rebindAnn = await pl.page.evaluate(() => window.__player.statusText());
+      ok(/Rebound|重新绑定|再割り当て|umbelegt/.test(rebindAnn) && /right/.test(rebindAnn), `player rebind is announced via aria-live (${JSON.stringify(rebindAnn.slice(0, 48))})`);
       ok(pl.errors.length === 0, `player no console errors (${pl.errors.length})`);
       await pl.page.close();
 
@@ -1385,6 +1390,11 @@ async function main() {
         await page.waitForTimeout(120);
         const st = await page.evaluate(() => { const el = document.getElementById('player-status'); return { role: el ? el.getAttribute('role') : null, text: window.__player.statusText() }; });
         ok(st.role === 'status' && st.text.length > 0, `[player-prod] canvas status region on the minified bundle (${JSON.stringify(st.text.slice(0, 36))})`);
+        // selection updates the status, and rebind is announced, on the minified bundle
+        await page.evaluate(() => window.__player.rebind('up', ['i']));
+        await page.waitForTimeout(120);
+        const rebindProd = await page.evaluate(() => window.__player.statusText());
+        ok(/Rebound|重新绑定|再割り当て|umbelegt/.test(rebindProd), `[player-prod] rebind announced on the minified bundle (${JSON.stringify(rebindProd.slice(0, 40))})`);
         await page.close();
       }
       {
