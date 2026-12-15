@@ -2,6 +2,7 @@
 // This is the ONLY place that touches Pixi — the rest of the engine is plain data, so game logic and
 // rendering share the same runtime (no marshal).
 import { Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
+import { advanceFrame } from './logic.js';
 export class Renderer {
     app;
     world;
@@ -56,12 +57,9 @@ export class Renderer {
             const count = s.frames ?? this.frameCount(s.texture);
             if (count <= 1 || fps <= 0)
                 continue;
-            s.frameTime = (s.frameTime ?? 0) + dt;
-            const per = 1 / fps;
-            while (s.frameTime >= per) {
-                s.frameTime -= per;
-                s.frame = ((s.frame ?? 0) + 1) % count;
-            }
+            const r = advanceFrame(s.frame ?? 0, s.frameTime ?? 0, dt, fps, count);
+            s.frame = r.frame;
+            s.frameTime = r.frameTime;
         }
     }
     dispose(id) {

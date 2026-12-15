@@ -1068,3 +1068,16 @@ architecture boundary, not an unmet claim: for a deterministic, headless, or pur
 `engine-core`; for UI-heavy 2D with HTML/CSS/PixiJS, use `engine-ts` in a WebView. Packing engine-ts into
 a desktop/Android WebView shell (Tauri/Capacitor) is straightforward and can be added if a deliverable
 needs a signed binary, but it is out of scope for the engine itself.
+
+### Testability refactor + dead-code cleanup
+Pure frame-loop logic was extracted from `game.ts`/`render.ts` into `engine-ts/src/logic.ts` so it is
+unit-tested directly (not only via e2e): `accumulatorSteps` (fixed-step accumulator with dt clamp and
+carry-over), `advanceFrame` (fps/frameTime -> frame with wrap), and `runStepLoop` (fixed-step loop with
+**error isolation** — a throwing step/after is counted and does not abort the loop, runaway steps are
+capped). +15 node:test cases (engine-ts total 49 -> 64). `game.ts`/`render.ts` now call these pure
+functions, so the tested code is the shipped code.
+
+Dead card experiments were removed: `examples/integrated/{card.lua,hud.lua,cards*.json,cards_engine.*}`
+and the old pure-JS `examples/cardgame/` prototype — all superseded by `engine-ts`'s `ts-cardgame`. The
+live platformer (`coin.lua`, `game.json`, `level1.scene.json`) and the Rust core PoCs (lua-script /
+pixi-2d / min-web, documented history) are retained. Rust tests still green (23 + 10).

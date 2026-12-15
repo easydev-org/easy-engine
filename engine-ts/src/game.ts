@@ -5,6 +5,7 @@ import { World, type Entity } from './ecs.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Tweens } from './tween.js';
+import { runStepLoop } from './logic.js';
 
 export interface GameHooks {
   /** called once after the world/renderer exist */
@@ -70,25 +71,20 @@ export class Game {
 
   private tick(dt: number) {
     if (!this.started || !this.hooks) return;
-    this.acc += Math.min(dt, 0.1);
-    while (this.acc >= this.fixedStep) {
-      try {
-        this.hooks.update(this.fixedStep);
-        this.tweens.update(this.fixedStep);
-        this.renderer.advance(this.world, this.fixedStep);
-      } catch (err) {
-        // one bad frame must not kill the whole loop (and freeze rendering forever)
-        this.errorCount++;
-        if (this.errorCount <= 5) console.error('[engine-ts] update error:', err);
-      }
-      this.input.endFrame();
-      this.acc -= this.fixedStep;
-    }
-    try {
-      this.renderer.sync(this.world);
-    } catch (err) {
-      this.errorCount++;
-      if (this.errorCount <= 5) console.error('[engine-ts] render error:', err);
+    const res = runStepLoop(this.acc, dt, this.fixedStep, {
+      step: (step) => {
+        this.hooks!.update(step);
+        this.tweens.update(step);
+        this.renderer.advance(this.world, step);
+        this.input.endFrame();
+      },
+      after: () => this.renderer.sync(this.world),
+    });
+    this.acc = res.acc;
+    if (res.errors) {
+      const before = this.errorCount;
+      this.errorCount += res.errors;
+      if (before < 5) console.error(`[engine-ts] ${res.errors} error(s) isolated in the frame loop`);
     }
   }
 

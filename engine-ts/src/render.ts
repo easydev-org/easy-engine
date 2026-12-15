@@ -3,6 +3,7 @@
 // rendering share the same runtime (no marshal).
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture, TextureSource } from 'pixi.js';
 import type { Entity, World } from './ecs.js';
+import { advanceFrame } from './logic.js';
 
 interface Display {
   obj: Container;
@@ -73,12 +74,8 @@ export class Renderer {
       const fps = s.fps ?? this.animFps.get(s.texture) ?? 0;
       const count = s.frames ?? this.frameCount(s.texture);
       if (count <= 1 || fps <= 0) continue;
-      s.frameTime = (s.frameTime ?? 0) + dt;
-      const per = 1 / fps;
-      while (s.frameTime >= per) {
-        s.frameTime -= per;
-        s.frame = ((s.frame ?? 0) + 1) % count;
-      }
+      const r = advanceFrame(s.frame ?? 0, s.frameTime ?? 0, dt, fps, count);
+      s.frame = r.frame; s.frameTime = r.frameTime;
     }
   }
 
