@@ -875,6 +875,17 @@ async function main() {
       await uk.page.waitForTimeout(80);
       const modalAnn = await uk.page.evaluate(() => window.__uidemo.statusText());
       ok(/Dialog|弹窗|ダイアログ|نافذة/.test(modalAnn), `uikit modal result announced via aria-live (${JSON.stringify(modalAnn.slice(0, 44))})`);
+      // canvas modal has a DOM dialog mirror with role/aria-modal/localized label + focus moved in
+      await uk.page.evaluate(() => window.__uidemo.openModal());
+      await uk.page.waitForTimeout(150);
+      const ukDlg = await uk.page.evaluate(() => window.__uidemo.dialogInfo());
+      ok(ukDlg && ukDlg.role === 'dialog' && ukDlg.modal === 'true' && !!ukDlg.label, `uikit modal exposes dialog semantics (${JSON.stringify(ukDlg)})`);
+      ok(ukDlg && ukDlg.focused === true, 'uikit modal moves focus into the dialog on open');
+      // closing restores the dialog is hidden
+      await uk.page.evaluate(() => window.__uidemo.closeModal());
+      await uk.page.waitForTimeout(120);
+      const ukDlgClosed = await uk.page.evaluate(() => window.__uidemo.dialogInfo());
+      ok(ukDlgClosed === null, 'uikit modal dialog hidden after close');
       ok(uk.errors.length === 0, `uikit no console errors (${uk.errors.length})`);
       await uk.page.close();
 
@@ -1140,6 +1151,10 @@ async function main() {
         await page.waitForTimeout(80);
         const ann = await page.evaluate(() => window.__uidemo.statusText());
         ok(/Toast|提示|トースト/.test(ann), `[uikit-prod] toast announced on the minified bundle (${JSON.stringify(ann.slice(0, 40))})`);
+        await page.evaluate(() => window.__uidemo.openModal());
+        await page.waitForTimeout(150);
+        const d = await page.evaluate(() => window.__uidemo.dialogInfo());
+        ok(d && d.role === 'dialog' && d.modal === 'true' && d.focused === true, `[uikit-prod] modal dialog semantics + focus on the minified bundle (${JSON.stringify(d)})`);
         await page.close();
       }
       {

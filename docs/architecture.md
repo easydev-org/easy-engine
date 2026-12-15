@@ -1309,7 +1309,10 @@ bundles. All four demos now announce canvas state. UI-kit toasts and modal resul
 modals expose dialog semantics via a visually-hidden DOM mirror (`#editor-dialog`: role=dialog,
 aria-modal=true, aria-label from the localized title, shown only while open). e2e `[aria toast/modal]`
 asserts the toast/modal announcements and the editor dialog attributes on the dev pages and the
-uikit/editor minified bundles.
+uikit/editor minified bundles. The UI-kit canvas modal now also mirrors as a DOM dialog
+(`#uidemo-dialog`: role=dialog, aria-modal=true, aria-label from the localized title, shown only while open)
+with focus moved into it on open and restored on close. e2e asserts the dialog attributes + focus behaviour
+on the dev page and ts-uikit-prod.
 - 153 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 

@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### UI-kit canvas modal gets a DOM dialog mirror + focus management
+- The UI-kit demo's canvas-drawn modal now mirrors as a visually-hidden DOM dialog (`#uidemo-dialog`):
+  `role="dialog"`, `aria-modal="true"`, and an `aria-label` from the localized modal title, shown only while
+  it is open. On open, focus moves into the dialog (remembering the prior focus); on close it hides and
+  restores focus. Matches the editor modals' semantics.
+- e2e asserts the dialog role/aria-modal/label, that focus moves into it on 'Open modal', and that it hides
+  on close — on the dev page AND ts-uikit-prod minified bundle.
+
 ### Announce UI-kit toasts/modal results; editor dialog semantics
 - UI-kit toasts and modal results are now announced through the existing `#uidemo-status` aria-live region
   (localized statusToast / statusModal), as a transient message that overrides the value summary for ~2s.

@@ -21,6 +21,10 @@ class UiDemo {
     clock = 0;
     /** polite aria-live region announcing widget value changes for screen readers */
     statusEl;
+    /** visually-hidden DOM dialog mirroring the canvas modal (role/aria-modal/label + focus management) */
+    dialogEl;
+    modalWasOpen = false;
+    prevFocus;
     lastStatus = '';
     i18n = new I18n({
         base: 'en',
@@ -75,9 +79,37 @@ class UiDemo {
             this.lastStatus = text;
         }
     }
+    /** Mirror the canvas modal as a DOM dialog (role/aria-modal/localized label) and manage focus. */
+    syncDialog() {
+        const el = this.dialogEl;
+        if (!el)
+            return;
+        const open = this.modalOpen;
+        if (open && !this.modalWasOpen) {
+            // opening: set semantics, remember the prior focus, move focus into the dialog
+            el.hidden = false;
+            el.setAttribute('role', 'dialog');
+            el.setAttribute('aria-modal', 'true');
+            el.setAttribute('aria-label', this.i18n.t('modalTitle'));
+            el.textContent = `${this.i18n.t('modalTitle')} — ${this.i18n.t('modalBody')}`;
+            this.prevFocus = document.activeElement;
+            el.focus();
+        }
+        else if (!open && this.modalWasOpen) {
+            // closing: hide and restore focus to the prior element
+            el.hidden = true;
+            el.removeAttribute('role');
+            el.removeAttribute('aria-modal');
+            el.removeAttribute('aria-label');
+            this.prevFocus?.focus?.();
+            this.prevFocus = undefined;
+        }
+        this.modalWasOpen = open;
+    }
     update(dt) {
         this.clock += dt;
         this.announce();
+        this.syncDialog();
         const ui = this.ui;
         ui.begin();
         const t = (k, p) => this.i18n.t(k, p);
@@ -168,10 +200,22 @@ async function main() {
     sr.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
     document.body.appendChild(sr);
     d.statusEl = sr;
+    const dlg = document.createElement('div');
+    dlg.id = 'uidemo-dialog';
+    dlg.tabIndex = -1; // focusable programmatically
+    dlg.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;outline:none';
+    dlg.hidden = true;
+    document.body.appendChild(dlg);
+    d.dialogEl = dlg;
     game.start({ update: (dt) => d.update(dt), hitTest: () => undefined });
     d.statusText = () => d.statusEl ? (d.statusEl.textContent || '') : '';
     d.triggerToast = () => { d.say(d.i18n.t('toast')); d.announceTransientNow(d.i18n.t('statusToast', { msg: d.i18n.t('toast') })); };
     d.openModal = () => { d.modalOpen = true; };
+    d.closeModal = () => { d.modalOpen = false; };
+    d.dialogInfo = () => {
+        const el = d.dialogEl;
+        return el && !el.hidden ? { role: el.getAttribute('role'), modal: el.getAttribute('aria-modal'), label: el.getAttribute('aria-label'), focused: document.activeElement === el } : null;
+    };
     d.confirmModal = (r) => { d.modalOpen = false; d.modalResult = r; d.announceTransientNow(d.i18n.t('statusModal', { result: r })); };
     Object.defineProperty(d, 'locale', { get() { return d.i18n.locale; } });
     d.setLocale = (l) => d.i18n.setLocale(l);
