@@ -285,4 +285,52 @@ mod tests {
         // player pushed away (negative x, since player is left of wall)
         assert!(w.transform(player).unwrap().pos.x < 0.0);
     }
+
+    #[test]
+    fn name_set_and_get() {
+        let mut w = World::new();
+        let e = w.spawn();
+        w.set_name(e, "hero".into());
+        assert_eq!(w.name_of(e), Some("hero"));
+        assert_eq!(w.name_of(99), None);
+    }
+
+    #[test]
+    fn no_contact_when_far_apart() {
+        let mut w = World::new();
+        let a = w.spawn();
+        w.attach_transform(a, Transform { pos: Vec2::new(0.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(a, body(5.0, "a", true));
+        let b = w.spawn();
+        w.attach_transform(b, Transform { pos: Vec2::new(100.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(b, body(5.0, "b", false));
+        w.step(1.0 / 60.0);
+        assert!(w.contacts.is_empty(), "far bodies must not touch");
+    }
+
+    #[test]
+    fn contact_records_tags() {
+        let mut w = World::new();
+        let p = w.spawn();
+        w.attach_transform(p, Transform { pos: Vec2::new(0.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(p, body(10.0, "player", true));
+        let c = w.spawn();
+        w.attach_transform(c, Transform { pos: Vec2::new(5.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(c, body(10.0, "coin", false));
+        w.step(1.0 / 60.0);
+        assert!(w.contacts.iter().any(|x| x.a_tag == "player" && x.b_tag == "coin"));
+    }
+
+    #[test]
+    fn multiple_script_hooks_listed_in_order() {
+        let mut w = World::new();
+        let a = w.spawn();
+        let b = w.spawn();
+        w.attach_script(a, Script { source: "s1".into(), on_update: "update".into() });
+        w.attach_script(b, Script { source: "s2".into(), on_update: "update".into() });
+        let hooks = w.script_hooks();
+        assert_eq!(hooks.len(), 2);
+        assert_eq!(hooks[0].0, a);
+        assert_eq!(hooks[1].0, b);
+    }
 }

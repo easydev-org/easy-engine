@@ -553,3 +553,31 @@ Yjs, the WebSocket relay (`yjs-server.cjs`), the doc server (`doc-server.cjs`), 
 - `level1.scene.json` loads 6 entities (prefab expansion: coin1/coin2 inherit Coin).
 - Click the player → inspector shows editable Transform/Sprite/Body/PlayerController.
 - Set Transform.x = 233 → scene doc x=233 **and** world x 100→233 after reload.
+
+## 17. Editor: script editing, component add/remove, and tests
+
+### 17.1 Edit scripts in the editor
+A `Script` component's inspector card shows an inline **Lua editor** bound to `scripts[source]`.
+Typing updates the script map; on change it reloads the wasm world (the script is recompiled by
+name). Data stays external: the scene references the script by `source`, the body is edited here.
+
+### 17.2 Component add / remove
+- Each component card has a **✕** to remove it; the entity title has a **🗑** to delete the entity.
+- A bottom **"add:"** row offers buttons for every built-in component not currently present
+  (`+Transform/+Sprite/+Body/+Script/+PlayerController`), inserted with sensible defaults.
+- Removal of an *inherited* (prefab) component writes `"Comp": null` into the entity's own components;
+  the JSON loader treats a `null` component as "absent" (overrides the prefab). `PlayerController`
+  is null-safe (only set when the value is non-null). All edits are **structured** (mutate the scene
+  object, then reload) — no text diffing.
+
+### 17.3 Tests
+- `engine-core`: 7 unit tests (determinism, input→movement, collision push-out+contact, name
+  get/set, far-apart no-contact, contact tag recording, multiple script hooks in order).
+- `examples/integrated` (`cargo test --lib`, native): 4 tests for the JSON loader — prefab
+  expansion + field override, `null` component removes inherited, script binds by source name,
+  bad JSON returns -1. A test lock serialises them (the loader uses single-threaded statics).
+
+### 17.4 Verified (real headless Chrome)
+- Click player → inspector with editable fields, per-component ✕, entity 🗑, and "add: +Script".
+- Add `Script` to the player → present; edit its Lua body → applies; remove `Script` → gone.
+- Delete entity (select coin1 → 🗑) → 6→5 entities.

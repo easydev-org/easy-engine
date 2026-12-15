@@ -177,6 +177,39 @@ function refreshInspectorLive() {
   if (j.components.Transform) { set('x', j.components.Transform.x.toFixed(1)); set('y', j.components.Transform.y.toFixed(1)); }
 }
 
+// Component factories (defaults) for "add component".
+const COMP_DEFAULTS = {
+  Transform: { x: 0, y: 0, vx: 0, vy: 0 },
+  Sprite: { texture: 'crate', w: 32, h: 32, tint: 16777215 },
+  Body: { radius: 16, tag: 'obj', dynamic: false, solid: false },
+  Script: { source: 'coin' },
+  PlayerController: {},
+};
+
+// All component kinds the editor can add (union of built-ins).
+const ALL_COMPONENTS = ['Transform', 'Sprite', 'Body', 'Script', 'PlayerController'];
+
+function addComponent(name, comp) {
+  const ent = sceneEntityByName(name); if (!ent) return;
+  ent.components = ent.components || {};
+  if (!ent.components[comp]) ent.components[comp] = JSON.parse(JSON.stringify(COMP_DEFAULTS[comp] || {}));
+  loadScene(); selectEntity(selected);
+}
+
+function removeComponent(name, comp) {
+  const ent = sceneEntityByName(name); if (!ent) return;
+  // If inherited from a prefab, override with an explicit null marker: simplest is to set own and
+  // delete from own; for inherited, we shadow by setting to null and the loader skips null comps.
+  ent.components = ent.components || {};
+  ent.components[comp] = null;
+  loadScene(); selectEntity(selected);
+}
+
+function deleteEntity(name) {
+  scene.entities = (scene.entities || []).filter(e => e.name !== name);
+  loadScene(); selectEntity(-1); setStatus('deleted ' + name);
+}
+
 function selectEntity(i) {
   selected = i;
   const panel = document.getElementById('inspector');
@@ -184,7 +217,10 @@ function selectEntity(i) {
   const j = entityJson(i);
   if (!j) { panel.innerHTML = '<div class="muted">no data</div>'; return; }
   const ent = sceneEntityByName(j.name);
-  const html = Object.entries(j.components).map(([comp, fields]) => {
+  const present = new Set(Object.keys(j.components));
+  const all = ALL_COMPONENTS;
+
+  const compHtml = Object.entries(j.components).map(([comp, fields]) => {
     const rows = Object.entries(fields).map(([fk, fv]) => {
       const t = typeof fv;
       if (comp === 'Script' || comp === 'PlayerController' || t === 'object') {
@@ -194,17 +230,41 @@ function selectEntity(i) {
       return `<label class="fld"><span class="k">${fk}</span>` +
         `<input data-comp="${comp}" data-field="${fk}" data-type="${t}" ${live} value="${String(fv).replace(/"/g,'&quot;')}"/></label>`;
     }).join(' ');
-    return `<div class="comp"><div class="cname">${comp}</div><div class="cfields">${rows || '<span class="muted">(empty)</span>'}</div></div>`;
+    // Script component: an inline script editor bound to scripts[source]
+    let scriptEditor = '';
+    if (comp === 'Script') {
+      const src = (j.components.Script && j.components.Script.source) || '';
+      const code = scripts[src] || '';
+      scriptEditor = `<div class="sced"><div class="sclabel">script: <b>${src}</b></div>` +
+        `<textarea data-script="${src}" spellcheck="false">${code.replace(/</g,'&lt;')}</textarea></div>`;
+    }
+    return `<div class="comp"><div class="cname">${comp}` +
+      `<button class="mini del" data-del="${comp}" title="remove">✕</button></div>` +
+      `<div class="cfields">${rows || '<span class="muted">(empty)</span>'}</div>${scriptEditor}</div>`;
   }).join('');
-  panel.innerHTML = `<div class="entname">#${j.id} ${j.name}</div>${html}`;
+
+  const missing = all.filter(c => !present.has(c));
+  const addHtml = missing.length
+    ? `<div class="addrow">add: ${missing.map(c => `<button class="mini add" data-add="${c}">+${c}</button>`).join(' ')}</div>`
+    : '';
+
+  panel.innerHTML = `<div class="entname">#${j.id} ${j.name}<button class="mini entdel" data-entdel="${j.name}" title="delete entity">🗑</button></div>${compHtml}${addHtml}`;
+
   panel.querySelectorAll('input[data-field]').forEach(inp => {
     inp.addEventListener('change', () => {
       const comp = inp.dataset.comp, field = inp.dataset.field, type = inp.dataset.type;
       let v = inp.value;
-      if (type === 'number') v = parseFloat(v);
-      else if (type === 'boolean') v = (v === 'true' || v === '1');
+      if (type === 'number') v = parseFloat(v); else if (type === 'boolean') v = (v === 'true' || v === '1');
       setFieldByName(j.name, comp, field, v, type);
     });
+  });
+  panel.querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', () => removeComponent(j.name, b.dataset.del)));
+  panel.querySelectorAll('button[data-add]').forEach(b => b.addEventListener('click', () => addComponent(j.name, b.dataset.add)));
+  const entDel = panel.querySelector('button[data-entdel]');
+  if (entDel) entDel.addEventListener('click', () => deleteEntity(entDel.dataset.entdel));
+  panel.querySelectorAll('textarea[data-script]').forEach(ta => {
+    ta.addEventListener('input', () => { scripts[ta.dataset.script] = ta.value; });
+    ta.addEventListener('change', () => { loadScene(); selectEntity(selected); });
   });
   window.__selected = j;
 }

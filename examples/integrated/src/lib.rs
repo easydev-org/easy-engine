@@ -190,7 +190,7 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
             }
             with_world(|w| w.attach_script(e, Script { source: source.to_string(), on_update: "update".into() }));
         }
-        if comps.contains_key("PlayerController") {
+        if comps.get("PlayerController").map(|v| !v.is_null()).unwrap_or(false) {
             with_world(|w| w.controlled = Some(e));
         }
         spawned += 1;
@@ -330,5 +330,78 @@ pub extern "C" fn entity_json(i: usize) -> usize {
         TEXBUF.clear();
         TEXBUF.extend_from_slice(out.as_bytes());
         TEXBUF.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Native tests for the JSON scene loader: prefab expansion, null-component removal, script
+    // binding. Exercises the same code path the wasm export uses.
+    use super::*;
+    use std::sync::Mutex;
+    // The loader uses process-global statics (single-threaded wasm assumption); serialize tests.
+    static LOCK: Mutex<()> = Mutex::new(());
+
+    fn load(json: &str) -> i64 {
+        let _g = LOCK.lock().unwrap();
+        load_scene_json(json.as_ptr(), json.len())
+    }
+
+    #[test]
+    fn loads_entities_and_expands_prefab() {
+        let json = r#"{
+          "scripts": { "coin": "function update(e,dt) end" },
+          "scene": {
+            "prefabs": { "Coin": { "Sprite": {"texture":"coin","w":28,"h":28},
+                                   "Body": {"radius":14,"tag":"coin","dynamic":false},
+                                   "Script": {"source":"coin"} } },
+            "entities": [
+              { "name": "p", "components": { "Transform": {"x":10,"y":20},
+                                             "PlayerController": {} } },
+              { "name": "c1", "from": "Coin", "components": { "Transform": {"x":99,"y":88} } }
+            ] } }"#;
+        let n = load(json);
+        assert_eq!(n, 2, "two entities spawned");
+        assert_eq!(with_world(|w| w.entity_count()), 2);
+        // entity 0: player, controlled
+        assert_eq!(with_world(|w| w.name_of(0).map(|s| s.to_string())), Some("p".to_string()));
+        assert_eq!(with_world(|w| w.controlled), Some(0));
+        // entity 1: prefab Coin -> has Sprite + Body inherited, Transform overridden to 99,88
+        assert_eq!(with_world(|w| w.sprite(1).map(|s| s.texture.clone())), Some("coin".to_string()));
+        assert!(with_world(|w| w.body_of(1).is_some()));
+        assert_eq!(with_world(|w| w.transform(1).map(|t| t.pos.x)), Some(99.0));
+        assert_eq!(with_world(|w| w.transform(1).map(|t| t.pos.y)), Some(88.0));
+    }
+
+    #[test]
+    fn null_component_removes_inherited() {
+        // Coin has a Body; the instance sets Body: null -> the Body must not be attached.
+        let json = r#"{ "scene": {
+          "prefabs": { "Coin": { "Body": {"radius":14,"tag":"coin","dynamic":false} } },
+          "entities": [
+            { "name":"c", "from":"Coin", "components": {
+                "Transform": {"x":1,"y":1}, "Body": null } } ] } }"#;
+        let n = load(json);
+        assert_eq!(n, 1);
+        assert!(with_world(|w| w.body_of(0).is_none()), "null Body should remove it");
+        assert!(with_world(|w| w.transform(0).is_some()));
+    }
+
+    #[test]
+    fn script_binds_by_source_name() {
+        let json = r#"{ "scripts": { "spin": "function update(e,dt) end" },
+          "scene": { "entities": [
+            { "name":"s", "components": { "Transform":{"x":0,"y":0}, "Script":{"source":"spin"} } } ] } }"#;
+        let n = load(json);
+        assert_eq!(n, 1);
+        // the entity has a script hook referencing "spin"
+        let hooks = with_world(|w| w.script_hooks());
+        assert_eq!(hooks.len(), 1);
+        assert_eq!(hooks[0].2, "update");
+    }
+
+    #[test]
+    fn bad_json_returns_error() {
+        assert_eq!(load("not json"), -1);
     }
 }
