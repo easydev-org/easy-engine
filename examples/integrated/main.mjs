@@ -12,6 +12,7 @@ let atlasTex = null, framesMap = {};
 let scene = null;         // { prefabs, entities }
 let scripts = {};         // name -> lua source
 let assetIds = [];        // manifest asset ids (for the Sprite texture picker)
+let assets = {};          // full manifest (id -> descriptor) shipped in the package
 // Undo/redo: snapshots of {scene, scripts} taken before each mutation.
 const undoStack = [], redoStack = [];
 function snapshot() { return JSON.stringify({ scene, scripts }); }
@@ -51,7 +52,7 @@ async function instantiate() {
 
 // Serialize the scene package (scripts + scene) into wasm memory and load it.
 function loadScene() {
-  const pkg = JSON.stringify({ scripts, scene });
+  const pkg = JSON.stringify({ scripts, scene, assets });
   const bytes = new TextEncoder().encode(pkg);
   const pages = Math.ceil(bytes.length / 65536) + 1;
   ex.memory.grow(pages);
@@ -380,7 +381,7 @@ function newEntity(kind) {
 
 // ---- JSON text editor (advanced) ----
 function exportGame() {
-  const pkg = JSON.stringify({ scripts, scene }, null, 2);
+  const pkg = JSON.stringify({ scripts, scene, assets }, null, 2);
   const blob = new Blob([pkg], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -391,7 +392,7 @@ function exportGame() {
   window.__exported = pkg;
 }
 
-function syncTextarea() { document.getElementById('src').value = JSON.stringify({ scripts, scene }, null, 2); }
+function syncTextarea() { document.getElementById('src').value = JSON.stringify({ scripts, scene, assets }, null, 2); }
 function applyTextarea() {
   pushHistory();
   try {
@@ -405,8 +406,8 @@ function applyTextarea() {
 async function run() {
   await bootPixi();
   await loadAtlas();
-  try { const m = await (await fetch('./assets/manifest.json')).json(); assetIds = Object.keys(m.assets || {}); }
-  catch (e) { assetIds = []; }
+  try { const m = await (await fetch('./assets/manifest.json')).json(); assets = m.assets || {}; assetIds = Object.keys(assets); }
+  catch (e) { assets = {}; assetIds = []; }
   await instantiate();
   // load the shipped JSON scene + the coin script from disk (each user's local copy)
   scene = await (await fetch('./level1.scene.json')).json();
