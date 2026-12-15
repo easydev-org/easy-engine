@@ -1022,3 +1022,19 @@ The CI `typescript` job now runs: install → tsc --noEmit → tsc → node --te
 caught a real bug (editor/player fetched `./atlas.json` that the TS CI job didn't ship → 404 console
 error); fixed by committing a canonical `engine-ts/assets/atlas.*` that build-demos always copies.
 `package.json` exposes `npm run e2e` and `npm run ci:full`.
+
+### Audio coverage
+`Sfx` (audio.ts) is now injectable: `new Sfx(mockAudioContextCtor)` so it is unit-testable without a
+DOM. `test/audio.test.mjs` has 9 cases — unlock idempotent (one master gain), lazy context creation on
+play, per-recipe oscillator counts (click=1, hit=2, win=3), muted no-op, missing-AudioContext no-op,
+volume clamping, all recipe names safe. Total unit tests: 40 → 49. The e2e also asserts, after the
+card drag-play, that the gesture created an AudioContext (`sfx.unlocked === true`) and a card play
+synthesised an oscillator (`lastOscillators >= 1`).
+
+### Production bundle size (tree-shaking)
+The bundle previously aliased the prebuilt `pixi.js/dist/pixi.mjs` (a monolithic IIFE-style min) so
+nothing could be tree-shaken (~867KB). Aliasing the pixi **ESM source** (`pixi.js/lib/index.mjs`) and
+switching the engine to named imports lets esbuild tree-shake: prod bundle drops to **~642KB (−26%)**
+for the card game (~630–647KB across demos), verified to still boot + render + run with 0 console
+errors, and the minified card-game bundle screenshots a correct board (not blank). `bundle.sh` uses the
+ESM alias.

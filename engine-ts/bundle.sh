@@ -17,7 +17,7 @@ rm -rf "$OUT" && mkdir -p "$OUT"
 for e in $ENTRIES; do
   npx esbuild "dist/$e.js" \
     --bundle --minify --format=esm --target=es2020 \
-    --alias:pixi.js=./node_modules/pixi.js/dist/pixi.mjs \
+    --alias:pixi.js=./node_modules/pixi.js/lib/index.mjs \
     --outfile="$OUT/$e.min.js" \
     --log-level=warning
   echo "  $e.min.js  $(stat -c%s "$OUT/$e.min.js") bytes"

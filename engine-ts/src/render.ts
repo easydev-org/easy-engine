@@ -1,11 +1,11 @@
 // PixiJS bridge: keeps one display object per entity and syncs transform + appearance each frame.
 // This is the ONLY place that touches Pixi — the rest of the engine is plain data, so game logic and
 // rendering share the same runtime (no marshal).
-import * as PIXI from 'pixi.js';
+import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture, TextureSource } from 'pixi.js';
 import type { Entity, World } from './ecs.js';
 
 interface Display {
-  obj: PIXI.Container;
+  obj: Container;
   /** what kind of object we allocated (shape/sprite/text) so we rebuild on change */
   kind: 'shape' | 'sprite' | 'text';
   tex?: string;
@@ -18,20 +18,20 @@ interface Display {
 interface AtlasFrame { x: number; y: number; w: number; h: number; strip?: number; fps?: number; }
 
 export class Renderer {
-  readonly app: PIXI.Application;
-  readonly world: PIXI.Container;
+  readonly app: Application;
+  readonly world: Container;
   private displays = new Map<number, Display>();
-  /** name -> PIXI.Texture (single frame) */
-  private atlas = new Map<string, PIXI.Texture>();
-  /** name -> array of PIXI.Texture (animation strip frames) for animated entries */
-  private atlasFrames = new Map<string, PIXI.Texture[]>();
+  /** name -> Texture (single frame) */
+  private atlas = new Map<string, Texture>();
+  /** name -> array of Texture (animation strip frames) for animated entries */
+  private atlasFrames = new Map<string, Texture[]>();
   /** name -> fps for animated entries */
   private animFps = new Map<string, number>();
-  private atlasSource: PIXI.TextureSource | undefined;
+  private atlasSource: TextureSource | undefined;
 
-  constructor(app: PIXI.Application) {
+  constructor(app: Application) {
     this.app = app;
-    this.world = new PIXI.Container();
+    this.world = new Container();
     this.world.sortableChildren = true;
     app.stage.addChild(this.world);
   }
@@ -41,20 +41,20 @@ export class Renderer {
    * horizontal animation of N cells (each `w` wide); it gets expanded into N precomputed textures.
    */
   async loadAtlas(imageUrl: string, frames: Record<string, AtlasFrame>) {
-    const tex = await PIXI.Assets.load(imageUrl);
+    const tex = await Assets.load(imageUrl);
     this.atlasSource = tex.source;
     for (const [name, f] of Object.entries(frames)) {
       const strip = f.strip ?? 1;
       if (strip > 1) {
-        const list: PIXI.Texture[] = [];
+        const list: Texture[] = [];
         for (let i = 0; i < strip; i++) {
-          list.push(new PIXI.Texture({ source: tex.source, frame: new PIXI.Rectangle(f.x + i * f.w, f.y, f.w, f.h) }));
+          list.push(new Texture({ source: tex.source, frame: new Rectangle(f.x + i * f.w, f.y, f.w, f.h) }));
         }
         this.atlasFrames.set(name, list);
         this.animFps.set(name, f.fps ?? 8);
         this.atlas.set(name, list[0]!); // base texture = first frame
       } else {
-        this.atlas.set(name, new PIXI.Texture({ source: tex.source, frame: new PIXI.Rectangle(f.x, f.y, f.w, f.h) }));
+        this.atlas.set(name, new Texture({ source: tex.source, frame: new Rectangle(f.x, f.y, f.w, f.h) }));
       }
     }
   }
@@ -123,7 +123,7 @@ export class Renderer {
     d.obj.alpha = e.text ? e.text.alpha : (e.sprite?.alpha ?? 1);
 
     if (d.kind === 'text' && e.text) {
-      const t = d.obj as PIXI.Text;
+      const t = d.obj as Text;
       if (t.text !== e.text.content) t.text = e.text.content;
       t.style.fontSize = e.text.size;
       t.style.fill = e.text.color;
@@ -131,7 +131,7 @@ export class Renderer {
       t.anchor.set(e.text.anchorX, e.text.anchorY);
       t.visible = e.text.content.length > 0;
     } else if (d.kind === 'sprite' && e.sprite) {
-      const s = d.obj as PIXI.Sprite;
+      const s = d.obj as Sprite;
       s.width = e.sprite.w; s.height = e.sprite.h;
       s.tint = e.sprite.tint;
       // animated: swap to the current frame texture when the frame index changed
@@ -143,7 +143,7 @@ export class Renderer {
       s.visible = e.sprite.w > 0.5 && e.sprite.h > 0.5;
     } else if (e.sprite) {
       // shape: rounded rect / circle
-      const g = d.obj as PIXI.Graphics;
+      const g = d.obj as Graphics;
       const { w, h, tint, radius } = e.sprite;
       if (w !== d.w || h !== d.h) { // rebuild only when size changes (cheap)
         g.clear(); d.w = w; d.h = h;
@@ -158,7 +158,7 @@ export class Renderer {
         }
       } else {
         // fast path: rebuild fill if tint changed
-        if (d.obj instanceof PIXI.Graphics && (g as unknown as { _lastTint?: number })._lastTint !== tint) {
+        if (d.obj instanceof Graphics && (g as unknown as { _lastTint?: number })._lastTint !== tint) {
           g.clear(); (g as unknown as { _lastTint?: number })._lastTint = tint;
           if (w > 0.5) {
             if (radius > 0 && Math.abs(w - h) < 1.5 && radius >= w / 2 - 0.5) g.circle(0, 0, w / 2).fill(tint);
@@ -173,7 +173,7 @@ export class Renderer {
 
   private createDisplay(e: Entity, kind: Display['kind'], tex?: string): Display {
     if (kind === 'text' && e.text) {
-      const t = new PIXI.Text(e.text.content, {
+      const t = new Text(e.text.content, {
         fontFamily: 'DejaVu Sans, sans-serif', fontSize: e.text.size, fill: e.text.color,
       });
       t.anchor.set(e.text.anchorX, e.text.anchorY);
@@ -181,11 +181,11 @@ export class Renderer {
     }
     if (kind === 'sprite' && tex) {
       const texture = this.atlas.get(tex)!;
-      const s = new PIXI.Sprite(texture);
+      const s = new Sprite(texture);
       s.anchor.set(0.5);
       return { obj: s, kind: 'sprite', tex, frame: 0 };
     }
-    return { obj: new PIXI.Graphics(), kind: 'shape' };
+    return { obj: new Graphics(), kind: 'shape' };
   }
 
   screenToWorld(sx: number, sy: number) {

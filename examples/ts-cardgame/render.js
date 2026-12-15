@@ -1,21 +1,21 @@
 // PixiJS bridge: keeps one display object per entity and syncs transform + appearance each frame.
 // This is the ONLY place that touches Pixi — the rest of the engine is plain data, so game logic and
 // rendering share the same runtime (no marshal).
-import * as PIXI from 'pixi.js';
+import { Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 export class Renderer {
     app;
     world;
     displays = new Map();
-    /** name -> PIXI.Texture (single frame) */
+    /** name -> Texture (single frame) */
     atlas = new Map();
-    /** name -> array of PIXI.Texture (animation strip frames) for animated entries */
+    /** name -> array of Texture (animation strip frames) for animated entries */
     atlasFrames = new Map();
     /** name -> fps for animated entries */
     animFps = new Map();
     atlasSource;
     constructor(app) {
         this.app = app;
-        this.world = new PIXI.Container();
+        this.world = new Container();
         this.world.sortableChildren = true;
         app.stage.addChild(this.world);
     }
@@ -24,21 +24,21 @@ export class Renderer {
      * horizontal animation of N cells (each `w` wide); it gets expanded into N precomputed textures.
      */
     async loadAtlas(imageUrl, frames) {
-        const tex = await PIXI.Assets.load(imageUrl);
+        const tex = await Assets.load(imageUrl);
         this.atlasSource = tex.source;
         for (const [name, f] of Object.entries(frames)) {
             const strip = f.strip ?? 1;
             if (strip > 1) {
                 const list = [];
                 for (let i = 0; i < strip; i++) {
-                    list.push(new PIXI.Texture({ source: tex.source, frame: new PIXI.Rectangle(f.x + i * f.w, f.y, f.w, f.h) }));
+                    list.push(new Texture({ source: tex.source, frame: new Rectangle(f.x + i * f.w, f.y, f.w, f.h) }));
                 }
                 this.atlasFrames.set(name, list);
                 this.animFps.set(name, f.fps ?? 8);
                 this.atlas.set(name, list[0]); // base texture = first frame
             }
             else {
-                this.atlas.set(name, new PIXI.Texture({ source: tex.source, frame: new PIXI.Rectangle(f.x, f.y, f.w, f.h) }));
+                this.atlas.set(name, new Texture({ source: tex.source, frame: new Rectangle(f.x, f.y, f.w, f.h) }));
             }
         }
     }
@@ -154,7 +154,7 @@ export class Renderer {
             }
             else {
                 // fast path: rebuild fill if tint changed
-                if (d.obj instanceof PIXI.Graphics && g._lastTint !== tint) {
+                if (d.obj instanceof Graphics && g._lastTint !== tint) {
                     g.clear();
                     g._lastTint = tint;
                     if (w > 0.5) {
@@ -172,7 +172,7 @@ export class Renderer {
     }
     createDisplay(e, kind, tex) {
         if (kind === 'text' && e.text) {
-            const t = new PIXI.Text(e.text.content, {
+            const t = new Text(e.text.content, {
                 fontFamily: 'DejaVu Sans, sans-serif', fontSize: e.text.size, fill: e.text.color,
             });
             t.anchor.set(e.text.anchorX, e.text.anchorY);
@@ -180,11 +180,11 @@ export class Renderer {
         }
         if (kind === 'sprite' && tex) {
             const texture = this.atlas.get(tex);
-            const s = new PIXI.Sprite(texture);
+            const s = new Sprite(texture);
             s.anchor.set(0.5);
             return { obj: s, kind: 'sprite', tex, frame: 0 };
         }
-        return { obj: new PIXI.Graphics(), kind: 'shape' };
+        return { obj: new Graphics(), kind: 'shape' };
     }
     screenToWorld(sx, sy) {
         return { x: sx, y: sy };

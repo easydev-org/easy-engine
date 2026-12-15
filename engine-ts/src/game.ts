@@ -1,6 +1,6 @@
 // Game lifecycle: owns the Pixi app, world, renderer, input and tweens; runs a fixed update loop
 // and syncs the renderer. A game provides `update(dt)` and optionally `draw`/`onStart`.
-import * as PIXI from 'pixi.js';
+import { Application } from 'pixi.js';
 import { World, type Entity } from './ecs.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
@@ -25,7 +25,7 @@ export interface GameConfig {
 }
 
 export class Game {
-  readonly app: PIXI.Application;
+  readonly app: Application;
   readonly world = new World();
   readonly renderer: Renderer;
   readonly input = new Input();
@@ -38,14 +38,14 @@ export class Game {
   /** number of update/render errors caught (for debugging; capped logging) */
   errorCount = 0;
 
-  private constructor(app: PIXI.Application, cfg: GameConfig) {
+  private constructor(app: Application, cfg: GameConfig) {
     this.app = app;
     this.fixedStep = cfg.fixedStep ?? 1 / 60;
     this.renderer = new Renderer(app);
   }
 
   static async create(cfg: GameConfig): Promise<Game> {
-    const app = new PIXI.Application();
+    const app = new Application();
     await app.init({
       width: cfg.width, height: cfg.height,
       background: cfg.background ?? '#0b0e11',

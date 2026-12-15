@@ -16,15 +16,25 @@ const RECIPES = {
 export class Sfx {
     ctx;
     master;
+    ctor;
     muted = false;
-    /** Call from a user gesture (pointerdown) to unlock audio on iOS/Safari. */
+    /** oscillators created by the last play() — for tests / inspection */
+    lastOscillators = 0;
+    constructor(ctor) { this.ctor = ctor; }
+    resolveCtor() {
+        if (this.ctor)
+            return this.ctor;
+        const w = globalThis;
+        return w.AudioContext ?? w.webkitAudioContext;
+    }
+    /** Call from a user gesture (pointerdown) to unlock audio on iOS/Safari. Idempotent. */
     unlock() {
         if (this.ctx) {
             if (this.ctx.state === 'suspended')
                 void this.ctx.resume();
             return;
         }
-        const AC = window.AudioContext ?? window.webkitAudioContext;
+        const AC = this.resolveCtor();
         if (!AC)
             return;
         this.ctx = new AC();
@@ -32,6 +42,7 @@ export class Sfx {
         this.master.gain.value = 0.5;
         this.master.connect(this.ctx.destination);
     }
+    get unlocked() { return this.ctx !== undefined; }
     volume(v) { if (this.master)
         this.master.gain.value = Math.max(0, Math.min(1, v)); }
     play(name) {
@@ -42,6 +53,7 @@ export class Sfx {
         if (!ctx || !master)
             return;
         const now = ctx.currentTime;
+        let count = 0;
         for (const t of RECIPES[name] ?? []) {
             const osc = ctx.createOscillator();
             const g = ctx.createGain();
@@ -58,7 +70,9 @@ export class Sfx {
             g.connect(master);
             osc.start(start);
             osc.stop(start + t.dur + 0.02);
+            count++;
         }
+        this.lastOscillators = count;
     }
 }
 //# sourceMappingURL=audio.js.map

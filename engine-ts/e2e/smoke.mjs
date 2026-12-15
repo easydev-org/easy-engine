@@ -78,6 +78,10 @@ async function main() {
       const after = await page.evaluate(() => ({ board: window.__cardgame.g.player.board.length, mana: window.__cardgame.g.player.mana }));
       ok(after.board === before + 1, `drag-play puts a minion on the board (${before} -> ${after.board})`);
       ok(after.mana === 4, `mana spent on the played card (5 -> ${after.mana})`);
+      // audio: playing the card calls sfx.play('play') -> AudioContext created + oscillators made
+      const audio = await page.evaluate(() => ({ unlocked: window.__cardgame.g.sfx.unlocked, oscs: window.__cardgame.g.sfx.lastOscillators, muted: window.__cardgame.g.sfx.muted }));
+      ok(audio.unlocked === true, `audio context unlocked by the gesture/sfx (unlocked=${audio.unlocked})`);
+      ok(audio.oscs >= 1, `playing a card synthesised audio (${audio.oscs} oscillator(s))`);
       ok(errors.length === 0, `no console/page errors (${errors.length})`);
       if (errors.length) console.error('   errors:', errors.slice(0, 5));
       await page.close();

@@ -11,6 +11,28 @@ interface Tone {
   delay?: number;   // start offset
 }
 
+/** Minimal structural type so a mock can be injected in tests (no DOM needed). */
+export interface AudioContextLike {
+  currentTime: number;
+  state: string;
+  destination: unknown;
+  resume(): Promise<void> | void;
+  createGain(): GainNodeLike;
+  createOscillator(): OscillatorLike;
+}
+export interface GainNodeLike {
+  gain: { value: number; setValueAtTime(v: number, t: number): void; exponentialRampToValueAtTime(v: number, t: number): void };
+  connect(dest: unknown): unknown;
+}
+export interface OscillatorLike {
+  type: string;
+  frequency: { setValueAtTime(v: number, t: number): void; exponentialRampToValueAtTime(v: number, t: number): void };
+  connect(dest: unknown): unknown;
+  start(t: number): void;
+  stop(t: number): void;
+}
+export type AudioContextCtor = new () => AudioContextLike;
+
 const RECIPES: Record<SfxName, Tone[]> = {
   play:   [{ type: 'triangle', freq: 440, to: 660, dur: 0.12, gain: 0.18 }],
   attack: [{ type: 'sawtooth', freq: 220, to: 110, dur: 0.12, gain: 0.16 }],
@@ -28,20 +50,33 @@ const RECIPES: Record<SfxName, Tone[]> = {
 };
 
 export class Sfx {
-  private ctx: AudioContext | undefined;
-  private master: GainNode | undefined;
+  private ctx: AudioContextLike | undefined;
+  private master: GainNodeLike | undefined;
+  private ctor: AudioContextCtor | undefined;
   muted = false;
+  /** oscillators created by the last play() — for tests / inspection */
+  lastOscillators = 0;
 
-  /** Call from a user gesture (pointerdown) to unlock audio on iOS/Safari. */
+  constructor(ctor?: AudioContextCtor) { this.ctor = ctor; }
+
+  private resolveCtor(): AudioContextCtor | undefined {
+    if (this.ctor) return this.ctor;
+    const w = globalThis as unknown as { AudioContext?: AudioContextCtor; webkitAudioContext?: AudioContextCtor };
+    return w.AudioContext ?? w.webkitAudioContext;
+  }
+
+  /** Call from a user gesture (pointerdown) to unlock audio on iOS/Safari. Idempotent. */
   unlock() {
     if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AC = this.resolveCtor();
     if (!AC) return;
     this.ctx = new AC();
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.5;
     this.master.connect(this.ctx.destination);
   }
+
+  get unlocked() { return this.ctx !== undefined; }
 
   volume(v: number) { if (this.master) this.master.gain.value = Math.max(0, Math.min(1, v)); }
 
@@ -51,6 +86,7 @@ export class Sfx {
     const ctx = this.ctx, master = this.master;
     if (!ctx || !master) return;
     const now = ctx.currentTime;
+    let count = 0;
     for (const t of RECIPES[name] ?? []) {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
@@ -64,6 +100,8 @@ export class Sfx {
       g.gain.exponentialRampToValueAtTime(0.0001, start + t.dur);
       osc.connect(g); g.connect(master);
       osc.start(start); osc.stop(start + t.dur + 0.02);
+      count++;
     }
+    this.lastOscillators = count;
   }
 }
