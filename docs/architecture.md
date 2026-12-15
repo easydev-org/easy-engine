@@ -1197,3 +1197,10 @@ no longer deselects the entity), and `Ui.textInput` treats the focused field's v
 Contrast coverage widened (a11y tests 10 -> 14): `textDim/panel`, `white/primary` (AA normal),
 `white/primaryHi` (AA large), `danger/bg`, `good/bg` all meet their WCAG AA thresholds on the real
 DefaultTheme surfaces.
+
+### New interaction paths verified on minified bundles
+Functional equivalence of the minified/tree-shaken builds is checked for the newer interaction paths, not
+just boot/canvas/errors: e2e runs cardgame-prod touch drag-play (board 0->1), editor-prod keyboard place
+('p' 2->3) + Ctrl+Z (3->2), and uikit-prod keyboard slider (0.60->0.65) + i18n toggle (en->zh) against the
+`ts-*-prod/app.js` bundles. So touch, keyboard, and i18n are proven equivalent in the shipped minified
+artifacts.

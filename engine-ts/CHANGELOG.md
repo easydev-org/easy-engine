@@ -38,6 +38,13 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### New interaction paths proven on minified bundles
+- The build-verification e2e now exercises the newly added interaction paths against the **minified,
+  tree-shaken prod bundles** too (not just the dev pages): cardgame-prod touch drag-play (pointerType
+  'touch', board 0->1), editor-prod keyboard place ('p', 2->3) + Ctrl+Z undo (3->2), uikit-prod keyboard
+  slider (0.60->0.65) and i18n toggle (en->zh). Confirms the production builds are functionally equivalent
+  for touch, keyboard, and i18n.
+
 ### Editor name input + wider contrast coverage
 - The editor's DOM name `<input>` is now driven end-to-end: e2e focuses it, commits a new name via a real
   `input` event, asserts `selected.name` becomes "Boss", and that the rename survives export/serialize.

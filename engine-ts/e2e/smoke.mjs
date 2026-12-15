@@ -627,6 +627,59 @@ async function main() {
         await driveUikit(page, errors, '[uikit-prod]');
         await page.close();
       }
+      // ---- new interaction paths proven on the MINIFIED bundles too ----
+      // cardgame-prod: touch drag-play (pointerType 'touch')
+      {
+        const { page, errors } = await loadDemo(browser, base, 'ts-cardgame-prod/index.html', '__cardgame');
+        await page.waitForFunction(() => window.__cardgame, null, { timeout: 8000 });
+        await page.evaluate(() => {
+          const g = window.__cardgame.g;
+          g.player.hand = [{ uid: 9301, name: 'Wolf', cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f }];
+          g.player.mana = 5; g.player.board = []; g.sel = undefined; g.drag = undefined; g.turn = 'player';
+        });
+        const hp = await page.evaluate(() => window.__cardgame.g.handPos(1, 1));
+        await touch(page, 'pointerdown', hp.x, hp.y, 640, 480); await page.waitForTimeout(60);
+        await touch(page, 'pointermove', 320, 300, 640, 480); await page.waitForTimeout(40);
+        await touch(page, 'pointerup', 320, 300, 640, 480); await page.waitForTimeout(120);
+        const board = await page.evaluate(() => window.__cardgame.g.player.board.length);
+        ok(board === 1, `[cardgame-prod] touch drag-play works on the minified bundle (board ${board})`);
+        ok(errors.length === 0, `[cardgame-prod] no console/page errors (${errors.length})`);
+        await page.close();
+      }
+      // editor-prod: keyboard place + Ctrl+Z undo
+      {
+        const { page, errors } = await loadDemo(browser, base, 'ts-editor-prod/index.html', '__editor');
+        await page.waitForFunction(() => window.__editor && window.__editor.entityCount, null, { timeout: 8000 });
+        const before = await page.evaluate(() => window.__editor.entityCount());
+        await page.click('canvas');
+        await page.keyboard.press('p'); await page.waitForTimeout(120);
+        const placed = await page.evaluate(() => window.__editor.entityCount());
+        ok(placed === before + 1, `[editor-prod] keyboard 'p' places on the minified bundle (${before} -> ${placed})`);
+        await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control');
+        await page.waitForTimeout(120);
+        const undone = await page.evaluate(() => window.__editor.entityCount());
+        ok(undone === before, `[editor-prod] Ctrl+Z undoes on the minified bundle (${placed} -> ${undone})`);
+        ok(errors.length === 0, `[editor-prod] no console/page errors (${errors.length})`);
+        await page.close();
+      }
+      // uikit-prod: keyboard slider + i18n toggle
+      {
+        const { page, errors } = await loadDemo(browser, base, 'ts-uikit-prod/index.html', '__uidemo');
+        await page.waitForFunction(() => window.__uidemo && window.__uidemo.values, null, { timeout: 8000 });
+        await page.click('canvas');
+        const h0 = await page.evaluate(() => window.__uidemo.values.hover);
+        await page.evaluate(() => window.__uidemo.focusWidget('hover'));
+        await page.keyboard.press('ArrowRight'); await page.waitForTimeout(80);
+        const h1 = await page.evaluate(() => window.__uidemo.values.hover);
+        ok(h1 > h0, `[uikit-prod] keyboard slider works on the minified bundle (${h0.toFixed(2)} -> ${h1.toFixed(2)})`);
+        const en = await page.evaluate(() => window.__uidemo.locale);
+        await page.evaluate(() => window.__uidemo.toggleLocale());
+        const zh = await page.evaluate(() => window.__uidemo.locale);
+        ok(en === 'en' && zh === 'zh', `[uikit-prod] i18n toggle works on the minified bundle (${en} -> ${zh})`);
+        ok(errors.length === 0, `[uikit-prod] no console/page errors (${errors.length})`);
+        await page.close();
+      }
+
       // round-trip across the minified bundles: editor-prod export -> player-prod load
       await driveRoundTrip(browser, base, 'ts-editor-prod/index.html', 'ts-player-prod/index.html', '[prod]');
     }
