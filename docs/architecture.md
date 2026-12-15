@@ -1164,3 +1164,11 @@ history via `checkout`. CI records the committed entry count, runs the gate, and
 grew** (`after > before`, `before >= 3`) before committing the new sample back (bot author
 `ci@easy-engine.local`, `[skip ci]`, guarded so the bot commit can't re-trigger). This makes the
 trailing-window median durable across runs, independent of cache TTL/branch scope.
+
+### Touch-input e2e
+All earlier e2e drove input with `page.mouse` (pointerType 'mouse'); the touch path was untested. The
+e2e `[touch input]` block now dispatches synthetic `PointerEvent`s with `pointerType: 'touch'`
+(pointerdown/move/up) to drive drag-play (hand minion -> board) and drag-attack (minion -> enemy hero),
+and asserts the canvas received **only** `pointerType === 'touch'` — so the touch path is exercised, not
+a mouse alias. The input layer listens to standard pointer events, so touch is the same code path minus
+the mouse-specific assumption.

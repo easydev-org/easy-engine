@@ -38,6 +38,12 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Touch-input e2e
+- Added a real touch path test: e2e `[touch input]` dispatches synthetic PointerEvents with
+  `pointerType: 'touch'` (pointerdown/move/up) to drive drag-play and drag-attack, and asserts the canvas
+  received only `pointerType === 'touch'` (so it exercises the touch path, not mouse). Previously all e2e
+  input was page.mouse only.
+
 ### Rolling performance trend gate
 - Perf tracking is now trend-based, not a single frozen number: `e2e/perf-gate.mjs` appends each run to
   `perf/history.jsonl` and gates against the **trailing-window median** (last 10) x a 2.5 regression

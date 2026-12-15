@@ -48,6 +48,22 @@ async function loadDemo(browser, base, rel, wantGlobal) {
   return { page, errors };
 }
 
+// Dispatch a synthetic PointerEvent with pointerType 'touch' at world coords on the demo canvas.
+// Exercises the real touch path (the input layer listens to pointer events regardless of pointerType).
+async function touch(page, type, wx, wy, gameW, gameH) {
+  await page.evaluate(({ type, wx, wy, gameW, gameH }) => {
+    const c = document.querySelector('canvas');
+    const r = c.getBoundingClientRect();
+    const clientX = r.left + (wx / gameW) * r.width;
+    const clientY = r.top + (wy / gameH) * r.height;
+    const ev = new PointerEvent(type, {
+      pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true,
+      clientX, clientY, buttons: type === 'pointerup' ? 0 : 1,
+    });
+    c.dispatchEvent(ev);
+  }, { type, wx, wy, gameW, gameH });
+}
+
 
 // ---- reusable interaction drivers (used for BOTH dev pages and minified prod bundles) ----
 async function driveCardgame(page, errors, tag) {
@@ -310,6 +326,57 @@ async function main() {
       console.log('\n[ts-uikit]');
       const { page, errors } = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
       await driveUikit(page, errors, '[uikit]');
+      await page.close();
+    }
+
+    // ---- touch input: real pointerType 'touch' events drive drag-play + drag-attack ----
+    {
+      console.log('\n[touch input]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-cardgame/index.html', '__cardgame');
+      await page.waitForFunction(() => window.__cardgame, null, { timeout: 8000 });
+      // deterministic hand: one cheap minion (drag-play) then a ready minion (drag-attack)
+      await page.evaluate(() => {
+        const g = window.__cardgame.g;
+        g.player.hand = [{ uid: 9201, name: 'Wolf', cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f }];
+        g.player.mana = 5; g.player.board = []; g.sel = undefined; g.drag = undefined; g.turn = 'player';
+      });
+      // capture the pointerType the canvas actually received, to PROVE the touch path (not mouse)
+      await page.evaluate(() => {
+        window.__seenPointerTypes = [];
+        document.querySelector('canvas').addEventListener('pointerdown', (e) => window.__seenPointerTypes.push(e.pointerType), { capture: true });
+      });
+      const hp = await page.evaluate(() => window.__cardgame.g.handPos(1, 1));
+      // touch drag: hand card -> table
+      await touch(page, 'pointerdown', hp.x, hp.y, 640, 480);
+      await page.waitForTimeout(60);
+      await touch(page, 'pointermove', 320, 300, 640, 480);
+      await page.waitForTimeout(40);
+      await touch(page, 'pointerup', 320, 300, 640, 480);
+      await page.waitForTimeout(120);
+      const played = await page.evaluate(() => window.__cardgame.g.player.board.length);
+      const seenTypes = await page.evaluate(() => window.__seenPointerTypes);
+      ok(seenTypes.length > 0 && seenTypes.every((t) => t === 'touch'), `canvas received only pointerType 'touch' (${JSON.stringify(seenTypes)})`);
+      ok(played === 1, `touch drag-play puts a minion on the board via pointerType 'touch' (board ${played})`);
+
+      // touch drag-attack: our ready minion -> enemy hero
+      await page.evaluate(() => {
+        const g = window.__cardgame.g;
+        if (g.player.board[0]) { g.player.board[0].exhausted = false; g.player.board[0].born = 0; }
+        g.turn = 'player';
+      });
+      const bp = await page.evaluate(() => window.__cardgame.g.boardPos(1, window.__cardgame.g.player.board.length || 1, 'player'));
+      const ehpBefore = await page.evaluate(() => window.__cardgame.g.enemy.hp);
+      await touch(page, 'pointerdown', bp.x, bp.y, 640, 480);
+      await page.waitForTimeout(60);
+      await touch(page, 'pointermove', 320, 60, 640, 480);
+      await page.waitForTimeout(40);
+      await touch(page, 'pointerup', 320, 60, 640, 480);
+      await page.waitForTimeout(120);
+      const ehpAfter = await page.evaluate(() => window.__cardgame.g.enemy.hp);
+      ok(ehpAfter < ehpBefore, `touch drag-attack hits the enemy hero via pointerType 'touch' (${ehpBefore} -> ${ehpAfter})`);
+
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
       await page.close();
     }
 
