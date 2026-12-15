@@ -14,3 +14,4 @@ export * from './bindings.js';
 export * from './a11y.js';
 export * from './i18n.js';
 export * from './trend.js';
+export * from './net.js';

@@ -16,7 +16,7 @@ DEMO="$HERE/demo"
 rm -rf "$DEMO" && mkdir -p "$DEMO"
 cp dist/*.js "$DEMO"/
 cp node_modules/pixi.js/dist/pixi.mjs "$DEMO/pixi.mjs"
-cp index.html player.html editor.html ui-demo.html "$DEMO"/
+cp index.html player.html editor.html ui-demo.html net-demo.html "$DEMO"/
 cp scene.json "$DEMO"/ 2>/dev/null || true
 # atlas: prefer the canonical copy shipped with engine-ts (assets/), else fall back to the Rust dist.
 if [ -f "$HERE/assets/atlas.json" ]; then

@@ -19,7 +19,8 @@
   "devDependencies": {
     "esbuild": "^0.28.0",
     "playwright": "^1.66.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "ws": "^8.23.2"
   },
   "dependencies": {
     "pixi.js": "^8.0.0"

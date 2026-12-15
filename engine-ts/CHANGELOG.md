@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Network round-trip + RTL i18n
+- `net.ts`: `NetClient` — server-authoritative WebSocket client (connect, send moves, apply `{type:'state'}`
+  into a handler); injectable WS factory for tests/Node. `net-demo` page connects and drives it.
+- e2e `[network round-trip]`: an in-process `ws` server (authoritative state) + the demo page connect,
+  send a `play` move, and assert the authoritative update is received and applied (score/board advance).
+- i18n: added RTL support (`direction`/`isRTL`, configurable rtl locales) + an Arabic locale; 3 new unit
+  tests (Arabic translate/interpolate, direction rtl/ltr, custom rtl list). API surface +1 (`NetClient`).
+
 ### More prod-bundle coverage (animation, touch widgets, import/export)
 - Added minified-bundle assertions for previously dev-only/thinner paths: `[player-prod]` sprite animation
   advances its frame (0->1); `[uikit-prod]` checkbox and dropdown via `pointerType:'touch'` (checkbox

@@ -10,6 +10,8 @@ export interface I18nOptions {
   tables: Tables;
   base: Locale;
   initial?: Locale;
+  /** locales written right-to-left (e.g. 'ar', 'he', 'fa') */
+  rtl?: Locale[];
 }
 
 export class I18n {
@@ -18,11 +20,18 @@ export class I18n {
   private current: Locale;
   private listeners = new Set<(locale: Locale) => void>();
 
+  private rtl: Set<Locale>;
   constructor(opts: I18nOptions) {
     this.tables = opts.tables;
     this.base = opts.base;
     this.current = opts.initial && opts.tables[opts.initial] ? opts.initial : opts.base;
+    this.rtl = new Set(opts.rtl ?? ['ar', 'he', 'fa', 'ur']);
   }
+
+  /** Writing direction of the active locale: 'rtl' for RTL locales, else 'ltr'. */
+  get direction(): 'ltr' | 'rtl' { return this.rtl.has(this.current) ? 'rtl' : 'ltr'; }
+  /** True if the active locale is right-to-left. */
+  get isRTL(): boolean { return this.direction === 'rtl'; }
 
   get locale(): Locale { return this.current; }
   get locales(): Locale[] { return Object.keys(this.tables); }

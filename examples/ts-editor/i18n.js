@@ -6,11 +6,17 @@ export class I18n {
     base;
     current;
     listeners = new Set();
+    rtl;
     constructor(opts) {
         this.tables = opts.tables;
         this.base = opts.base;
         this.current = opts.initial && opts.tables[opts.initial] ? opts.initial : opts.base;
+        this.rtl = new Set(opts.rtl ?? ['ar', 'he', 'fa', 'ur']);
     }
+    /** Writing direction of the active locale: 'rtl' for RTL locales, else 'ltr'. */
+    get direction() { return this.rtl.has(this.current) ? 'rtl' : 'ltr'; }
+    /** True if the active locale is right-to-left. */
+    get isRTL() { return this.direction === 'rtl'; }
     get locale() { return this.current; }
     get locales() { return Object.keys(this.tables); }
     /** Switch locale; returns false if unknown. Notifies onChange listeners. */

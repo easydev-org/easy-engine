@@ -10,6 +10,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { WebSocketServer } from 'ws';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', '..', 'examples'); // repo/examples
@@ -594,6 +595,38 @@ async function main() {
       ok(errors.length === 0, `no console/page errors (${errors.length})`);
       if (errors.length) console.error('   errors:', errors.slice(0, 5));
       await page.close();
+    }
+
+    // ---- network: engine NetClient <-> WebSocket server round-trip ----
+    {
+      console.log('\n[network round-trip]');
+      // in-process authoritative server: on {type:'play'} it advances state and broadcasts {type:'state'}
+      const wss = new WebSocketServer({ port: 0 });
+      await new Promise((res) => wss.on('listening', res));
+      const wsPort = wss.address().port;
+      const serverState = { turn: 1, score: 0, board: [] };
+      wss.on('connection', (sock) => {
+        sock.send(JSON.stringify({ type: 'state', ...serverState }));
+        sock.on('message', (buf) => {
+          try {
+            const m = JSON.parse(buf.toString());
+            if (m.type === 'play') { serverState.board.push({ id: serverState.board.length + 1, hp: 3 }); serverState.score += 1; serverState.turn += 1; sock.send(JSON.stringify({ type: 'state', ...serverState })); }
+          } catch { /* ignore */ }
+        });
+      });
+      try {
+        const { page, errors } = await loadDemo(browser, base, `ts-uikit/net-demo.html?server=ws://127.0.0.1:${wsPort}/net`, '__net');
+        await page.waitForFunction(() => window.__net && window.__net.state, null, { timeout: 8000 });
+        const first = await page.evaluate(() => window.__net.state);
+        ok(first && first.type === 'state' && Array.isArray(first.board), `client received initial authoritative state (${JSON.stringify(first.board)})`);
+        // client auto-sends a play on open; wait for the authoritative update reflecting it
+        await page.waitForFunction(() => window.__net.state && window.__net.state.score >= 1, null, { timeout: 5000 }).catch(() => {});
+        const after = await page.evaluate(() => window.__net.state);
+        ok(after.score >= 1 && after.board.length >= 1, `move applied by server and state received (score ${after.score}, board ${after.board.length})`);
+        ok(errors.length === 0, `no console/page errors (${errors.length})`);
+        if (errors.length) console.error('   errors:', errors.slice(0, 5));
+        await page.close();
+      } finally { wss.close(); }
     }
 
     // ---- production bundles: minified/tree-shaken builds are functionally equivalent to dev ----

@@ -76,3 +76,30 @@ test('locales lists available tables', () => {
   const i = new I18n({ tables, base: 'en' });
   assert.deepEqual(i.locales.sort(), ['en', 'zh']);
 });
+
+// ---- RTL / Arabic ----
+const rtlTables = {
+  en: { hello: "Hello", greet: "Hello, {name}!" },
+  ar: { hello: "مرحبا", greet: "مرحبا، {name}!" },
+};
+
+test("Arabic locale translates and interpolates", () => {
+  const i = new I18n({ tables: rtlTables, base: "en", initial: "ar" });
+  assert.equal(i.t("hello"), "مرحبا");
+  assert.equal(i.t("greet", { name: "سارة" }), "مرحبا، سارة!");
+});
+
+test("direction is rtl for Arabic, ltr for English", () => {
+  const i = new I18n({ tables: rtlTables, base: "en", initial: "ar" });
+  assert.equal(i.direction, "rtl");
+  assert.equal(i.isRTL, true);
+  i.setLocale("en");
+  assert.equal(i.direction, "ltr");
+  assert.equal(i.isRTL, false);
+});
+
+test("custom rtl list is respected", () => {
+  const i = new I18n({ tables: rtlTables, base: "en", initial: "en", rtl: ["ar"] });
+  i.setLocale("ar");
+  assert.equal(i.direction, "rtl");
+});

@@ -10,6 +10,7 @@
     "KeyBindings",
     "MIN_TOUCH_TARGET",
     "MemoryStorage",
+    "NetClient",
     "Renderer",
     "SAVE_VERSION",
     "SaveManager",

@@ -1211,3 +1211,11 @@ animation (frame advances), `[uikit-prod]` dropdown + checkbox via `pointerType:
 dropdown selects 'Ultra'), and `[editor-prod]` the full import -> export flow (imports two entities and the
 imported entity survives `serialize()`). This closes the thinner prod coverage for animation, canvas-widget
 touch, and the editor import/export round-trip.
+
+### Network round-trip + RTL i18n
+`net.ts` adds `NetClient`, a server-authoritative WebSocket client (the engine is frontend-only; the
+server owns rules): it connects, sends moves, and applies `{type:'state'}` frames into a handler. The e2e
+`[network round-trip]` spins up an in-process `ws` authoritative server, loads the `net-demo` page pointed
+at it, and asserts the client receives initial state, sends a `play`, and the authoritative update
+(score/board) is applied. i18n gained RTL support (`direction`/`isRTL`, configurable rtl locales) and an
+Arabic table; unit tests cover Arabic translate/interpolate and rtl/ltr direction.
