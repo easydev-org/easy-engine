@@ -7,7 +7,9 @@ on:
   workflow_dispatch:
 
 jobs:
-  core:
+  core-legacy:
+    # archived reference (engine-core + Rust PoCs). Still built/tested so it does not rot; the shipped
+    # engine is engine-ts (the typescript job below).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
