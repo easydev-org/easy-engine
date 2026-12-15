@@ -69,7 +69,8 @@
           "h": 64
         },
         "Body": {
-          "radius": 36,
+          "hw": 32,
+          "hh": 32,
           "tag": "wall",
           "dynamic": false,
           "solid": true
@@ -89,7 +90,8 @@
           "h": 64
         },
         "Body": {
-          "radius": 36,
+          "hw": 32,
+          "hh": 32,
           "tag": "wall",
           "dynamic": false,
           "solid": true

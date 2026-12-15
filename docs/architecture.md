@@ -698,3 +698,25 @@ a level can scroll. wasm exports `camera_x()`/`camera_y()`.
 ### Verified
 Node on published dist: `sparkle1` frame over time = `0,1,2,3,0,0,1,2,3,0,0,1` (advances, wraps).
 Browser: the animated gold sparkle and the parented gem render in the published game.
+
+## 22. Box (AABB) colliders
+
+`Body` gained `hw`/`hh` half-extents: if both > 0 the collider is an **axis-aligned box**, else a
+circle of `radius`. A single `resolve_push(a, pa, b, pb)` dispatcher handles all shape pairs and
+returns the minimal separating normal + depth:
+
+- **circle–circle**: existing radius-sum push.
+- **circle–box**: clamp the circle centre to the box, push along the closest-point normal; if the
+  centre is *inside* the box, push out the nearest face.
+- **box–box**: AABB overlap on each axis, resolve on the smaller axis.
+
+`level1.scene.json`'s two crates are now box colliders (`Body{hw:32,hh:32,...}`). The loader reads
+`hw`/`hh`; wasm exports `body_hw/body_hh` for debug drawing.
+
+### Tests
+- engine-core: +2 (circle pushed out of a box; box vs box separates on the smallest axis) →
+  **17 tests**.
+
+### Verified (published dist)
+Player (circle r20) driven right into a box wall (hw32 at x=200, left face 168) stops at **x=148**
+(= 168 − radius), i.e. blocked, not passed through. Scene crates collide as boxes.

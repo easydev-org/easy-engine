@@ -274,7 +274,10 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
             let tag = b.get("tag").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let dynamic = b.get("dynamic").and_then(|v| v.as_bool()).unwrap_or(true);
             let solid = b.get("solid").and_then(|v| v.as_bool()).unwrap_or(false);
-            with_world(|w| w.attach_body(e, Body { radius, tag, dynamic, solid }));
+            // optional box collider: Body { hw, hh } makes an AABB; else a circle of `radius`.
+            let hw = b.get("hw").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            let hh = b.get("hh").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            with_world(|w| w.attach_body(e, Body { radius, tag, dynamic, solid, hw, hh }));
         }
         if let Some(sc) = comps.get("Script").and_then(|v| v.as_object()) {
             let source = sc.get("source").and_then(|v| v.as_str()).unwrap_or("");
@@ -582,3 +585,9 @@ pub extern "C" fn body_frame(i: usize) -> u32 {
 pub extern "C" fn camera_x() -> f32 { with_world(|w| w.camera.x) }
 #[no_mangle]
 pub extern "C" fn camera_y() -> f32 { with_world(|w| w.camera.y) }
+
+/// Box half-extents of entity i's collider (0,0 if it's a circle). For debug drawing / editor.
+#[no_mangle]
+pub extern "C" fn body_hw(i: usize) -> f32 { with_world(|w| w.body_of(i as u32).map(|b| b.hw)).unwrap_or(0.0) }
+#[no_mangle]
+pub extern "C" fn body_hh(i: usize) -> f32 { with_world(|w| w.body_of(i as u32).map(|b| b.hh)).unwrap_or(0.0) }

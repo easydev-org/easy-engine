@@ -97,6 +97,16 @@ pub struct Body {
     pub tag: String,   // e.g. "player", "coin", "wall"
     pub dynamic: bool, // moves under velocity (true) or static (false)
     pub solid: bool,   // blocks movement of dynamic bodies
+    /// Box half-extents. If both > 0 the collider is an axis-aligned box, else a circle of `radius`.
+    pub hw: Scalar,
+    pub hh: Scalar,
+}
+
+impl Body {
+    pub fn circle(radius: Scalar, tag: &str, dynamic: bool, solid: bool) -> Body {
+        Body { radius, tag: tag.into(), dynamic, solid, hw: 0.0, hh: 0.0 }
+    }
+    pub fn is_box(&self) -> bool { self.hw > 0.0 && self.hh > 0.0 }
 }
 
 /// A collision event recorded this tick: (a, b, a_tag, b_tag). The host exposes these to scripts.
@@ -106,6 +116,66 @@ pub struct Contact {
     pub b: Entity,
     pub a_tag: String,
     pub b_tag: String,
+}
+
+/// Compute the separator (normal nx,ny and penetration depth) to push body `a` out of body `b`.
+/// Returns None when they don't overlap. Handles circle-circle, circle-box, and box-box (AABB).
+/// The normal points from b toward a (the direction a should move).
+fn resolve_push(a: &Body, pa: Vec2, b: &Body, pb: Vec2) -> Option<(Scalar, Scalar, Scalar)> {
+    match (a.is_box(), b.is_box()) {
+        (false, false) => {
+            // circle vs circle
+            let min = a.radius + b.radius;
+            let d = pa.dist(pb);
+            if d < min && d > 0.0001 {
+                Some(((pa.x - pb.x) / d, (pa.y - pb.y) / d, min - d))
+            } else if d <= 0.0001 {
+                Some((1.0, 0.0, min))
+            } else { None }
+        }
+        (false, true) => {
+            // circle a vs box b: clamp circle center to the box, push along the closest point
+            let closest = Vec2::new(
+                pa.x.clamp(pb.x - b.hw, pb.x + b.hw),
+                pa.y.clamp(pb.y - b.hh, pb.y + b.hh),
+            );
+            let d = pa.dist(closest);
+            if d > 0.0001 {
+                if d < a.radius {
+                    Some(((pa.x - closest.x) / d, (pa.y - closest.y) / d, a.radius - d))
+                } else { None }
+            } else {
+                // center inside the box: push out along the nearest face
+                let dxl = pa.x - (pb.x - b.hw);
+                let dxr = (pb.x + b.hw) - pa.x;
+                let dyt = pa.y - (pb.y - b.hh);
+                let dyb = (pb.y + b.hh) - pa.y;
+                let m = dxl.min(dxr).min(dyt).min(dyb);
+                if m == dxl { Some((-1.0, 0.0, dxl + a.radius)) }
+                else if m == dxr { Some((1.0, 0.0, dxr + a.radius)) }
+                else if m == dyt { Some((0.0, -1.0, dyt + a.radius)) }
+                else { Some((0.0, 1.0, dyb + a.radius)) }
+            }
+        }
+        (true, false) => {
+            // box a vs circle b: symmetric to circle-box, normal points from b toward a
+            resolve_push(b, pb, a, pa).map(|(nx, ny, p)| (-nx, -ny, p))
+        }
+        (true, true) => {
+            // AABB vs AABB on each axis
+            let dx = pa.x - pb.x;
+            let dy = pa.y - pb.y;
+            let ox = (a.hw + b.hw) - dx.abs();
+            let oy = (a.hh + b.hh) - dy.abs();
+            if ox > 0.0 && oy > 0.0 {
+                if ox < oy {
+                    Some((if dx < 0.0 { -1.0 } else { 1.0 }, 0.0, ox))
+                } else {
+                    Some((0.0, if dy < 0.0 { -1.0 } else { 1.0 }, oy))
+                }
+            } else { None }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -301,7 +371,8 @@ impl World {
             }
         }
 
-        // 3. collisions: dynamic circle vs solid circle -> push out; record contact
+        // 3. collisions: dynamic body vs solid/other -> push out along the minimal axis; record contact.
+        //    Supports circle-circle, circle-box, box-box (AABB).
         self.contacts.clear();
         let n = self.bodies.len();
         for i in 0..n {
@@ -316,24 +387,10 @@ impl World {
                 let (eb, bb) = (self.bodies[j].0, self.bodies[j].1.clone());
                 let pa = self.world_pos(ea);
                 let pb = self.world_pos(eb);
-                let min = ba.radius + bb.radius;
-                let d = pa.dist(pb);
-                if d < min && d > 0.0001 {
-                    // push the dynamic body out along the normal
-                    let nx = (pa.x - pb.x) / d;
-                    let ny = (pa.y - pb.y) / d;
-                    let push = min - d;
+                if let Some((nx, ny, push)) = resolve_push(&ba, pa, &bb, pb) {
                     if let Some(t) = self.transform_mut(ea) {
-                        // push in LOCAL space (parent offset is constant, so world moves by the same delta)
                         t.pos = Vec2::new(t.pos.x + nx * push, t.pos.y + ny * push);
                     }
-                    self.contacts.push(Contact {
-                        a: ea,
-                        b: eb,
-                        a_tag: ba.tag.clone(),
-                        b_tag: bb.tag.clone(),
-                    });
-                } else if d <= 0.0001 {
                     self.contacts.push(Contact { a: ea, b: eb, a_tag: ba.tag.clone(), b_tag: bb.tag.clone() });
                 }
             }
@@ -365,7 +422,7 @@ mod tests {
     use super::*;
 
     fn body(radius: Scalar, tag: &str, dynamic: bool) -> Body {
-        Body { radius, tag: alloc::string::ToString::to_string(tag), dynamic, solid: !dynamic }
+        Body { radius, tag: alloc::string::ToString::to_string(tag), dynamic, solid: !dynamic, hw: 0.0, hh: 0.0 }
     }
 
     #[test]
@@ -552,5 +609,40 @@ mod tests {
             frame: 0, frames: 1, fps: 10.0, frame_time: 0.0 });
         for _ in 0..10 { w.step(0.1); }
         assert_eq!(w.sprite(e).unwrap().frame, 0);
+    }
+
+    fn box_body(hw: Scalar, hh: Scalar, tag: &str) -> Body {
+        Body { radius: 0.0, tag: alloc::string::ToString::to_string(tag), dynamic: false, solid: true, hw, hh }
+    }
+
+    #[test]
+    fn circle_pushed_out_of_box() {
+        let mut w = World::new();
+        let p = w.spawn();
+        // circle radius 10 at (0,0), overlapping a 40x40 box centered at (15,0)
+        w.attach_transform(p, Transform { pos: Vec2::new(0.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(p, body(10.0, "player", true));
+        let b = w.spawn();
+        w.attach_transform(b, Transform { pos: Vec2::new(15.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(b, box_body(20.0, 20.0, "wall"));
+        w.step(1.0 / 60.0);
+        // player pushed left (negative x) out of the box's left face
+        assert!(w.transform(p).unwrap().pos.x < 0.0, "pushed left, got {}", w.transform(p).unwrap().pos.x);
+        assert!(w.contacts.iter().any(|c| c.a_tag == "player" && c.b_tag == "wall"));
+    }
+
+    #[test]
+    fn box_vs_box_separates_on_smallest_axis() {
+        let mut w = World::new();
+        let a = w.spawn();
+        // dynamic box 10x10 centered at (0,0), static box 10x10 at (5,0): overlap mostly on x
+        w.attach_transform(a, Transform { pos: Vec2::new(0.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(a, Body { radius: 0.0, tag: "a".into(), dynamic: true, solid: false, hw: 10.0, hh: 10.0 });
+        let b = w.spawn();
+        w.attach_transform(b, Transform { pos: Vec2::new(5.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(b, box_body(10.0, 10.0, "b"));
+        w.step(1.0 / 60.0);
+        // pushed on x (smaller overlap), toward negative
+        assert!(w.transform(a).unwrap().pos.x < 0.0);
     }
 }
