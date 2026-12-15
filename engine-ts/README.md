@@ -103,3 +103,5 @@ native/NDK host. Production bundles ship with external source maps (`npm run bun
 
 - Rendering is PixiJS (WebGL/WebGPU). The engine is a thin data + lifecycle layer over it.
 - Determinism/replay is not a goal here; use `engine-core` if you need it.
+
+<!-- PR verification: exercises pull_request CI trigger + perf-trend independence from main cache -->
