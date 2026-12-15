@@ -24,9 +24,15 @@ export class Ui {
     }
     get themeRef() { return this.theme; }
     /** Begin a UI pass: reset the pool cursor. Call once per frame before widgets. */
-    begin() { this.cursor = 0; this.clicks = []; this.drawZ = 0; }
+    begin() { this.cursor = 0; this.clicks = []; this.drawZ = 0; this.focusables = []; }
     /** End a UI pass: hide any pooled entities not used this frame. */
     end() {
+        // keyboard focus navigation: Tab cycles focus through the widgets drawn this frame
+        if (this.keyPressed('Tab') && this.focusables.length > 0) {
+            const i = this.focused ? this.focusables.indexOf(this.focused) : -1;
+            const next = this.focusables[(i + 1) % this.focusables.length];
+            this.focused = next;
+        }
         for (let i = this.cursor; i < this.pool.length; i++) {
             const e = this.pool[i];
             if (e.sprite) {
@@ -55,6 +61,24 @@ export class Ui {
     }
     /** Monotonic draw order: each primitive called later draws on top, regardless of explicit z. */
     zOf(base) { return this.zBase + (base ?? 0) * 0 + this.drawZ++; }
+    /** Is a keyboard key pressed this frame (one-shot)? */
+    keyPressed(...names) {
+        for (const k of this.input.pressedKeys)
+            if (names.includes(k))
+                return true;
+        return false;
+    }
+    /** Programmatically focus a widget by id (keyboard nav / tests). */
+    focus(id) { this.focused = id; }
+    /** The currently focused widget id (or undefined). */
+    get focusedId() { return this.focused; }
+    /** Ids of focusable widgets drawn this frame. */
+    get focusOrder() { return this.focusables.slice(); }
+    /** Register a focusable widget id (draw order) and whether it currently has keyboard focus. */
+    focusWidget(id) {
+        this.focusables.push(id);
+        return this.focused === id;
+    }
     // ---- primitives ----
     rect(x, y, w, h, o = {}) {
         const e = this.next();
@@ -154,8 +178,12 @@ export class Ui {
         const p = this.input.pointer;
         const over = p.x >= x - 6 && p.x <= x + w + 6 && p.y >= y - 6 && p.y <= y + h + 6;
         const id = o.id ?? `slider@${x},${y}`;
-        if (over && p.down)
+        const focused = this.focusWidget(id);
+        // click focuses the slider
+        if (over && p.down) {
             this.activeSlider = id;
+            this.focused = id;
+        }
         let v = value;
         if (this.activeSlider === id && p.pressed) {
             const t = Math.max(0, Math.min(1, (p.x - x) / w));
@@ -165,6 +193,17 @@ export class Ui {
         }
         if (!p.pressed && this.activeSlider === id)
             this.activeSlider = undefined;
+        // keyboard: Left/Right (or Down/Up) adjust by step when focused
+        if (focused) {
+            const stepK = o.step && o.step > 0 ? o.step : (max - min) / 20;
+            if (this.keyPressed('ArrowRight', 'ArrowUp'))
+                v = Math.min(max, v + stepK);
+            else if (this.keyPressed('ArrowLeft', 'ArrowDown'))
+                v = Math.max(min, v - stepK);
+            if (o.step && o.step > 0 && (this.keyPressed('ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown')))
+                v = Math.round(v / o.step) * o.step;
+            v = Math.max(min, Math.min(max, v));
+        }
         const t = max <= min ? 0 : (v - min) / (max - min);
         // track
         this.rect(x, y + h / 2 - 3, w, 6, { fill: 0x0d1117, radius: 3, z: o.z });
@@ -180,8 +219,11 @@ export class Ui {
         const p = this.input.pointer;
         const w = label ? size + 8 + label.length * 8 : size;
         const over = p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + size;
-        let v = checked;
+        const focused = this.focusWidget(o.id ?? `cb@${x},${y}`);
         if (over && p.down)
+            this.focused = o.id ?? `cb@${x},${y}`;
+        let v = checked;
+        if ((over && p.down) || (focused && this.keyPressed(' ', 'Enter')))
             v = !checked;
         this.rect(x, y, size, size, { fill: v ? this.theme.primary : 0x0d1117, radius: 5, z: o.z });
         if (v)
@@ -196,13 +238,27 @@ export class Ui {
     dropdown(x, y, w, h, options, index, o = {}) {
         const id = o.id ?? `dd@${x},${y}`;
         const p = this.input.pointer;
+        const focused = this.focusWidget(id);
         const open = this.openDropdown === id;
         const over = p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
         let sel = index;
         if (over && p.down) {
             this.openDropdown = open ? undefined : id;
+            this.focused = id;
             this.clicks.push({ rect: { x, y, w, h }, pressed: true });
             return sel;
+        }
+        // keyboard: Enter/Space toggles open; Up/Down changes the selection (even when closed)
+        if (focused) {
+            if (this.keyPressed('Enter', ' ')) {
+                this.openDropdown = open ? undefined : id;
+            }
+            else if (this.keyPressed('ArrowDown', 'ArrowRight')) {
+                sel = (index + 1) % options.length;
+            }
+            else if (this.keyPressed('ArrowUp', 'ArrowLeft')) {
+                sel = (index - 1 + options.length) % options.length;
+            }
         }
         // header
         this.rect(x, y, w, h, { fill: 0x1a212b, radius: 6, z: o.z });
@@ -295,6 +351,12 @@ export class Ui {
     domValues = new Map();
     drawZ = 0;
     activeSlider;
+    /** ids of focusable widgets seen this frame (in draw order) */
+    focusables = [];
+    /** currently focused widget id (keyboard nav) */
+    focused;
+    /** pending focus change requested by Tab this frame (applied at end()) */
+    nextFocus = false;
     openDropdown;
     positionDomInput(el, x, y, w, h) {
         const canvas = this.input.canvasEl;

@@ -34,6 +34,8 @@ class UiDemo {
         this.ui.setScreen(W, H);
     }
     toggleLocale() { this.i18n.setLocale(this.i18n.locale === 'en' ? 'zh' : 'en'); }
+    get values() { return { hover: this.hover, loop: this.loop, quality: this.quality }; }
+    focusWidget(id) { this.ui.focus(id); }
     update(dt) {
         const ui = this.ui;
         ui.begin();

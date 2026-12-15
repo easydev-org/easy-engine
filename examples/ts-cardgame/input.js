@@ -9,6 +9,8 @@ export class Input {
     };
     /** resolved action names currently held (remappable via `bindings`) */
     keys = new Set();
+    /** keys pressed THIS frame (one-shot edges for widget keyboard nav); cleared in endFrame() */
+    pressedKeys = [];
     /** remappable key->action table (games can replace/remap) */
     bindings = new KeyBindings();
     /** the canvas this input is attached to (for DOM overlays like text inputs) */
@@ -69,6 +71,7 @@ export class Input {
         canvas.addEventListener('pointerup', release);
         canvas.addEventListener('pointercancel', release);
         addEventListener('keydown', (e) => {
+            this.pressedKeys.push(e.key);
             const action = this.bindings.actionFor(e.key);
             if (action) {
                 this.keys.add(action);
@@ -94,6 +97,7 @@ export class Input {
         p.up = false;
         if (!p.pressed)
             p.dragging = false;
+        this.pressedKeys.length = 0;
     }
     key(name) { return this.keys.has(name); }
 }

@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### UI-kit keyboard + touch operability
+- Canvas-drawn UI-kit widgets are now keyboard-operable (were pointer-only): a focus model in `Ui`
+  (Tab cycles focus; `focus(id)`/`focusedId`), slider adjusts with Arrow keys (step-aware), checkbox
+  toggles with Space/Enter, dropdown changes with Arrow keys and opens with Enter/Space. `Input` gained a
+  per-frame `pressedKeys` edge list for widget nav. Touch already flows through pointer events. e2e
+  `[uikit keyboard+touch]` asserts slider ArrowRight/Left, checkbox Space, dropdown ArrowDown, and a
+  `pointerType:'touch'` slider drag (0.60 -> 0.95).
+
 ### Editor keyboard + touch operability
 - The scene editor's canvas controls are now keyboard- and touch-operable: `p` places the palette entity
   at the cursor, `[`/`]` cycle the palette, `Delete` removes the selection, `Ctrl+Z`/`Ctrl+Y` undo/redo.

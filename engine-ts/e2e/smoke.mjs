@@ -436,6 +436,56 @@ async function main() {
       await page.close();
     }
 
+    // ---- UI-kit canvas widget keyboard + touch operability ----
+    {
+      console.log('\n[uikit keyboard+touch]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
+      await page.waitForFunction(() => window.__uidemo && window.__uidemo.values, null, { timeout: 8000 });
+      await page.click('canvas'); // ensure keydown reaches window
+
+      // slider: focus + ArrowRight increases, ArrowLeft decreases (step 0.05)
+      const hover0 = await page.evaluate(() => window.__uidemo.values.hover);
+      await page.evaluate(() => window.__uidemo.focusWidget('hover'));
+      await page.keyboard.press('ArrowRight'); await page.waitForTimeout(80);
+      const hover1 = await page.evaluate(() => window.__uidemo.values.hover);
+      ok(hover1 > hover0, `slider keyboard ArrowRight raises value (${hover0.toFixed(2)} -> ${hover1.toFixed(2)})`);
+      await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(80);
+      const hover2 = await page.evaluate(() => window.__uidemo.values.hover);
+      ok(hover2 < hover1, `slider keyboard ArrowLeft lowers value (${hover1.toFixed(2)} -> ${hover2.toFixed(2)})`);
+
+      // checkbox: focus + Space toggles
+      const loop0 = await page.evaluate(() => window.__uidemo.values.loop);
+      await page.evaluate(() => window.__uidemo.focusWidget('cb@48,304'));
+      await page.keyboard.press(' '); await page.waitForTimeout(80);
+      const loop1 = await page.evaluate(() => window.__uidemo.values.loop);
+      ok(loop1 === !loop0, `checkbox keyboard Space toggles (${loop0} -> ${loop1})`);
+
+      // dropdown: focus + ArrowDown changes selection
+      const q0 = await page.evaluate(() => window.__uidemo.values.quality);
+      await page.evaluate(() => window.__uidemo.focusWidget('quality'));
+      await page.keyboard.press('ArrowDown'); await page.waitForTimeout(80);
+      const q1 = await page.evaluate(() => window.__uidemo.values.quality);
+      ok(q1 !== q0, `dropdown keyboard ArrowDown changes selection (${q0} -> ${q1})`);
+
+      // touch: drag the slider with pointerType 'touch' and assert it moves
+      const geo = await page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); return { cw: c.width, ch: c.height, left: c.left, top: c.top }; });
+      const scr = (wx, wy) => ({ x: geo.left + (wx / 720) * geo.cw, y: geo.top + (wy / 560) * geo.ch });
+      const before = await page.evaluate(() => window.__uidemo.values.hover);
+      const s = scr(48 + 0.95 * 272, 278);
+      await page.evaluate(({ x, y }) => { const c = document.querySelector('canvas'); c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 11, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: 1 })); }, { x: s.x, y: s.y });
+      await page.waitForTimeout(60);
+      await page.evaluate(({ x, y }) => { const c = document.querySelector('canvas'); c.dispatchEvent(new PointerEvent('pointermove', { pointerId: 11, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: 1 })); }, { x: s.x, y: s.y });
+      await page.waitForTimeout(60);
+      await page.evaluate(({ x, y }) => { const c = document.querySelector('canvas'); c.dispatchEvent(new PointerEvent('pointerup', { pointerId: 11, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: 0 })); }, { x: s.x, y: s.y });
+      await page.waitForTimeout(150);
+      const after = await page.evaluate(() => window.__uidemo.values.hover);
+      ok(after > before + 0.05, `slider touch drag raises value (${before.toFixed(2)} -> ${after.toFixed(2)})`);
+
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
     // ---- accessibility: focusable DOM input + touch-target sizes + theme contrast ----
     {
       console.log('\n[accessibility]');

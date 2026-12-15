@@ -1180,3 +1180,11 @@ undo/redo (undo/redo now capture the live state so redo re-applies an undone pla
 `[editor keyboard+touch]` drives real keydowns (place count 2->3, Ctrl+Z 3->2, Ctrl+Y 2->3) and a
 `pointerType:'touch'` drag that moves the selected entity, plus Delete. `Input.setPointerCapture` is
 guarded so synthetic/expired pointer ids don't throw.
+
+### UI-kit keyboard + touch operability
+The canvas-drawn UI-kit widgets are keyboard-operable too (were pointer-only): `Ui` has a focus model
+(Tab cycles focus; `focus(id)`/`focusedId`/`focusOrder`), the slider adjusts with Arrow keys (step-aware),
+the checkbox toggles with Space/Enter, the dropdown changes with Arrow keys and opens with Enter/Space.
+`Input.pressedKeys` is a per-frame edge list for widget navigation. Touch already flows through pointer
+events. e2e `[uikit keyboard+touch]` drives real keydowns (slider ArrowRight/Left, checkbox Space,
+dropdown ArrowDown) and a `pointerType:'touch'` slider drag (0.60 -> 0.95).
