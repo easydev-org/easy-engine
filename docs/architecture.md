@@ -1038,3 +1038,11 @@ switching the engine to named imports lets esbuild tree-shake: prod bundle drops
 for the card game (~630–647KB across demos), verified to still boot + render + run with 0 console
 errors, and the minified card-game bundle screenshots a correct board (not blank). `bundle.sh` uses the
 ESM alias.
+
+### e2e: prod bundles are functionally verified, not just smoke-checked
+The dev cardgame/player interaction checks are factored into shared `driveCardgame`/`drivePlayer`
+helpers and run against **both** the unbundled dev page and the minified/tree-shaken `ts-cardgame-prod`
+/ `ts-player-prod` bundles: drag-play (board 0->1, mana spent), audio (unlocked + oscillator), scene
+load (7 entities), hero drag, and sprite-animation frame advance — so the production bundles are proven
+functionally equivalent to the dev pages. editor-prod/uikit-prod still get boot+canvas+zero-error
+checks. 34 e2e assertions total, all green in CI.

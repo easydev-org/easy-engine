@@ -48,6 +48,57 @@ async function loadDemo(browser, base, rel, wantGlobal) {
   return { page, errors };
 }
 
+
+// ---- reusable interaction drivers (used for BOTH dev pages and minified prod bundles) ----
+async function driveCardgame(page, errors, tag) {
+  await page.waitForFunction(() => window.__cardgame && window.__cardgame.g.player.hand.length >= 0, null, { timeout: 8000 });
+  const before = await page.evaluate(() => window.__cardgame.g.player.board.length);
+  const box = await page.evaluate(() => {
+    const g = window.__cardgame.g;
+    g.player.hand = [{ uid: 9001, name: 'Wolf', cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f }];
+    g.player.mana = 5; g.player.board = []; g.sel = undefined; g.drag = undefined;
+    const hp = g.handPos(1, 1);
+    const c = document.querySelector('canvas').getBoundingClientRect();
+    return { sx: hp.x, sy: hp.y, cw: c.width, ch: c.height, left: c.left, top: c.top };
+  });
+  const toScreen = (wx, wy) => ({ x: box.left + (wx / 640) * box.cw, y: box.top + (wy / 480) * box.ch });
+  const from = toScreen(box.sx, box.sy), to = toScreen(320, 250);
+  await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.waitForTimeout(60);
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 }); await page.waitForTimeout(40);
+  await page.mouse.move(to.x, to.y, { steps: 4 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(80);
+  const after = await page.evaluate(() => ({ board: window.__cardgame.g.player.board.length, mana: window.__cardgame.g.player.mana }));
+  ok(after.board === before + 1, `${tag} drag-play puts a minion on the board (${before} -> ${after.board})`);
+  ok(after.mana === 4, `${tag} mana spent on the played card (5 -> ${after.mana})`);
+  const audio = await page.evaluate(() => ({ unlocked: window.__cardgame.g.sfx.unlocked, oscs: window.__cardgame.g.sfx.lastOscillators }));
+  ok(audio.unlocked === true, `${tag} audio context unlocked by the gesture/sfx (unlocked=${audio.unlocked})`);
+  ok(audio.oscs >= 1, `${tag} playing a card synthesised audio (${audio.oscs} oscillator(s))`);
+  ok(errors.length === 0, `${tag} no console/page errors (${errors.length})`);
+  if (errors.length) console.error('   errors:', errors.slice(0, 5));
+}
+
+async function drivePlayer(page, errors, tag) {
+  await page.waitForFunction(() => window.__player && window.__player.count > 0, null, { timeout: 8000 });
+  const count = await page.evaluate(() => window.__player.count);
+  ok(count === 7, `${tag} scene loaded 7 entities (got ${count})`);
+  const box = await page.evaluate(() => {
+    const e = [...window.__player.game.world.iterate()].find((x) => x.name === 'hero');
+    const c = document.querySelector('canvas').getBoundingClientRect();
+    return { x: e.transform.pos.x, y: e.transform.pos.y, cw: c.width, ch: c.height, left: c.left, top: c.top };
+  });
+  const scr = (wx, wy) => ({ x: box.left + (wx / 800) * box.cw, y: box.top + (wy / 600) * box.ch });
+  const s0 = scr(box.x, box.y), s1 = scr(box.x + 90, box.y + 60);
+  await page.mouse.move(s0.x, s0.y); await page.mouse.down(); await page.waitForTimeout(60);
+  await page.mouse.move(s1.x, s1.y, { steps: 6 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(60);
+  const heroX = await page.evaluate(() => [...window.__player.game.world.iterate()].find((x) => x.name === 'hero').transform.pos.x);
+  ok(heroX - box.x > 60, `${tag} drag moves the hero in the played scene (${box.x} -> ${Math.round(heroX)})`);
+  const f0 = await page.evaluate(() => window.__player.frameOf('sparkle'));
+  await page.waitForTimeout(130);
+  const f1 = await page.evaluate(() => window.__player.frameOf('sparkle'));
+  ok(f0 >= 0 && f1 >= 0 && f0 !== f1, `${tag} animated sprite advances its frame (${f0} -> ${f1})`);
+  ok(errors.length === 0, `${tag} no console/page errors (${errors.length})`);
+  if (errors.length) console.error('   errors:', errors.slice(0, 5));
+}
+
 async function main() {
   const { server, port } = await serve(ROOT);
   const base = `http://127.0.0.1:${port}`;
@@ -59,31 +110,7 @@ async function main() {
     {
       console.log('\n[ts-cardgame]');
       const { page, errors } = await loadDemo(browser, base, 'ts-cardgame/index.html', '__cardgame');
-      await page.waitForFunction(() => window.__cardgame && window.__cardgame.g.player.hand.length >= 0, null, { timeout: 8000 });
-      const before = await page.evaluate(() => window.__cardgame.g.player.board.length);
-      // give a known cheap minion + mana so the drag is deterministic
-      const box = await page.evaluate(() => {
-        const g = window.__cardgame.g;
-        g.player.hand = [{ uid: 9001, name: 'Wolf', cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f }];
-        g.player.mana = 5; g.player.board = []; g.sel = undefined; g.drag = undefined;
-        const hp = g.handPos(1, 1);
-        const c = document.querySelector('canvas').getBoundingClientRect();
-        return { sx: hp.x, sy: hp.y, cw: c.width, ch: c.height, left: c.left, top: c.top };
-      });
-      const toScreen = (wx, wy) => ({ x: box.left + (wx / 640) * box.cw, y: box.top + (wy / 480) * box.ch });
-      const from = toScreen(box.sx, box.sy), to = toScreen(320, 250);
-      await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.waitForTimeout(60);
-      await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 }); await page.waitForTimeout(40);
-      await page.mouse.move(to.x, to.y, { steps: 4 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(80);
-      const after = await page.evaluate(() => ({ board: window.__cardgame.g.player.board.length, mana: window.__cardgame.g.player.mana }));
-      ok(after.board === before + 1, `drag-play puts a minion on the board (${before} -> ${after.board})`);
-      ok(after.mana === 4, `mana spent on the played card (5 -> ${after.mana})`);
-      // audio: playing the card calls sfx.play('play') -> AudioContext created + oscillators made
-      const audio = await page.evaluate(() => ({ unlocked: window.__cardgame.g.sfx.unlocked, oscs: window.__cardgame.g.sfx.lastOscillators, muted: window.__cardgame.g.sfx.muted }));
-      ok(audio.unlocked === true, `audio context unlocked by the gesture/sfx (unlocked=${audio.unlocked})`);
-      ok(audio.oscs >= 1, `playing a card synthesised audio (${audio.oscs} oscillator(s))`);
-      ok(errors.length === 0, `no console/page errors (${errors.length})`);
-      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await driveCardgame(page, errors, '[cardgame]');
       await page.close();
     }
 
@@ -114,27 +141,7 @@ async function main() {
     {
       console.log('\n[ts-player]');
       const { page, errors } = await loadDemo(browser, base, 'ts-player/player.html', '__player');
-      await page.waitForFunction(() => window.__player && window.__player.count > 0, null, { timeout: 8000 });
-      const count = await page.evaluate(() => window.__player.count);
-      ok(count === 7, `scene loaded 7 entities (got ${count})`);
-      const box = await page.evaluate(() => {
-        const e = [...window.__player.game.world.iterate()].find((x) => x.name === 'hero');
-        const c = document.querySelector('canvas').getBoundingClientRect();
-        return { x: e.transform.pos.x, y: e.transform.pos.y, cw: c.width, ch: c.height, left: c.left, top: c.top };
-      });
-      const scr = (wx, wy) => ({ x: box.left + (wx / 800) * box.cw, y: box.top + (wy / 600) * box.ch });
-      const s0 = scr(box.x, box.y), s1 = scr(box.x + 90, box.y + 60);
-      await page.mouse.move(s0.x, s0.y); await page.mouse.down(); await page.waitForTimeout(60);
-      await page.mouse.move(s1.x, s1.y, { steps: 6 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(60);
-      const heroX = await page.evaluate(() => [...window.__player.game.world.iterate()].find((x) => x.name === 'hero').transform.pos.x);
-      ok(heroX - box.x > 60, `drag moves the hero in the played scene (${box.x} -> ${Math.round(heroX)})`);
-      // sprite-strip animation: the sparkle entity must advance its frame over time
-      const f0 = await page.evaluate(() => window.__player.frameOf('sparkle'));
-      await page.waitForTimeout(130); // ~1.3 frames at 10fps, avoids aliasing a full 4-frame cycle
-      const f1 = await page.evaluate(() => window.__player.frameOf('sparkle'));
-      ok(f0 >= 0 && f1 >= 0 && f0 !== f1, `animated sprite advances its frame (${f0} -> ${f1})`);
-      ok(errors.length === 0, `no console/page errors (${errors.length})`);
-      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await drivePlayer(page, errors, '[player]');
       await page.close();
     }
 
@@ -176,16 +183,27 @@ async function main() {
       await page.close();
     }
 
-    // ---- production bundles: each minified, self-contained build boots and runs ----
+    // ---- production bundles: minified/tree-shaken builds are functionally equivalent to dev ----
     {
       console.log('\n[production bundles (esbuild minified, no import map)]');
-      const prod = [
-        ['ts-cardgame-prod', '__cardgame'],
-        ['ts-editor-prod', '__editor'],
-        ['ts-player-prod', '__player'],
-        ['ts-uikit-prod', '__uidemo'],
-      ];
-      for (const [dir, global] of prod) {
+      // cardgame-prod: full interaction (drag-play + audio)
+      {
+        const { page, errors } = await loadDemo(browser, base, 'ts-cardgame-prod/index.html', '__cardgame');
+        const booted = await page.evaluate(() => window.__cardgame !== undefined);
+        ok(booted, 'ts-cardgame-prod: booted');
+        await driveCardgame(page, errors, '[cardgame-prod]');
+        await page.close();
+      }
+      // player-prod: full interaction (load scene, drag, animation frames)
+      {
+        const { page, errors } = await loadDemo(browser, base, 'ts-player-prod/index.html', '__player');
+        const booted = await page.evaluate(() => window.__player !== undefined);
+        ok(booted, 'ts-player-prod: booted');
+        await drivePlayer(page, errors, '[player-prod]');
+        await page.close();
+      }
+      // editor-prod / uikit-prod: boot + canvas + zero errors (no shared driver)
+      for (const [dir, global] of [['ts-editor-prod', '__editor'], ['ts-uikit-prod', '__uidemo']]) {
         const { page, errors } = await loadDemo(browser, base, `${dir}/index.html`, global);
         const booted = await page.evaluate((g) => window[g] !== undefined, global);
         const hasCanvas = await page.evaluate(() => document.querySelectorAll('canvas').length > 0);
