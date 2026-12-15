@@ -1136,3 +1136,9 @@ the old key stops), and that save -> page reload -> the world is restored at the
 - `e2e/perf-gate.mjs` + checked-in `perf/budget.json`: a real budget gate (not a one-off) — median/p95
   per-step time for 2000 entities x 600 frames vs baseline x 2.5 margin, plus a dt-hitch clamp check.
   Wired into CI before the e2e; verified it fails on a tightened budget and passes when restored.
+
+### Internationalization
+- `src/i18n.ts`: `I18n` with base-locale fallback + {placeholder} interpolation + runtime `setLocale` and
+  onChange listeners; 11 unit tests. The UI-kit demo has an EN/中文 toggle; e2e `[i18n]` asserts the title
+  localizes (UI kit -> 界面套件) and the locale flips en->zh. So localization is exercised end-to-end, not
+  just as a pure module.

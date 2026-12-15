@@ -333,6 +333,22 @@ async function main() {
       await page.close();
     }
 
+    // ---- i18n: language toggle switches the localized title ----
+    {
+      console.log('\n[i18n]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
+      await page.waitForFunction(() => window.__uidemo && typeof window.__uidemo.titleText === 'function', null, { timeout: 8000 });
+      const before = await page.evaluate(() => ({ locale: window.__uidemo.locale, title: window.__uidemo.titleText() }));
+      ok(before.locale === 'en' && /UI kit/.test(before.title), `starts in English (${JSON.stringify(before)})`);
+      await page.evaluate(() => window.__uidemo.toggleLocale());
+      const after = await page.evaluate(() => ({ locale: window.__uidemo.locale, title: window.__uidemo.titleText() }));
+      ok(after.locale === 'zh', `toggles to Chinese (locale ${after.locale})`);
+      ok(after.title !== before.title && /界面套件/.test(after.title), `title translated (${JSON.stringify(after.title)})`);
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
     // ---- production bundles: minified/tree-shaken builds are functionally equivalent to dev ----
     {
       console.log('\n[production bundles (esbuild minified, no import map)]');

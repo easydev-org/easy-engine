@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { I18n } from '../dist/i18n.js';
+
+const tables = {
+  en: { hello: 'Hello', greet: 'Hello, {name}!', only_en: 'EN only' },
+  zh: { hello: '你好', greet: '你好，{name}！' },
+};
+
+test('translates in the active locale', () => {
+  const i = new I18n({ tables, base: 'en', initial: 'zh' });
+  assert.equal(i.t('hello'), '你好');
+});
+
+test('falls back to base locale for missing keys', () => {
+  const i = new I18n({ tables, base: 'en', initial: 'zh' });
+  assert.equal(i.t('only_en'), 'EN only');
+});
+
+test('missing key returns the key itself', () => {
+  const i = new I18n({ tables, base: 'en' });
+  assert.equal(i.t('nope.missing'), 'nope.missing');
+});
+
+test('interpolates {placeholders}', () => {
+  const i = new I18n({ tables, base: 'en', initial: 'zh' });
+  assert.equal(i.t('greet', { name: '小明' }), '你好，小明！');
+  const j = new I18n({ tables, base: 'en' });
+  assert.equal(j.t('greet', { name: 'Ada' }), 'Hello, Ada!');
+});
+
+test('numeric and missing placeholder params', () => {
+  const i = new I18n({ tables: { en: { score: 'Score: {n} {unit}' } }, base: 'en' });
+  assert.equal(i.t('score', { n: 42 }), 'Score: 42 {unit}'); // unknown placeholder left intact
+});
+
+test('setLocale switches and validates', () => {
+  const i = new I18n({ tables, base: 'en' });
+  assert.equal(i.setLocale('zh'), true);
+  assert.equal(i.locale, 'zh');
+  assert.equal(i.setLocale('xx'), false, 'unknown locale rejected');
+  assert.equal(i.locale, 'zh', 'locale unchanged on reject');
+});
+
+test('setLocale notifies listeners; unsubscribe works', () => {
+  const i = new I18n({ tables, base: 'en' });
+  let seen = '';
+  const off = i.onChange((l) => { seen = l; });
+  i.setLocale('zh');
+  assert.equal(seen, 'zh');
+  off();
+  i.setLocale('en');
+  assert.equal(seen, 'zh', 'no notification after unsubscribe');
+});
+
+test('initial invalid locale falls back to base', () => {
+  const i = new I18n({ tables, base: 'en', initial: 'fr' });
+  assert.equal(i.locale, 'en');
+});
+
+test('has() checks active + base', () => {
+  const i = new I18n({ tables, base: 'en', initial: 'zh' });
+  assert.equal(i.has('hello'), true);
+  assert.equal(i.has('only_en'), true); // via base
+  assert.equal(i.has('nope'), false);
+});
+
+test('extend() adds/overrides strings', () => {
+  const i = new I18n({ tables, base: 'en' });
+  i.extend('en', { hello: 'Hi', added: 'New' });
+  assert.equal(i.t('hello'), 'Hi');
+  assert.equal(i.t('added'), 'New');
+});
+
+test('locales lists available tables', () => {
+  const i = new I18n({ tables, base: 'en' });
+  assert.deepEqual(i.locales.sort(), ['en', 'zh']);
+});

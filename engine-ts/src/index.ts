@@ -12,3 +12,4 @@ export * from './logic.js';
 export * from './save.js';
 export * from './bindings.js';
 export * from './a11y.js';
+export * from './i18n.js';

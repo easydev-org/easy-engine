@@ -38,6 +38,12 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Internationalization
+- **i18n** (`src/i18n.ts`): `I18n` string tables with base-locale fallback, {placeholder} interpolation,
+  runtime `setLocale` (+onChange listeners), `extend`/`has`. 11 unit tests. The UI-kit demo has a language
+  toggle (EN/中文); e2e `[i18n]` asserts the localized title switches (`easy-engine · UI kit` ->
+  `easy-engine · 界面套件`) and the locale flips en->zh. API snapshot -> 41 exports.
+
 ### Accessibility + performance budget
 - **a11y** (`src/a11y.ts`): WCAG 2.1 contrast math (`contrastRatio`/`meetsAA`), `relativeLuminance`,
   touch-target sizing (`MIN_TOUCH_TARGET = 44`, `meetsTouchTarget`). 10 unit tests incl. the real
