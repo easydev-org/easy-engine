@@ -1188,3 +1188,12 @@ the checkbox toggles with Space/Enter, the dropdown changes with Arrow keys and 
 `Input.pressedKeys` is a per-frame edge list for widget navigation. Touch already flows through pointer
 events. e2e `[uikit keyboard+touch]` drives real keydowns (slider ArrowRight/Left, checkbox Space,
 dropdown ArrowDown) and a `pointerType:'touch'` slider drag (0.60 -> 0.95).
+
+### Editor name input + wider WCAG contrast
+The editor's DOM name `<input>` is exercised end-to-end: e2e focuses it, commits a name via a real `input`
+event, asserts `selected.name` becomes "Boss", and that it survives export/serialize. Two real fixes came
+out of this: the inspector skips world interaction while a DOM input is focused (clicking the name field
+no longer deselects the entity), and `Ui.textInput` treats the focused field's value as authoritative.
+Contrast coverage widened (a11y tests 10 -> 14): `textDim/panel`, `white/primary` (AA normal),
+`white/primaryHi` (AA large), `danger/bg`, `good/bg` all meet their WCAG AA thresholds on the real
+DefaultTheme surfaces.

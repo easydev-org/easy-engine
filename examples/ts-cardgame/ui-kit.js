@@ -332,7 +332,7 @@ export class Ui {
             el.focus();
         // draw a backing rect (mostly hidden behind the DOM input)
         this.rect(x, y, w, h, { fill: 0x0d1117, radius: 6, z: o.z });
-        const cur = this.domValues.get(id) ?? value;
+        const cur = (document.activeElement === el) ? el.value : (this.domValues.get(id) ?? value);
         return cur;
     }
     /** Destroy a text input created by textInput when you no longer need it (e.g. panel closed). */

@@ -51,6 +51,30 @@ test('touch target uses 44px minimum', () => {
   assert.equal(meetsTouchTarget(100, 30), false);
 });
 
+test('secondary/dim text meets AA on panel (DefaultTheme)', () => {
+  const r = contrastRatio(DefaultTheme.textDim, DefaultTheme.panel);
+  assert.ok(meetsAA(DefaultTheme.textDim, DefaultTheme.panel), `textDim/panel ${r.toFixed(2)} < 4.5`);
+});
+
+test('primary-button white label meets AA (normal) on primary', () => {
+  const r = contrastRatio(0xffffff, DefaultTheme.primary);
+  assert.ok(meetsAA(0xffffff, DefaultTheme.primary), `white/primary ${r.toFixed(2)} < 4.5`);
+});
+
+test('primary-button white label meets AA-large on the hover/primaryHi surface', () => {
+  // primaryHi is a lighter hover surface: large-text threshold (3.0) applies to button labels
+  const r = contrastRatio(0xffffff, DefaultTheme.primaryHi);
+  assert.ok(meetsAA(0xffffff, DefaultTheme.primaryHi, true), `white/primaryHi large ${r.toFixed(2)} < 3.0`);
+  assert.ok(meetsAA(0xffffff, DefaultTheme.primaryHi, true));
+});
+
+test('danger and good status colors meet AA on bg', () => {
+  const rd = contrastRatio(DefaultTheme.danger, DefaultTheme.bg);
+  const rg = contrastRatio(DefaultTheme.good, DefaultTheme.bg);
+  assert.ok(meetsAA(DefaultTheme.danger, DefaultTheme.bg), `danger/bg ${rd.toFixed(2)} < 4.5`);
+  assert.ok(meetsAA(DefaultTheme.good, DefaultTheme.bg), `good/bg ${rg.toFixed(2)} < 4.5`);
+});
+
 test('UI-kit default buttons are large enough for touch', () => {
   // the ui-demo buttons are 40px tall; document the expectation that panels/buttons should aim >=44
   // (this test asserts the helper works; the e2e checks real rendered sizes)

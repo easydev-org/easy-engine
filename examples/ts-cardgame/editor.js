@@ -177,7 +177,8 @@ class Editor {
             }
         }
         // ---- world interaction (only when pointer is not over UI panels) ----
-        const overUi = (p.x >= panelX) || (p.x <= 8 && p.y >= palY - 4) || (p.y <= toolbarH) || this.ui.poiOverUi(p.x, p.y);
+        const typing = typeof document !== 'undefined' && document.activeElement && document.activeElement.tagName === 'INPUT';
+        const overUi = typing || (p.x >= panelX) || (p.x <= 8 && p.y >= palY - 4) || (p.y <= toolbarH) || this.ui.poiOverUi(p.x, p.y);
         if (p.down && !overUi) {
             if (this.tool === 'place') {
                 this.pushUndo();

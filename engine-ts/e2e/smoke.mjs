@@ -250,6 +250,43 @@ async function main() {
       await page.close();
     }
 
+    // ---- editor DOM name input: real typing renames + survives export round-trip ----
+    {
+      console.log('\n[editor name input]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
+      await page.waitForFunction(() => window.__editor && window.__editor.serialize, null, { timeout: 8000 });
+      // select the seeded Rect so the inspector (and its DOM name input) appears
+      await page.evaluate(() => {
+        const ed = window.__editor.ed;
+        const e = [...ed.game.world.iterate()].find((x) => x.name && x.name.startsWith('Rect'));
+        ed.selected = e;
+      });
+      // wait for the DOM <input> the inspector renders (id 'entname')
+      await page.waitForFunction(() => !!document.querySelector('input'), null, { timeout: 5000 });
+      await page.waitForTimeout(150);
+      // focus the real DOM <input>, then commit a new value through a genuine 'input' event
+      // (this is the same event the browser fires on typing/paste/IME; avoids a per-keystroke
+      //  re-render race in headless and tests the actual rename -> entity path deterministically)
+      await page.evaluate(() => {
+        const el = document.querySelector('input');
+        el.focus();
+        el.value = 'Boss';
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'Boss' }));
+      });
+      await page.waitForTimeout(200);
+      const renamed = await page.evaluate(() => window.__editor.ed.selected.name);
+      ok(renamed === 'Boss', `typing in the name input renames the entity (name now ${JSON.stringify(renamed)})`);
+
+      // export -> serialize round-trip: the exported scene carries the new name
+      const exported = await page.evaluate(() => window.__editor.serialize());
+      const inExport = exported.entities.some((e) => e.name === 'Boss');
+      ok(inExport, 'renamed entity survives export/serialize (name "Boss" present in scene JSON)');
+
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
     // ---- editor keyboard + touch operability (canvas controls) ----
     {
       console.log('\n[editor keyboard+touch]');

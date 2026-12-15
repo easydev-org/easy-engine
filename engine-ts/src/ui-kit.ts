@@ -339,7 +339,7 @@ export class Ui {
     if (over && p.down) el.focus();
     // draw a backing rect (mostly hidden behind the DOM input)
     this.rect(x, y, w, h, { fill: 0x0d1117, radius: 6, z: o.z });
-    const cur = this.domValues.get(id) ?? value;
+    const cur = (document.activeElement === el) ? el.value : (this.domValues.get(id) ?? value);
     return cur;
   }
 

@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Editor name input + wider contrast coverage
+- The editor's DOM name `<input>` is now driven end-to-end: e2e focuses it, commits a new name via a real
+  `input` event, asserts `selected.name` becomes "Boss", and that the rename survives export/serialize.
+  Fixed the inspector to skip world interaction while a DOM input is focused (clicking the name field no
+  longer deselects), and `textInput` now treats the focused field's value as authoritative.
+- Extended a11y contrast tests (now 14): textDim/panel, white/primary (AA normal), white/primaryHi (AA
+  large), danger/bg and good/bg all meet WCAG AA at their applicable thresholds.
+
 ### UI-kit keyboard + touch operability
 - Canvas-drawn UI-kit widgets are now keyboard-operable (were pointer-only): a focus model in `Ui`
   (Tab cycles focus; `focus(id)`/`focusedId`), slider adjusts with Arrow keys (step-aware), checkbox
