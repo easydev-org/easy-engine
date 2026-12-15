@@ -55,6 +55,18 @@ jobs:
       # Durable perf trend: history is COMMITTED to git (perf/history.jsonl), not kept in the volatile,
       # branch-scoped actions cache. A fresh runner / PR / post-eviction run starts from the committed
       # history via checkout, so the trailing-window median reflects genuine recent history.
+      - name: Prove perf-history comes from git (not a cache) on this fresh runner
+        working-directory: .
+        run: |
+          # There is no actions/cache step for perf/history.jsonl; on a fresh runner it can only come
+          # from the checkout. Assert: the file is git-tracked and the committed HEAD copy is identical
+          # to the working copy at this point (nothing restored it from a cache).
+          git ls-files --error-unmatch engine-ts/perf/history.jsonl >/dev/null || { echo "::error::history not git-tracked"; exit 1; }
+          git show HEAD:engine-ts/perf/history.jsonl > /tmp/committed_history.jsonl
+          if ! diff -q /tmp/committed_history.jsonl engine-ts/perf/history.jsonl; then echo "::error::history differs from committed HEAD (unexpected cache/restore)"; exit 1; fi
+          committed=$(wc -l < /tmp/committed_history.jsonl)
+          echo "perf/history.jsonl: git-tracked, $committed committed entries, identical to HEAD (fresh runner, no cache)"
+          test "$committed" -ge 3 || { echo "::error::fewer than seed entries ($committed)"; exit 1; }
       - name: Record committed perf-history depth
         id: perfbase
         run: echo "count=$(wc -l < perf/history.jsonl)" >> "$GITHUB_OUTPUT"
