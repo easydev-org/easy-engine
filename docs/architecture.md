@@ -970,3 +970,42 @@ Board renders (circular heroes with HP+Mana, rounded cards + cost gems, unafford
 Turn clear of the hand). Drag a minion to the table → played (board 0→1, mana 3→2); drag a ready
 minion onto the enemy hero → 2 damage (30→28); dashed arrow blue for spells, red over a valid enemy
 target. `tsc --noEmit` clean.
+
+## 33. engine-ts maturity: tests, UI kit, editor, player
+
+The TypeScript engine (`engine-ts/`) is now the primary path for UI-heavy games and is production-shaped:
+
+### Testing
+`engine-ts/test/*.test.mjs` — **40 node:test cases** over the pure modules:
+- types (clamp/lerp/dist/point-in/ease endpoints)
+- ecs (spawn/despawn/iterate/byTag/worldPos/parent-chain/clear, component helpers)
+- scene (serialize excludeTag, round-trip transform/sprite/text/tags/data, parent-by-index, keepTag)
+- tween (animate/delay/onDone/prop/cancel)
+- ui layout (layoutRow fit+shrink, columns, anchored, inset)
+- **cardrules** (opening draw, deck/uids, play gating, spell damage + death removal, heal cap, attack
+  hero/trade/exhausted, enemy turn, win/lose, hand removal, draw cap)
+CI (`build.yml`) gains a `typescript` job: `npm install` → `tsc --noEmit` → `tsc` → `node --test`.
+
+### Pure rules extracted
+Card-battle rules live in `cardrules.ts` (plain data, optional `Events` hooks), so they are testable
+and could be mirrored server-side. `cardbattle.ts` imports the shared `LIB`/`freshDeck`/types — the
+tested code is the shipped code.
+
+### UI kit
+`ui-kit.ts` immediate-mode widgets: button, panel, bar/hpBar, **slider, checkbox, dropdown, textInput
+(DOM overlay for IME/CJK)**, toast, modal. Monotonic draw order (later widgets on top). A showcase
+page (`ui-demo.html`) exercises all of them.
+
+### Editor + player (authoring → runtime loop)
+- `editor.ts`: palette place, select/drag, inspector (x/y/w/h/radius/z/alpha/**texture**/colour/text),
+  **editable name**, undo/redo, **import/export scene JSON**; loads the atlas for sprite frames.
+- `player.ts`: loads a scene JSON (`?scene=`) and runs it — drag to move, click to select. The editor's
+  export plays back in the player.
+
+### Robustness
+`Game.tick` wraps update/render in try/catch (+errorCount): one bad frame can't kill the rAF loop and
+freeze rendering (this bug was found and fixed while building the UI demo).
+
+### Build
+`engine-ts/build-demos.sh` — one command: typecheck, build, run 40 tests, assemble the shared runtime
+(compiled js + vendored pixi + atlas + scene.json) and publish all four demos + a landing page.

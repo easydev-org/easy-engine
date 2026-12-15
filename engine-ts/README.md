@@ -29,7 +29,8 @@ replays, server-parity) but is optional.
 | `audio.ts` | `Sfx` — WebAudio synth SFX (no asset files), unlocked on first gesture. |
 | `scene.ts` | `serialize`/`deserialize` (JSON round-trip, optional `excludeTag`/`keepTag`). |
 | `ui-kit.ts` | `Ui` immediate-mode widgets: button, panel, bar/hpBar, slider, checkbox, dropdown, textInput (DOM overlay), toast, modal. |
-| `cardbattle.ts` | A full Hearthstone-style duel (the flagship demo). |
+| `cardrules.ts` | Pure card-battle rules (no Pixi/DOM) — deck, mana, attack, spells, turns, winner. Unit-tested. |
+| `cardbattle.ts` | A full Hearthstone-style duel (the flagship demo), built on `cardrules`. |
 | `editor.ts` | Visual scene editor. |
 | `ui-demo.ts` | UI-kit showcase. |
 | `player.ts` | Scene player: loads a scene JSON (exported by the editor) and runs it. Closes the editor->play loop. |
@@ -63,7 +64,7 @@ game.start({
 npm install
 npm run typecheck          # tsc --noEmit
 npm run build              # emit to dist/
-npm test                   # node:test over the pure modules (26 tests)
+npm test                   # node:test over the pure modules (40 tests)
 npm run ci                 # typecheck + build + test
 ```
 
