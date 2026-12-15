@@ -1,0 +1,46 @@
+#!/bin/bash
+# Build engine-ts and assemble every browser demo into examples/, sharing one compiled runtime +
+# vendored PixiJS + atlas. One command reproduces all published demos.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"          # engine-ts/
+ROOT="$(cd "$HERE/.." && pwd)"                  # repo root
+OUT="$ROOT/examples"
+
+cd "$HERE"
+echo "[1/4] typecheck + build"
+npx tsc --noEmit
+rm -rf dist && npx tsc
+
+echo "[2/4] assemble shared demo runtime"
+DEMO="$HERE/demo"
+rm -rf "$DEMO" && mkdir -p "$DEMO"
+cp dist/*.js "$DEMO"/
+cp node_modules/pixi.js/dist/pixi.mjs "$DEMO/pixi.mjs"
+cp index.html player.html editor.html ui-demo.html "$DEMO"/
+cp scene.json "$DEMO"/ 2>/dev/null || true
+# atlas (reuse the Rust engine's atlas assets if present)
+if [ -f "$ROOT/dist/assets/atlas.json" ]; then
+  cp "$ROOT/dist/assets/atlas.json" "$ROOT/dist/assets/atlas.png" "$DEMO"/
+fi
+
+echo "[3/4] run unit tests"
+node --test "test/*.test.mjs"
+
+echo "[4/4] publish demos -> examples/"
+publish() { # name, keep-files... ; copies demo/* then removes files not needed
+  local name="$1"; shift
+  local dir="$OUT/$name"
+  rm -rf "$dir" && mkdir -p "$dir"
+  cp -r "$DEMO"/* "$dir"/
+  for f in "$@"; do rm -f "$dir/$f"; done
+}
+publish ts-cardgame editor.html ui-demo.html player.html player.js scene.json
+publish ts-editor    ui-demo.html player.html player.js scene.json
+publish ts-uikit     editor.html player.html player.js index.html scene.json
+publish ts-player    editor.html ui-demo.html index.html
+cp "$OUT/ts-engine-index.html" "$OUT/ts-engine-index.html" 2>/dev/null || true
+
+echo
+echo "done. demos:"
+for d in ts-cardgame ts-editor ts-uikit ts-player; do echo "  examples/$d"; done
+echo "  examples/ts-engine-index.html (landing)"
