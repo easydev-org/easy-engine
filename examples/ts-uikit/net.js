@@ -78,7 +78,12 @@ export class NetClient {
             return;
         const base = this.opts.baseBackoffMs ?? 500;
         const cap = this.opts.maxBackoffMs ?? 30000;
-        const delay = Math.min(cap, base * Math.pow(2, this.attempt));
+        let delay = Math.min(cap, base * Math.pow(2, this.attempt));
+        const jitter = this.opts.jitter ?? 0;
+        if (jitter > 0) {
+            const rng = this.opts.rng ?? Math.random;
+            delay = delay * (1 - Math.min(0.999, jitter) * rng());
+        }
         this.attempt++;
         this.clearRetry();
         this.retryTimer = this.sched.setTimeout(() => { this.retryTimer = undefined; this.connect(); }, delay);

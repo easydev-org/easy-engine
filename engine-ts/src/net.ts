@@ -34,6 +34,11 @@ export interface NetOptions {
   baseBackoffMs?: number;
   /** backoff cap in ms (default 30000) */
   maxBackoffMs?: number;
+  /** jitter fraction [0,1): the delay is multiplied by (1 - jitter*rng()) to de-synchronise clients
+   * (default 0 = no jitter). Use ~0.2-0.5 in practice. */
+  jitter?: number;
+  /** RNG for jitter in [0,1) — injectable for deterministic tests (default Math.random) */
+  rng?: () => number;
 }
 
 export class NetClient {
@@ -104,7 +109,12 @@ export class NetClient {
     if (!this.opts.autoReconnect || this.intentionallyClosed) return;
     const base = this.opts.baseBackoffMs ?? 500;
     const cap = this.opts.maxBackoffMs ?? 30000;
-    const delay = Math.min(cap, base * Math.pow(2, this.attempt));
+    let delay = Math.min(cap, base * Math.pow(2, this.attempt));
+    const jitter = this.opts.jitter ?? 0;
+    if (jitter > 0) {
+      const rng = this.opts.rng ?? Math.random;
+      delay = delay * (1 - Math.min(0.999, jitter) * rng());
+    }
     this.attempt++;
     this.clearRetry();
     this.retryTimer = this.sched.setTimeout(() => { this.retryTimer = undefined; this.connect(); }, delay);

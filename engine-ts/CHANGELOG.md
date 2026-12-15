@@ -38,6 +38,15 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Inspector labels localized + NetClient backoff jitter
+- The editor inspector's numeric field labels (Radius / Alpha / Size / Text Z) are now localized
+  (en/zh/ar/ja/de) alongside the previously localized modal/toast/inspector strings. e2e asserts they
+  render in zh (圆角/透明度/字号/文字层级) on the dev page and [editor-prod] minified bundle.
+- NetClient backoff gains optional **jitter** (`jitter` fraction + injectable `rng`) to de-synchronise
+  reconnecting clients; 0 = exact exponential (unchanged default). +4 unit tests: jitter=0 exact, jitter
+  reduces by up to jitter*delay (deterministic rng), never negative/zero and stays bounded, and jitter
+  respects maxBackoffMs cap. Unit tests 144 -> 148.
+
 ### Complete editor + player localization (modals, toasts, confirmations)
 - The editor's remaining user-facing strings are localized across en/zh/ar/ja/de: import/export modal
   titles + hint, Copy/Close/Load buttons, the "Copied to clipboard" / "Imported N entities" / "New scene" /

@@ -1275,6 +1275,11 @@ new scene / placed X via keyboard), parse-error prefix, and inspector labels are
 (en/zh/ar/ja/de); the player's save (`Saved slot "{slot}"`) and rebind (`Rebound {action} to {keys}`)
 confirmations are localized with RTL direction. e2e asserts these on the dev pages and the editor's modal
 strings on `[editor-prod]`.
+The editor inspector's remaining numeric labels (Radius/Alpha/Size/Text Z) are localized too, asserted in zh
+on the dev page and `[editor-prod]`. NetClient backoff gains optional **jitter** (`jitter` fraction +
+injectable `rng`) to de-synchronise reconnecting clients, with 0 = exact exponential (unchanged); +4 unit
+tests cover jitter=0 exactness, the reduction bound, non-negativity/boundedness, and cap compliance.
+- 148 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 
 ### CI triggers: push AND pull_request (perf-trend independence verified on a PR)
