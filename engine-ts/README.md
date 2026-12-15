@@ -84,7 +84,9 @@ Stable public API (semver-minor changes backward compatible): `ecs` (`World`/`En
 `game` (`Game` incl. `fitStage`/`watchResize`), `logic` (`accumulatorSteps`/`advanceFrame`/`runStepLoop`/
 `fitScale`), `audio` (`Sfx`). The demo files (`cardbattle`/`editor`/`player`/`ui-demo`) are examples, not
 API. Resize: mount the stage wrapper and call `game.watchResize(stage)`; it fits the canvas to the viewport
-on resize/orientationchange. Scene persistence beyond JSON (localStorage/backends) is application-level.
+on resize/orientationchange. Persistence: `save.ts` SaveManager stores a versioned envelope to localStorage (or a MemoryStorage shim) with
+`migrate()` for format upgrades. This API is guarded by a public-surface snapshot test
+(`test/api-surface.json`); run `node e2e/update-api-surface.mjs` after an intentional API change.
 
 ## Platform scope
 

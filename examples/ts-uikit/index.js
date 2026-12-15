@@ -9,4 +9,5 @@ export * from './audio.js';
 export * from './scene.js';
 export * from './ui-kit.js';
 export * from './logic.js';
+export * from './save.js';
 //# sourceMappingURL=index.js.map

@@ -1095,3 +1095,18 @@ Robustness tests added (`test/robustness.test.mjs`, +7 -> 71 total): `fitScale` 
 lookups O(1); a 1-second dt hitch clamped to ~6 steps instantly; a 10000-frame accumulator stability
 check. `Game.fitStage`/`Game.watchResize` were added and all four demos now use them; the e2e resizes the
 viewport and asserts the stage rescales (scale(1.5) -> scale(0.75)) with zero errors.
+
+### Persistence (versioned saves) + enforced API surface
+- `save.ts`: `SaveManager` (slots over a `StorageLike`; `MemoryStorage` for tests/SSR, `localStorage` in
+  the browser) writes a versioned envelope `{v, kind:'easy-engine-save', savedAt, scene, state?}`.
+  `load` runs `migrate()` which upgrades legacy v0 saves (`data` -> `scene`) to the current `SAVE_VERSION`,
+  **rejects newer/unknown versions** instead of mis-reading, and returns undefined on corrupt JSON.
+  `loadInto` rebuilds the world with an optional `keepTag` (e.g. UI) preserved. Covers scene+small state
+  persistence beyond raw scene JSON. 11 tests (round-trip, state, slot isolation, excludeTag/keepTag,
+  v0->v1 migration, newer-version rejection, junk rejection, corrupt-JSON resilience).
+- `test/api-surface.test.mjs` + `test/api-surface.json`: enumerates the exports of `dist/index.js` and
+  compares against a checked-in snapshot; adding/removing a public export fails the test (breaking-change
+  detection), enforcing the stability contract rather than just documenting it. Regenerate intentionally
+  with `node e2e/update-api-surface.mjs`. Verified enforcement: dropping `Game` from the snapshot fails
+  the test; restored snapshot passes.
+  engine-ts unit tests: 71 -> 83 (all green in CI).
