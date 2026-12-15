@@ -38,6 +38,11 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Verified end-to-end
+- The **scene player** now uses `SaveManager` (auto-restores a saved slot on load; `save/clearSave/hasSave`)
+  and `Input.rebind` (movement via named actions). e2e asserts: rebinding `right` to `l` moves the hero
+  while the old key stops working, and save -> page reload -> world restored (hero at saved coords).
+
 ### Changed
 - Root README now declares **engine-ts** the shipped/primary engine; the Rust `engine-core` + wasm
   examples are marked **legacy/archived** (`legacy/README.md` + per-dir `LEGACY.md`), still built in CI as

@@ -1,11 +1,14 @@
 // Scene player: load a scene JSON (exported by the editor) and run it. Closes the editor->play loop.
 // URL: player.html?scene=my-scene.json (defaults to scene.json). Renders sprites/shapes/text, loads
-// an atlas if present, and supports basic interaction (drag to move any entity, click to select shows
-// its name). This is a minimal *runtime* — games extend it with their own update logic.
+// an atlas if present, and supports basic interaction (drag to move any entity, click to select).
+// Demonstrates the persistence + remappable-input layers: it saves/restores a named slot and lets you
+// rebind movement keys at runtime.
 import { Game } from './game.js';
 import { deserialize, type SceneJSON } from './scene.js';
+import { SaveManager, defaultStorage } from './save.js';
 
 const W = 800, H = 600;
+const SLOT = 'player-scene';
 
 async function main() {
   const game = await Game.create({ width: W, height: H, background: '#0f141b' });
@@ -19,6 +22,8 @@ async function main() {
     await game.renderer.loadAtlas('./' + atlas.image, atlas.frames);
   } catch { /* no atlas */ }
 
+  const savemgr = new SaveManager(defaultStorage());
+
   // scene from ?scene= or scene.json
   const param = new URLSearchParams(location.search).get('scene') || 'scene.json';
   let scene: SceneJSON;
@@ -28,35 +33,60 @@ async function main() {
     document.getElementById('stage')!.innerHTML = `<pre style="color:#f66;padding:20px">Failed to load ${param}: ${err}</pre>`;
     return;
   }
-  const ents = deserialize(game.world, scene);
+  // restore a previously saved slot (persistence), else load the fetched scene
+  const restored = savemgr.loadInto(SLOT, game.world);
+  if (!restored) deserialize(game.world, scene);
 
-  // simple runtime: drag any entity; click selects (title shows name)
-  let sel: typeof ents[number] | undefined;
+  let sel: { name?: string; transform: { pos: { x: number; y: number } } } | undefined;
   let dragging = false, dx = 0, dy = 0;
+  const hero = () => [...game.world.iterate()].find((e) => e.name === 'hero');
+
   const label = document.getElementById('hint')!;
-  label.textContent = `Loaded ${ents.length} entities from ${param} — drag to move, click to select`;
+  label.textContent = (restored ? `Restored saved slot "${SLOT}"` : `Loaded ${game.world.count()} entities from ${param}`) +
+    ' — drag to move · arrows/WASD move the hero';
+
+  // remappable input: "left/right/up/down" default to arrows+WASD; a key rebound via __player.rebind()
+  // drives the same action. We move the hero by held actions each frame.
+  const SPEED = 160;
 
   game.start({
     hitTest: (x, y) => game.hitTestPoint(x, y),
-    update: () => {
+    update: (dt) => {
+      // keyboard-driven hero movement via action names (remappable)
+      const h = hero();
+      if (h) {
+        const s = dt * SPEED; // dt is in seconds (fixedStep)
+        if (game.input.action('left')) h.transform.pos.x -= s;
+        if (game.input.action('right')) h.transform.pos.x += s;
+        if (game.input.action('up')) h.transform.pos.y -= s;
+        if (game.input.action('down')) h.transform.pos.y += s;
+      }
       const p = game.input.pointer;
       if (p.down) {
         const hit = game.hitTestPoint(p.x, p.y);
-        sel = hit as typeof ents[number] | undefined;
+        sel = hit as typeof sel;
         if (sel) { dx = p.x - sel.transform.pos.x; dy = p.y - sel.transform.pos.y; dragging = true; }
       }
       if (p.pressed && dragging && sel) { sel.transform.pos.x = p.x - dx; sel.transform.pos.y = p.y - dy; }
       if (p.up) dragging = false;
     },
   });
+
   (window as unknown as { __player: unknown }).__player = {
     get count() { return game.world.count(); },
     get selected() { return sel?.name; },
-    /** current animation frame of the named entity (for tests) */
-    frameOf(name: string) { const e = [...game.world.iterate()].find(x => x.name === name); return e?.sprite?.frame ?? -1; },
-    /** replace the running scene with a serialized one (round-trip test / hot-load) */
+    frameOf(name: string) { const e = [...game.world.iterate()].find((x) => x.name === name); return e?.sprite?.frame ?? -1; },
     loadScene(json: unknown) { deserialize(game.world, json as never); return game.world.count(); },
+    // persistence
+    save() { return savemgr.save(SLOT, game.world, { excludeTag: 'ui', state: { savedBy: 'player' } }).savedAt; },
+    hasSave() { return savemgr.has(SLOT); },
+    clearSave() { savemgr.clear(SLOT); },
+    // input remapping
+    rebind(action: string, keys: string[]) { game.input.rebind(action, keys); },
+    actionHeld(action: string) { return game.input.action(action); },
+    heroX() { return hero()?.transform.pos.x ?? -1; },
+    heroY() { return hero()?.transform.pos.y ?? -1; },
     game,
   };
 }
-main().catch(e => { console.error(e); document.body.innerHTML = `<pre style="color:#f66;padding:20px">${e}</pre>`; });
+main().catch((e) => { console.error(e); document.body.innerHTML = `<pre style="color:#f66;padding:20px">${e}</pre>`; });

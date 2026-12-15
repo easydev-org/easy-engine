@@ -78,6 +78,8 @@ async function driveCardgame(page, errors, tag) {
 
 async function drivePlayer(page, errors, tag) {
   await page.waitForFunction(() => window.__player && window.__player.count > 0, null, { timeout: 8000 });
+  // the player restores a saved slot on load; clear it and reload the base scene for determinism
+  await page.evaluate(() => { try { window.__player.clearSave(); } catch {} });
   const count = await page.evaluate(() => window.__player.count);
   ok(count === 7, `${tag} scene loaded 7 entities (got ${count})`);
   const box = await page.evaluate(() => {
@@ -208,6 +210,55 @@ async function main() {
       console.log('\n[ts-player]');
       const { page, errors } = await loadDemo(browser, base, 'ts-player/player.html', '__player');
       await drivePlayer(page, errors, '[player]');
+      await page.close();
+    }
+
+    // ---- persistence + input remapping (real demo paths) ----
+    {
+      console.log('\n[persistence + remap]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-player/player.html', '__player');
+      await page.waitForFunction(() => window.__player, null, { timeout: 8000 });
+      // start from a clean slot + known hero position
+      await page.evaluate(() => { window.__player.clearSave(); });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__player && window.__player.count > 0, null, { timeout: 8000 });
+
+      // (a) rebind 'right' to a letter not otherwise bound, then press it -> hero moves right
+      const x0 = await page.evaluate(() => window.__player.heroX());
+      await page.evaluate(() => window.__player.rebind('right', ['l']));
+      // focus the canvas so keydown reaches the window listener
+      await page.click('canvas');
+      await page.keyboard.down('l'); await page.waitForTimeout(350); await page.keyboard.up('l');
+      await page.waitForTimeout(60);
+      const x1 = await page.evaluate(() => window.__player.heroX());
+      ok(x1 > x0 + 5, `rebound key 'l' drives 'right' (heroX ${Math.round(x0)} -> ${Math.round(x1)})`);
+
+      // old key (ArrowRight) is now unbound -> should NOT move
+      const y0 = await page.evaluate(() => window.__player.heroX());
+      await page.keyboard.down('ArrowRight'); await page.waitForTimeout(250); await page.keyboard.up('ArrowRight');
+      await page.waitForTimeout(60);
+      const y1 = await page.evaluate(() => window.__player.heroX());
+      ok(Math.abs(y1 - y0) < 2, `old key ArrowRight no longer bound (Δ ${(y1 - y0).toFixed(1)})`);
+
+      // (b) move hero to a distinctive spot, save, reload the page, assert restored from storage
+      const target = await page.evaluate(() => {
+        const e = [...window.__player.game.world.iterate()].find((x) => x.name === 'hero');
+        e.transform.pos.x = 123; e.transform.pos.y = 234;
+        window.__player.save();
+        return { x: e.transform.pos.x, y: e.transform.pos.y, has: window.__player.hasSave() };
+      });
+      ok(target.has === true, 'SaveManager persisted a slot');
+
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__player && window.__player.count > 0, null, { timeout: 8000 });
+      const restored = await page.evaluate(() => ({ x: window.__player.heroX(), y: window.__player.heroY() }));
+      ok(Math.abs(restored.x - 123) < 1 && Math.abs(restored.y - 234) < 1,
+        `world restored from save after reload (hero ${Math.round(restored.x)},${Math.round(restored.y)})`);
+
+      // cleanup so later runs start fresh
+      await page.evaluate(() => window.__player.clearSave());
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
       await page.close();
     }
 

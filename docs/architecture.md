@@ -1124,3 +1124,7 @@ viewport and asserts the stage rescales (scale(1.5) -> scale(0.75)) with zero er
   rules — the public surface is exactly `index.ts` exports / `test/api-surface.json`, enforced in CI;
   saved-game compatibility is governed by `SAVE_VERSION` + `migrate()`. `package.json` bumped 0.1.0 -> 0.2.0.
   engine-ts unit tests: 83 -> 91 (all green).
+The persistence and remap layers are now exercised **through a real demo**, not just in isolation: the
+scene player uses `SaveManager` (auto-restore a slot on load) and `Input.rebind` (movement by named
+actions). The e2e `[persistence + remap]` block asserts a rebind changes which key drives `right` (and
+the old key stops), and that save -> page reload -> the world is restored at the saved coordinates.
