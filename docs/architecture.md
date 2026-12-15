@@ -267,3 +267,51 @@ one simulated second) so releases can't silently rot.
 2. **Editor document model** (CRDT framework vs custom op-log) — collab + phone editing; biggest
    schedule risk.
 3. **Android min API / Vulkan-only** — phase 2, device coverage.
+
+## 10. Scripting layer: Luau (decided) — and its wasm feasibility status
+
+**Decision:** the game-scripting tier is **Luau** (Roblox's Lua dialect). Engine stays Rust; Luau is
+how designers write gameplay (`on collide → score += 1`). Rationale: it is the only option that
+makes **edit-and-see-it-run in the browser / on a phone** real (no compile step), which is the core
+product promise. Rust-as-script (compiling every edit) cannot hot-reload in a browser.
+
+### The real feasibility question: can Luau run inside a browser wasm module?
+
+This is load-bearing and was **tested**, not assumed. Findings so far (in the dev pod):
+
+1. **Host (native) Luau works.** `mlua` 0.12 with `features=["luau","vendored"]` builds and runs on
+   x86_64: `luau sum(1..10) = 55`.
+2. **`wasm32-unknown-unknown` fails outright.** Luau is C++ and needs a C/C++ runtime (string.h,
+   exceptions); `unknown-unknown` has no libc. `mlua` documents that Luau on wasm needs a **WASI C
+   runtime**.
+3. **`wasm32-wasip1` gets very close:** with the system WASI sysroot (clang 21 + wasi-libc +
+   libc++ wasm headers) the *entire Luau C++ sources compile*. The remaining blocker is the C++
+   **exception runtime**: `libc++abi.a` for WASI from the distro packages leaves `__cxa_throw` /
+   `__cxa_allocate_exception` **undefined** (WASI builds are typically without exceptions), and
+   Luau's parser uses `throw`/`try`.
+
+### What this means for the architecture (important)
+
+Browsers do **not** natively run WASI. So "Luau inside the web engine" has two viable shapes, both
+of which keep the crate boundary clean:
+
+- **(A) Luau compiled to wasm with a WASI shim.** Build Luau (via `mlua`) for `wasm32-wasip1` using
+  the **official wasi-sdk** (which ships exception-capable libc++/libc++abi, unlike the distro
+  package), then provide the small set of WASI imports Luau actually touches (clock, random, fd for
+  `print`) from JS. The Luau VM becomes a wasm module the Rust core (also wasm) links or calls.
+- **(B) Run the scripting VM in a separate wasm instance / worker**, driven by the same message
+  boundary as the renderer. Decouples the C++/exception toolchain from the core wasm.
+
+Either way the **engine core stays pure Rust/wasm**; Luau is a bounded, replaceable "script VM"
+component — same adapter philosophy as the renderer (§2a).
+
+### Open risk (be explicit)
+
+The exception-enabled WASI libc++ toolchain is the crux. If official wasi-sdk 25 does not link a
+Luau that uses `throw`, the fallback is **(C) a Luau build with exceptions disabled**: Luau's
+parser `throw`s can be replaced by abort/error-return in a vendored patch (Roblox itself ships
+Luau without C++ exceptions in several targets). This is a known, bounded patch, not a rewrite.
+
+**Status:** host Luau proven; wasm build in progress (official wasi-sdk). The product decision
+(Luau) does not change; only the wasm packaging is being pinned down.
+
