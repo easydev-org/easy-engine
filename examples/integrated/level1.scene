@@ -1,27 +1,38 @@
--- Scene in the declarative-Lua DSL (option A). Texture names map to frames in assets/atlas.json.
+-- Playable scene: WASD/arrows move the player; touching a coin "collects" it via the Script.
 prefab("Coin", {
-  Sprite = { texture = "coin", w = 32, h = 32 },
-  Script = { update = [[ local vx = get_vx(e); if vx == 0 then set_vx(e, 40) end ]] },
+  Transform = { x = 0, y = 0 },
+  Sprite = { texture = "coin", w = 28, h = 28 },
+  Body = { radius = 14, tag = "coin", dynamic = false },
+  Script = { update = [[
+    if touching(e, "player") then
+      -- collected: hide by shrinking to zero (a real build would despawn)
+      set_scale(e, 0)
+    end
+  ]] },
 })
 
 scene("level1", function()
   entity("player", {
-    Transform = { x = 100, y = 200, vx = 60 },
+    Transform = { x = 100, y = 240 },
     Sprite = { texture = "hero", w = 40, h = 40 },
-    Script = { update = [[ set_vx(e, get_vx(e) + dt * 20) ]] },
+    Body = { radius = 20, tag = "player", dynamic = true },
+    PlayerController = {},
+  })
+  entity("wall1", {
+    Transform = { x = 400, y = 240 },
+    Sprite = { texture = "crate", w = 64, h = 64 },
+    Body = { radius = 40, tag = "wall", dynamic = false, solid = true },
   })
   entity("gem", {
-    Transform = { x = 240, y = 120 },
+    Transform = { x = 300, y = 120 },
     Sprite = { texture = "gem", w = 32, h = 32 },
+    Body = { radius = 16, tag = "gem", dynamic = false },
   })
-  entity("crate", {
-    Transform = { x = 500, y = 300 },
-    Sprite = { texture = "crate", w = 40, h = 40 },
-  })
-  entity("coin1", { from = "Coin", Transform = { x = 320, y = 120 } })
-  entity("coin2", { from = "Coin", Transform = { x = 420, y = 300 } })
+  entity("coin1", { from = "Coin", Transform = { x = 320, y = 200 } })
+  entity("coin2", { from = "Coin", Transform = { x = 320, y = 300 } })
   entity("slime", {
-    Transform = { x = 150, y = 360 },
+    Transform = { x = 540, y = 240 },
     Sprite = { texture = "slime", w = 36, h = 36 },
+    Body = { radius = 18, tag = "slime", dynamic = false },
   })
 end)

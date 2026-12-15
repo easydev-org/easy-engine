@@ -454,3 +454,37 @@ counter lets a client ignore its own echo); swapping in a CRDT later keeps this 
 ### 13.4 Deployment
 - Static editor on `:8080` (Service `pixi-2d`), doc server on `:8090` (Service `easy-doc`), both
   exposed via the infra caddy (`<port>--<svc>.sandbox.<node-ip>.nip.io`). Pod stays as-is.
+
+## 14. Playable components, real CRDT, and the release pipeline
+
+### 14.1 Gameplay components (playable)
+`engine-core` gained `Input`, `Body` (circle collider + tag + dynamic/solid) and `Contact`, with two
+systems in `step()`: **input → player velocity** (the `controlled` entity) and **circle collision
+resolution** (dynamic vs solid, pushes out, records contacts). DSL components:
+`Body { radius, tag, dynamic, solid }` and `PlayerController {}`; host fns `set_input(l,r,u,d,a)`,
+`touching(e, tag)`, `set_scale(e, s)`. So a scene is now **playable**: WASD moves the player, and a
+coin's `Script` hides itself when `touching(e,"player")`. Verified: pressing Right moved the player
+x 100→214 in a real browser; a native desktop run moved it 100→240 in 1 s.
+
+### 14.2 Real CRDT (Yjs) — replacing last-write-wins
+The doc is now a **Yjs `Y.Text`**; a minimal WebSocket relay (`yjs-server.cjs`) applies and fans out
+Yjs updates. The textarea binds with a **minimal-diff** sync (common prefix/suffix) so two editors
+typing at once **merge** instead of clobbering. Verified: A appends `--edit-from-A`, B appends
+`--edit-from-B` concurrently → both peers converge with **both** lines (not one). This is genuine
+CRDT convergence; the prior whole-doc POST was last-write-wins.
+
+### 14.3 Release pipeline (three targets, one core)
+`scripts/release.sh` builds all three from the same `engine-core`:
+- **Web**: `integrated.wasm` (wasm32-wasip1) + atlas + editor → serve statically (primary target).
+- **Desktop**: the same core compiled **natively**; `examples/desktop-smoke` runs it headless and
+  asserts the sim (tick=60, player.x=240). A windowed desktop host (winit+wgpu) is the phase-2 shell.
+- **Android**: `engine-core` builds for `aarch64-linux-android` (verified rlib). A runnable APK adds
+  an NDK-linked NativeActivity+wgpu host; the *core* — the deterministic sim — is what this proves
+  ships unchanged.
+
+All three building from one core is the §5 claim, now mechanical (`./scripts/release.sh`).
+
+### 14.4 Status
+Playable scene, concurrent editing, and a three-target release script — the phase-1 loop is closed
+end to end. Remaining product work: real despawn (vs set_scale), animation frames, a windowed
+desktop/Android host, and a CRDT-aware scene diff (currently the whole text re-parses on change).

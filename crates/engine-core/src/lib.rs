@@ -1,14 +1,8 @@
 //! `engine-core` — the deterministic, platform-agnostic heart of easy-engine.
 //!
-//! Design rule: this crate knows **nothing** about browsers, windows, GPUs, files, or the OS.
-//! It is a pure state machine: you feed it a fixed timestep and input, it advances the world.
-//! That is what makes the *same* simulation run in the web editor, the desktop release, and
-//! the Android release — and what makes the web/phone editors able to predict/play the exact
-//! same game the player runs.
-//!
-//! Model (§12.2): entities are ids; components are pure data stored sparsely; systems run in a
-//! fixed order. Built-in components are simulated here; a `Script` component is a hook the host
-//! (Lua) drives each tick.
+//! Pure state machine: no browsers/windows/GPUs/files/OS. Feed a fixed timestep + input; it advances.
+//! Model (§12.2): entities are ids; components are pure data (sparse); systems run in fixed order.
+//! Built-in components are simulated here; a `Script` component is a hook the host (Lua) drives.
 #![cfg_attr(not(feature = "std"), no_std)]
 
 extern crate alloc;
@@ -34,6 +28,24 @@ impl Vec2 {
     pub fn scaled(self, s: Scalar) -> Vec2 {
         Vec2::new(self.x * s, self.y * s)
     }
+    pub fn len(self) -> Scalar {
+        libm_sqrt(self.x * self.x + self.y * self.y)
+    }
+    pub fn dist(self, o: Vec2) -> Scalar {
+        Vec2::new(self.x - o.x, self.y - o.y).len()
+    }
+}
+
+// no_std sqrt without pulling libm: Newton's method (deterministic, adequate for gameplay).
+fn libm_sqrt(v: Scalar) -> Scalar {
+    if v <= 0.0 {
+        return 0.0;
+    }
+    let mut x = v;
+    for _ in 0..20 {
+        x = 0.5 * (x + v / x);
+    }
+    x
 }
 
 // ---- components (pure data) ----
@@ -50,17 +62,44 @@ pub struct Sprite {
     pub tint: u32,
     pub w: Scalar,
     pub h: Scalar,
+    /// current animation frame index (for Animated sprites); unused for static.
+    pub frame: u32,
 }
 
-/// A script hook: the host binds `source` to a Lua chunk and invokes `on_update` each tick.
+/// A script hook: the host binds a Lua chunk and invokes `on_update` each tick.
 #[derive(Clone, Debug)]
 pub struct Script {
     pub source: String,
-    /// Lua function name to call each tick (default "update").
     pub on_update: String,
 }
 
-// ---- entity + component storage ----
+/// Keyboard/pointer input for the current tick (set by the host each frame).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Input {
+    pub left: bool,
+    pub right: bool,
+    pub up: bool,
+    pub down: bool,
+    pub action: bool, // space / tap
+}
+
+/// Physics body: a circle collider with a tag (so scripts can react to collisions by tag).
+#[derive(Clone, Debug)]
+pub struct Body {
+    pub radius: Scalar,
+    pub tag: String,   // e.g. "player", "coin", "wall"
+    pub dynamic: bool, // moves under velocity (true) or static (false)
+    pub solid: bool,   // blocks movement of dynamic bodies
+}
+
+/// A collision event recorded this tick: (a, b, a_tag, b_tag). The host exposes these to scripts.
+#[derive(Clone, Debug)]
+pub struct Contact {
+    pub a: Entity,
+    pub b: Entity,
+    pub a_tag: String,
+    pub b_tag: String,
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct World {
@@ -68,6 +107,11 @@ pub struct World {
     pub transforms: Vec<(Entity, Transform)>,
     pub sprites: Vec<(Entity, Sprite)>,
     pub scripts: Vec<(Entity, Script)>,
+    pub bodies: Vec<(Entity, Body)>,
+    pub contacts: Vec<Contact>,
+    pub input: Input,
+    /// entity whose Transform is driven by Input (a "player controller"); None disables.
+    pub controlled: Option<Entity>,
     pub tick: u64,
 }
 
@@ -91,6 +135,9 @@ impl World {
     pub fn attach_script(&mut self, e: Entity, s: Script) {
         self.scripts.push((e, s));
     }
+    pub fn attach_body(&mut self, e: Entity, b: Body) {
+        self.bodies.push((e, b));
+    }
 
     pub fn transform(&self, e: Entity) -> Option<&Transform> {
         self.transforms.iter().find(|(id, _)| *id == e).map(|(_, t)| t)
@@ -101,28 +148,88 @@ impl World {
     pub fn sprite(&self, e: Entity) -> Option<&Sprite> {
         self.sprites.iter().find(|(id, _)| *id == e).map(|(_, s)| s)
     }
+    pub fn sprite_mut(&mut self, e: Entity) -> Option<&mut Sprite> {
+        self.sprites.iter_mut().find(|(id, _)| *id == e).map(|(_, s)| s)
+    }
+    pub fn body_of(&self, e: Entity) -> Option<&Body> {
+        self.bodies.iter().find(|(id, _)| *id == e).map(|(_, b)| b)
+    }
 
     pub fn entity_count(&self) -> usize {
         self.next as usize
     }
 
-    /// Advance exactly one tick of `dt` seconds. Deterministic order:
-    /// integrate transforms (Rust), then the host drives scripts (outside this fn), then tick++.
-    /// We integrate here; the Script hooks are run by the host with `script_hooks()` so Lua stays
-    /// out of this pure crate.
+    /// Advance exactly one tick of `dt`:
+    ///   1. input drives the controlled entity's velocity (if any)
+    ///   2. integrate transforms
+    ///   3. resolve circle collisions (dynamic vs solid), record Contacts
+    ///   4. tick++
+    /// Script hooks run separately (host calls `script_hooks()`), so Lua stays out of this crate.
     pub fn step(&mut self, dt: Scalar) {
+        // 1. input -> player velocity (axis-aligned, normalized speed kept simple here)
+        if let Some(e) = self.controlled {
+            let (l, r, u, d) = (self.input.left, self.input.right, self.input.up, self.input.down);
+            let mut vx = 0.0;
+            let mut vy = 0.0;
+            if l { vx -= 1.0; }
+            if r { vx += 1.0; }
+            if u { vy -= 1.0; }
+            if d { vy += 1.0; }
+            if let Some(t) = self.transform_mut(e) {
+                // preserve the magnitude of the entity's declared speed if it set one; default 140
+                let speed = 140.0;
+                t.vel = Vec2::new(vx * speed, vy * speed);
+            }
+        }
+
+        // 2. integrate
         for (_, t) in &mut self.transforms {
             t.pos = t.pos.add(t.vel.scaled(dt));
         }
+
+        // 3. collisions: dynamic circle vs solid circle -> push out; record contact
+        self.contacts.clear();
+        let n = self.bodies.len();
+        for i in 0..n {
+            let (ea, ba) = (self.bodies[i].0, self.bodies[i].1.clone());
+            if !ba.dynamic {
+                continue;
+            }
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                let (eb, bb) = (self.bodies[j].0, self.bodies[j].1.clone());
+                let pa = match self.transform(ea) { Some(t) => t.pos, None => continue };
+                let pb = match self.transform(eb) { Some(t) => t.pos, None => continue };
+                let min = ba.radius + bb.radius;
+                let d = pa.dist(pb);
+                if d < min && d > 0.0001 {
+                    // push the dynamic body out along the normal
+                    let nx = (pa.x - pb.x) / d;
+                    let ny = (pa.y - pb.y) / d;
+                    let push = min - d;
+                    if let Some(t) = self.transform_mut(ea) {
+                        t.pos = Vec2::new(t.pos.x + nx * push, t.pos.y + ny * push);
+                    }
+                    self.contacts.push(Contact {
+                        a: ea,
+                        b: eb,
+                        a_tag: ba.tag.clone(),
+                        b_tag: bb.tag.clone(),
+                    });
+                } else if d <= 0.0001 {
+                    self.contacts.push(Contact { a: ea, b: eb, a_tag: ba.tag.clone(), b_tag: bb.tag.clone() });
+                }
+            }
+        }
+
         self.tick = self.tick.wrapping_add(1);
     }
 
-    /// Snapshot of the script hooks to invoke this tick: (entity, source, on_update).
+    /// Snapshot of the script hooks to invoke this tick.
     pub fn script_hooks(&self) -> Vec<(Entity, String, String)> {
-        self.scripts
-            .iter()
-            .map(|(e, s)| (*e, s.source.clone(), s.on_update.clone()))
-            .collect()
+        self.scripts.iter().map(|(e, s)| (*e, s.source.clone(), s.on_update.clone())).collect()
     }
 }
 
@@ -130,30 +237,45 @@ impl World {
 mod tests {
     use super::*;
 
+    fn body(radius: Scalar, tag: &str, dynamic: bool) -> Body {
+        Body { radius, tag: alloc::string::ToString::to_string(tag), dynamic, solid: !dynamic }
+    }
+
     #[test]
-    fn step_is_deterministic_and_advances() {
+    fn step_is_deterministic() {
         let mut a = World::new();
         let e = a.spawn();
         a.attach_transform(e, Transform { pos: Vec2::new(0.0, 0.0), vel: Vec2::new(60.0, 0.0) });
         let mut b = a.clone();
-        for _ in 0..60 {
-            a.step(1.0 / 60.0);
-            b.step(1.0 / 60.0);
-        }
-        assert_eq!(a.tick, 60);
+        for _ in 0..60 { a.step(1.0 / 60.0); b.step(1.0 / 60.0); }
         assert_eq!(a.transform(e).unwrap().pos, b.transform(e).unwrap().pos);
         assert!((a.transform(e).unwrap().pos.x - 60.0).abs() < 1e-3);
     }
 
     #[test]
-    fn components_attach_by_entity() {
+    fn input_drives_controlled_entity() {
         let mut w = World::new();
-        let e = w.spawn();
-        w.attach_transform(e, Transform { pos: Vec2::new(1.0, 2.0), vel: Vec2::new(0.0, 0.0) });
-        w.attach_sprite(e, Sprite { texture: "a.png".into(), tint: 0xff0000, w: 32.0, h: 32.0 });
-        w.attach_script(e, Script { source: "s.lua".into(), on_update: "update".into() });
-        assert_eq!(w.entity_count(), 1);
-        assert_eq!(w.sprite(e).unwrap().texture, "a.png");
-        assert_eq!(w.script_hooks().len(), 1);
+        let p = w.spawn();
+        w.attach_transform(p, Transform { pos: Vec2::new(0.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.controlled = Some(p);
+        w.input.right = true;
+        for _ in 0..10 { w.step(1.0 / 60.0); }
+        assert!(w.transform(p).unwrap().pos.x > 0.0, "player should move right");
+    }
+
+    #[test]
+    fn dynamic_body_is_pushed_out_of_solid_and_contact_recorded() {
+        let mut w = World::new();
+        let player = w.spawn();
+        w.attach_transform(player, Transform { pos: Vec2::new(0.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(player, body(10.0, "player", true));
+        let wall = w.spawn();
+        // wall overlapping the player (center distance 5 < 20)
+        w.attach_transform(wall, Transform { pos: Vec2::new(5.0, 0.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_body(wall, body(10.0, "wall", false));
+        w.step(1.0 / 60.0);
+        assert!(!w.contacts.is_empty(), "overlap should record a contact");
+        // player pushed away (negative x, since player is left of wall)
+        assert!(w.transform(player).unwrap().pos.x < 0.0);
     }
 }

@@ -4,7 +4,7 @@
 //! tick: Rust integrates transforms, then each entity's Script `update(e, dt)` runs in Lua. JS reads
 //! the world and draws it with PixiJS.
 
-use engine_core::{Script, Sprite, Transform, Vec2, World};
+use engine_core::{Body, Input, Script, Sprite, Transform, Vec2, World};
 use mlua::{Lua, Variadic};
 // wasm32-wasip1 here is single-threaded. Use plain statics with unsafe access (no thread_local,
 // whose init path was hanging under wasip1's std). Sound because the module is single-threaded.
@@ -54,6 +54,26 @@ fn make_lua() -> Lua {
         with_world(|w| { if let Some(t) = w.transform_mut(e) { t.vel.x = v as f32; } });
         Ok(())
     }).unwrap());
+    // input: host calls set_input(l,r,u,d,action) each frame
+    let _ = lua.globals().set("set_input", lua.create_function(|_, (l, r, u, d, a): (bool, bool, bool, bool, bool)| {
+        with_world(|w| { w.input = Input { left: l, right: r, up: u, down: d, action: a }; });
+        Ok(())
+    }).unwrap());
+    // contact query: did entity e this tick touch anything tagged `tag`?
+    let _ = lua.globals().set("touching", lua.create_function(|_, (e, tag): (u32, String)| {
+        Ok(with_world(|w| w.contacts.iter().any(|c| (c.a == e || c.b == e) && (c.a_tag == tag || c.b_tag == tag))))
+    }).unwrap());
+    // scale an entity's sprite (s=0 hides it). Keeps the Texture; just resizes.
+    let _ = lua.globals().set("set_scale", lua.create_function(|_, (e, s): (u32, f64)| {
+        with_world(|w| {
+            if let Some(sp) = w.sprite_mut(e) {
+                // store scale in frame field? no: multiply w/h toward 0/1 by using base sizes cached.
+                sp.w = (sp.w * s as f32).max(0.0);
+                sp.h = (sp.h * s as f32).max(0.0);
+            }
+        });
+        Ok(())
+    }).unwrap());
     let _ = lua.globals().set("print", lua.create_function(|_, args: Variadic<mlua::Value>| {
         let mut buf = String::new();
         for (k, v) in args.iter().enumerate() { if k > 0 { buf.push('\t'); } buf.push_str(&v.to_string()?); }
@@ -101,7 +121,7 @@ pub extern "C" fn load_scene(p: *const u8, len: usize) -> i64 {
             let tint: u64 = s.get("tint").unwrap_or(0xffffff);
             let sw: f32 = s.get("w").unwrap_or(32.0);
             let sh: f32 = s.get("h").unwrap_or(32.0);
-            with_world(|w| w.attach_sprite(e, Sprite { texture, tint: tint as u32, w: sw, h: sh }));
+            with_world(|w| w.attach_sprite(e, Sprite { texture, tint: tint as u32, w: sw, h: sh, frame: 0 }));
         }
         if let Ok(sc) = comps.get::<mlua::Table>("Script") {
             let on_update: String = sc.get("on_update").unwrap_or_else(|_| "update".into());
@@ -113,6 +133,16 @@ pub extern "C" fn load_scene(p: *const u8, len: usize) -> i64 {
                 }
             }
             with_world(|w| w.attach_script(e, Script { source: String::new(), on_update }));
+        }
+        if let Ok(b) = comps.get::<mlua::Table>("Body") {
+            let radius: f32 = b.get("radius").unwrap_or(16.0);
+            let tag: String = b.get("tag").unwrap_or_default();
+            let dynamic: bool = b.get("dynamic").unwrap_or(true);
+            let solid: bool = b.get("solid").unwrap_or(!dynamic);
+            with_world(|w| w.attach_body(e, Body { radius, tag, dynamic, solid }));
+        }
+        if comps.contains_key("PlayerController").unwrap_or(false) {
+            with_world(|w| w.controlled = Some(e));
         }
         spawned += 1;
     }
@@ -138,6 +168,18 @@ pub extern "C" fn tick(dt: f32) {
             }
         }
     }
+}
+
+/// wasm export: JS pushes keyboard state each frame.
+#[no_mangle]
+pub extern "C" fn set_input(l: bool, r: bool, u: bool, d: bool, a: bool) {
+    with_world(|w| { w.input = Input { left: l, right: r, up: u, down: d, action: a }; });
+}
+
+/// debug: is entity i the player-controlled one?
+#[no_mangle]
+pub extern "C" fn is_controlled(i: usize) -> u32 {
+    with_world(|w| if w.controlled == Some(i as u32) { 1 } else { 0 })
 }
 
 fn entity_exists(i: usize) -> bool {

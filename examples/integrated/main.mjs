@@ -1,20 +1,23 @@
-// Live scene editor with a collaborative document model:
-//  - GET /doc  -> {version, text}: the authoritative scene (server-side document).
-//  - POST /doc -> save edits; server bumps version and broadcasts.
-//  - SSE /events -> when someone else edits, apply their text + reload the world.
-// The phone and desktop are thin clients over the same HTTP/SSE contract. Last-write-wins per doc.
+// Collaborative editor with a real CRDT (Yjs). The scene text lives in a Y.Text; two editors can
+// type at once and Yjs merges the edits (no last-write-wins clobbering). A tiny WebSocket relay
+// (yjs-server.cjs) fans updates out. The world reloads from the merged text.
+//
+// Protocol (matches yjs-server.cjs): binary frames, [0x00 | full state] on connect,
+// [0x01 | update] for incremental updates (both directions).
 import * as PIXI from 'pixi.js';
 import { miniWasi } from './wasi-mini.mjs';
+import * as Y from './vendor/yjs.js';
 
-const DOC = (location.search.match(/doc=([^&]+)/) || [])[1]
-  ? decodeURIComponent(location.search.match(/doc=([^&]+)/)[1])
-  : 'https://8090--easy-doc.sandbox.10.199.64.20.nip.io';
+const params = new URLSearchParams(location.search);
+const WS_URL = params.get('ws') || 'wss://8091--easy-yjs.sandbox.10.199.64.20.nip.io';
 
 const W = 640, H = 480;
 let app, ex, instRef = {}, sprites = new Map();
 let atlasTex = null, frames = {};
-let docVersion = 0;      // last version we synced from the server
-let suppressEcho = false;
+
+const ydoc = new Y.Doc();
+const ytext = ydoc.getText('scene');
+let applyingRemote = false;
 
 async function bootPixi() {
   app = new PIXI.Application();
@@ -61,6 +64,14 @@ const statEl = document.getElementById('stat');
 const statusEl = document.getElementById('status');
 const srcEl = document.getElementById('src');
 
+const keys = { left:false, right:false, up:false, down:false, action:false };
+function bindInput() {
+  const map = { ArrowLeft:'left', a:'left', A:'left', ArrowRight:'right', d:'right', D:'right',
+                ArrowUp:'up', w:'up', W:'up', ArrowDown:'down', s:'down', S:'down', ' ':'action' };
+  addEventListener('keydown', (e) => { if (document.activeElement === srcEl) return; const k = map[e.key]; if (k) { keys[k] = true; e.preventDefault(); } });
+  addEventListener('keyup', (e) => { const k = map[e.key]; if (k) { keys[k] = false; e.preventDefault(); } });
+}
+
 let count = 0, framesN = 0, last = performance.now(), acc = 0;
 const FIXED = 1 / 60;
 
@@ -68,6 +79,7 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   acc += dt;
+  ex.set_input(keys.left, keys.right, keys.up, keys.down, keys.action);
   while (acc >= FIXED) { ex.tick(FIXED); acc -= FIXED; }
   for (let i = 0; i < count; i++) {
     let d = sprites.get(i);
@@ -75,16 +87,15 @@ function frame(now) {
       const len = Number(ex.body_tex(i));
       let texName = '';
       if (len > 0) { const p = Number(ex.tex_ptr()); texName = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, p, len)); }
-      d = makeDisplay(texName);
-      sprites.set(i, d); app.stage.addChild(d.disp);
+      d = makeDisplay(texName); sprites.set(i, d); app.stage.addChild(d.disp);
     }
     const w = ex.body_w(i), h = ex.body_h(i);
-    if (d.isSprite) { d.disp.width = w; d.disp.height = h; }
-    else { d.disp.clear(); d.disp.rect(-w / 2, -h / 2, w, h).fill(ex.body_tint(i) >>> 0); }
+    if (d.isSprite) { d.disp.width = w; d.disp.height = h; d.disp.visible = w > 0.5; }
+    else { d.disp.clear(); if (w > 0.5) d.disp.rect(-w/2, -h/2, w, h).fill(ex.body_tint(i) >>> 0); }
     d.disp.x = ex.body_x(i); d.disp.y = ex.body_y(i);
   }
   framesN++;
-  statEl.textContent = `frames=${framesN} entities=${count} doc=v${docVersion}`;
+  statEl.textContent = `frames=${framesN} entities=${count} peers=${peers}`;
   window.__track = window.__track || {}; window.__track.frames = framesN;
   requestAnimationFrame(frame);
 }
@@ -94,80 +105,98 @@ function rebuildSprites() {
   sprites.clear();
 }
 
-function applyScene(text, fromServer) {
+function applyScene(text) {
   const n = writeAndLoad(text);
-  if (n < 0) {
-    statusEl.className = 'err'; statusEl.textContent = 'load error (check Lua syntax)';
-    window.__lastLoad = { ok: false, count: 0 };
-    return false;
-  }
+  if (n < 0) { statusEl.className = 'err'; statusEl.textContent = 'load error (check Lua)'; window.__lastLoad = { ok:false, count:0 }; return; }
   count = n; rebuildSprites();
-  statusEl.className = ''; statusEl.textContent = `loaded ${count} entities` + (fromServer ? ' (remote)' : '');
+  statusEl.className = ''; statusEl.textContent = `loaded ${count} entities`;
   window.__lastLoad = { ok: true, count };
-  return true;
 }
 
-async function saveToServer() {
-  try {
-    const r = await fetch(DOC + '/doc', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: srcEl.value }),
-    });
-    const j = await r.json();
-    docVersion = j.version;
-  } catch (e) { console.warn('save failed (offline?)', e); }
-}
-
-function reload() {
-  applyScene(srcEl.value, false);
-  suppressEcho = true;
-  saveToServer();
-}
-
-async function pullDoc() {
-  try {
-    const j = await (await fetch(DOC + '/doc')).json();
-    docVersion = j.version;
-    if (j.text && j.text !== srcEl.value) {
-      srcEl.value = j.text;
-      applyScene(j.text, true);
+// --- Yjs <-> textarea binding ---
+let peers = 0;
+function bindYjs() {
+  // textarea -> Y.Text (as a diff: replace whole text; Yjs diffs internally)
+  srcEl.addEventListener('input', () => {
+    if (applyingRemote) return;
+    // Apply a minimal diff (common prefix/suffix) so concurrent edits merge instead of clobbering.
+    const prev = ytext.toString();
+    const next = srcEl.value;
+    let pre = 0;
+    const maxPre = Math.min(prev.length, next.length);
+    while (pre < maxPre && prev[pre] === next[pre]) pre++;
+    let suf = 0;
+    const maxSuf = Math.min(prev.length - pre, next.length - pre);
+    while (suf < maxSuf && prev[prev.length - 1 - suf] === next[next.length - 1 - suf]) suf++;
+    const delCount = prev.length - pre - suf;
+    const insText = next.slice(pre, next.length - suf);
+    ydoc.transact(() => {
+      if (delCount > 0) ytext.delete(pre, delCount);
+      if (insText.length > 0) ytext.insert(pre, insText);
+    }, 'local');
+  });
+  // Y.Text -> textarea + world (on any change, local or remote)
+  ytext.observe((_, origin) => {
+    applyingRemote = true;
+    const t = ytext.toString();
+    if (srcEl.value !== t) {
+      const pos = srcEl.selectionStart;
+      srcEl.value = t;
+      srcEl.selectionStart = srcEl.selectionEnd = Math.min(pos, t.length);
     }
-    return true;
-  } catch (e) { window.__docOffline = true; return false; }
+    applyingRemote = false;
+    applyScene(t);
+    window.__doc = { len: t.length, peers };
+  });
 }
 
-function subscribe() {
-  try {
-    const es = new EventSource(DOC + '/events');
-    es.onmessage = async (ev) => {
-      const { version } = JSON.parse(ev.data);
-      if (suppressEcho) { suppressEcho = false; docVersion = version; return; }
-      if (version > docVersion) {
-        docVersion = version;
-        await pullDoc();
-      }
-    };
-    window.__docStream = true;
-  } catch (e) { console.warn('sse failed', e); }
+function connectWs() {
+  let sock;
+  try { sock = new WebSocket(WS_URL); } catch (e) { window.__wsError = String(e); return; }
+  sock.binaryType = 'arraybuffer';
+  sock.onopen = () => { peers = 1; window.__wsOpen = true; };
+  sock.onclose = () => { peers = 0; window.__wsOpen = false; };
+  sock.onerror = () => { window.__wsError = true; };
+  sock.onmessage = (ev) => {
+    const buf = new Uint8Array(ev.data);
+    if (buf.length < 1) return;
+    const kind = buf[0]; const payload = buf.subarray(1);
+    if (kind === 0x00) { Y.applyUpdate(ydoc, payload); }        // full state
+    else if (kind === 0x01) { Y.applyUpdate(ydoc, payload); }   // incremental
+  };
+  // broadcast our local updates
+  ydoc.on('update', (update, origin) => {
+    if (origin === 'remote' || sock.readyState !== 1) return;
+    const frame = new Uint8Array(1 + update.length);
+    frame[0] = 0x01; frame.set(update, 1);
+    sock.send(frame);
+  });
+  window.__ws = sock;
 }
 
 async function run() {
   await bootPixi();
   await loadAtlas();
   await instantiate();
-  const online = await pullDoc();
-  if (!online) {
-    try { srcEl.value = await (await fetch('./level1.scene')).text(); } catch { srcEl.value = '-- no scene'; }
-    applyScene(srcEl.value, false);
-  }
-  document.getElementById('reload').addEventListener('click', reload);
-  srcEl.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); reload(); }
-  });
-  if (online) subscribe();
+  bindYjs();
+  bindInput();
+  connectWs();
+  // seed: if Y.Text empty after a moment, load the shipped scene; else apply current
+  setTimeout(() => {
+    if (ytext.length === 0) {
+      fetch('./level1.scene').then(r => r.text()).then(t => {
+        ydoc.transact(() => ytext.insert(0, t), 'local');
+      }).catch(() => {});
+    } else {
+      srcEl.value = ytext.toString();
+      applyScene(srcEl.value);
+    }
+  }, 600);
+
+  document.getElementById('reload').addEventListener('click', () => applyScene(srcEl.value));
   requestAnimationFrame(frame);
-  window.__editor = { ready: true, reload, atlasFrames: Object.keys(frames), online };
-  window.__doc = { online, version: docVersion };
+  window.__ex = ex;
+  window.__editor = { ready: true, atlasFrames: Object.keys(frames) };
 }
 
 run();
