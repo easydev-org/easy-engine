@@ -206,11 +206,46 @@ async function restart() {
   loadScene();
 }
 
+// Network client (server-authoritative): receive JSON state -> wasm.set_data; send moves.
+function connectGame(url) {
+  let sock;
+  try { sock = new WebSocket(url); } catch (e) { return; }
+  sock.onopen = () => { window.__netOpen = true; };
+  sock.onclose = () => { window.__netOpen = false; };
+  sock.onerror = () => { window.__netError = true; };
+  sock.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'state' && ex.set_data) {
+        const setD = (k, v) => {
+          const kb = new TextEncoder().encode(k), vb = new TextEncoder().encode(v);
+          const pg = Math.ceil((kb.length + vb.length + 64) / 65536) + 1;
+          ex.memory.grow(pg);
+          const base = ex.memory.buffer.byteLength - pg * 65536;
+          new Uint8Array(ex.memory.buffer).set(kb, base);
+          new Uint8Array(ex.memory.buffer).set(vb, base + kb.length);
+          ex.set_data(base, kb.length, base + kb.length, vb.length);
+        };
+        setD('board', JSON.stringify(msg.board || []));
+        setD('hand', JSON.stringify(msg.hand || []));
+        setD('score', String(msg.score || 0));
+        setD('turn', String(msg.turn || 0));
+        window.__net = { board: msg.board, hand: msg.hand, score: msg.score, turn: msg.turn };
+        window.__lastState = msg;
+      }
+    } catch {}
+  };
+  window.__net = window.__net || {};
+  window.__net.send = (m) => { if (sock.readyState === 1) sock.send(JSON.stringify(m)); };
+}
+
 async function run() {
   await bootPixi();
   await loadAtlas();
   await instantiate();
   gameData = await (await fetch('./game.json')).json();
+  const srv = new URLSearchParams(location.search).get('server');
+  if (srv) connectGame(srv);
   bindInput();
   // pointer: map a click to world coords and push to wasm for hit-testing this frame
   app.canvas.addEventListener('pointerdown', (ev) => {

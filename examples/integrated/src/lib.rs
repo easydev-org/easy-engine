@@ -117,6 +117,12 @@ fn make_lua() -> Lua {
     let _ = lua.globals().set("pointer_down", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.down))).unwrap());
     let _ = lua.globals().set("pointer_hit", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.hit))).unwrap());
     let _ = lua.globals().set("pointer_over", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.over))).unwrap());
+    let _ = lua.globals().set("data_set", lua.create_function(|_, (k, v): (String, String)| {
+        with_world(|w| w.data_set(&k, &v)); Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("data_get", lua.create_function(|_, k: String| {
+        Ok(with_world(|w| String::from(w.data_get(&k))))
+    }).unwrap());
     let _ = lua.globals().set("play_sound", lua.create_function(|_, name: String| {
         unsafe { SOUNDS.push(name); }
         Ok(())
@@ -802,3 +808,19 @@ pub extern "C" fn hit_test_id(x: f32, y: f32) -> i32 { with_world(|w| w.hit_test
 
 #[no_mangle]
 pub extern "C" fn has_sprite(i: usize) -> u32 { with_world(|w| if w.sprite(i as u32).is_some() { 1 } else { 0 }) }
+
+// ---- structured (JSON) state bridge for the network layer ----
+/// JS (network client) pushes authoritative JSON for a key, e.g. set_data("board", "[...]").
+#[no_mangle]
+pub extern "C" fn set_data(kp: *const u8, kl: usize, vp: *const u8, vl: usize) {
+    let k = core::str::from_utf8(unsafe { core::slice::from_raw_parts(kp, kl) }).unwrap_or("");
+    let v = core::str::from_utf8(unsafe { core::slice::from_raw_parts(vp, vl) }).unwrap_or("");
+    with_world(|w| w.data_set(k, v));
+}
+/// Copy structured state for `key` into the shared buffer; returns length (read via tex_ptr).
+#[no_mangle]
+pub extern "C" fn read_data(kp: *const u8, kl: usize) -> usize {
+    let k = core::str::from_utf8(unsafe { core::slice::from_raw_parts(kp, kl) }).unwrap_or("");
+    let val = with_world(|w| String::from(w.data_get(k)));
+    unsafe { TEXBUF.clear(); TEXBUF.extend_from_slice(val.as_bytes()); TEXBUF.len() }
+}

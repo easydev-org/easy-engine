@@ -252,6 +252,9 @@ pub struct World {
     pub contacts: Vec<Contact>,
     /// Named game state (score, lives, flags) that scripts can read/write. Deterministic per tick.
     pub state: BTreeMap<String, i64>,
+    /// Structured state as opaque JSON strings (server-authored board/hand/etc.). The frontend stores
+    /// and renders it; the server is the source of truth. Keys like "board", "hand", "turn".
+    pub data: BTreeMap<String, String>,
     /// Parent links (child -> parent). A child's Transform.pos is relative to its parent's world pos.
     pub parents: Vec<(Entity, Entity)>,
     pub input: Input,
@@ -333,6 +336,10 @@ impl World {
     pub fn state_set(&mut self, key: &str, v: i64) {
         self.state.insert(String::from(key), v);
     }
+
+    // structured (JSON) state — server-authored, frontend stores/renders
+    pub fn data_get(&self, key: &str) -> &str { self.data.get(key).map(|s| s.as_str()).unwrap_or("") }
+    pub fn data_set(&mut self, key: &str, json: &str) { self.data.insert(String::from(key), String::from(json)); }
 
     /// Number of live entities with a given Body tag (e.g. count remaining coins).
     pub fn count_tag(&self, tag: &str) -> usize {
@@ -856,5 +863,16 @@ mod tests {
         w.attach_text(e, Text { content: "x".into(), size: 12.0, color: 0, anchor_x: 0.0, anchor_y: 0.0, z: 0 });
         w.despawn(e);
         assert!(w.text(e).is_none());
+    }
+
+    #[test]
+    fn structured_data_state() {
+        let mut w = World::new();
+        w.data_set("board", r#"[{"id":1,"hp":3},{"id":2,"hp":5}]"#);
+        assert!(w.data_get("board").contains("\"hp\":3"));
+        assert_eq!(w.data_get("missing"), "");
+        // numeric state and structured data coexist
+        w.state_add("turn", 1);
+        assert_eq!(w.state_get("turn"), 1);
     }
 }
