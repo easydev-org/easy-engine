@@ -43,7 +43,9 @@ Rules:
   `perf/history.jsonl` and gates against the **trailing-window median** (last 10) x a 2.5 regression
   factor, falling back to the seed `perf/budget.json` on the first run. `src/trend.ts` (median,
   trailingWindow, trendBaseline, withinRegression) has 9 unit tests. Verified enforcement: injecting a
-  too-fast baseline history makes the gate FAIL; restored history PASSes.
+  too-fast baseline history makes the gate FAIL; restored history PASSes. CI persists
+  `perf/history.jsonl` across runs with `actions/cache` (restore-keys prefix + per-run key) so the window
+  grows run-over-run instead of reading a frozen seed.
 
 ### Canvas-control accessibility (keyboard + touch targets)
 - The card game (canvas-drawn controls) is now keyboard-operable and touch-sized: number keys 1-9 play

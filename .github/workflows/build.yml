@@ -50,7 +50,23 @@ jobs:
         run: ./bundle.sh
       - name: Validate prod source maps
         run: node e2e/validate-maps.mjs
-      - name: Performance budget gate
+      # Persist the perf trend across CI runs. actions/cache restores the most recent cache whose key
+      # starts with `perf-history-<branch>-` (via restore-keys), then the post-job step saves a new cache
+      # under a per-run unique key, so history accumulates run-over-run instead of being a frozen seed.
+      - name: Restore perf trend history
+        id: perf-cache
+        uses: actions/cache@v4
+        with:
+          path: engine-ts/perf/history.jsonl
+          key: perf-history-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            perf-history-${{ github.ref_name }}-
+            perf-history-
+      - name: Performance budget gate (rolling trend)
         run: node e2e/perf-gate.mjs
+      - name: Show perf trend depth
+        run: |
+          echo "history entries: $(wc -l < perf/history.jsonl)"
+          tail -3 perf/history.jsonl
       - name: E2E smoke test (dev demos + prod bundles, headless Chromium)
         run: node e2e/smoke.mjs

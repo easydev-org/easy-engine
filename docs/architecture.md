@@ -1155,4 +1155,6 @@ Perf gating is trend-based, not a single frozen number: `e2e/perf-gate.mjs` appe
 `perf/history.jsonl` and gates against the **trailing-window median** (last 10 samples) x 2.5, falling
 back to `perf/budget.json` when history is empty. `src/trend.ts` (median/trailingWindow/trendBaseline/
 withinRegression) is unit-tested (9 cases). Enforcement verified: a too-fast injected baseline makes the
-gate fail; restored history passes. Wired into CI before the e2e.
+gate fail; restored history passes. **CI persists the history across runs** via `actions/cache`
+(restore-keys prefix `perf-history-<branch>-`, saved under a per-run key), so the trailing-window median
+reflects genuine recent CI history rather than a frozen seed. Wired into CI before the e2e.
