@@ -1243,6 +1243,15 @@ detection. e2e asserts each locale's title renders with the right direction/alig
 and ts-uikit-prod: ar is RTL right-aligned (anchorX 1), ja and de are LTR left-aligned (anchorX 0). So
 multi-locale coverage is broader than en/zh and verified in rendered output, not just unit-tested.
 
+### NetClient failure paths + reconnect
+Network error/reconnect behaviour is covered, not just the happy path. Unit tests with a mock WS (+8):
+`onOpen`/`onClose` flip `open`; `send()` returns false before open and after close; authoritative
+`{type:'state'}` is applied while non-state/malformed frames are ignored; a fresh `connect()` reconnects and
+re-applies authoritative state; a factory throw calls `onError` and leaves the client closed. The e2e
+`[network round-trip]` also drives it against the real `ws` server: the server dropping the socket marks the
+client closed and `send()` returns false; reconnect re-establishes (opens 2, closes 1) and re-applies the
+server's current state.
+
 ### CI triggers: push AND pull_request (perf-trend independence verified on a PR)
 The workflow runs on both `push` (main) and `pull_request` (and `workflow_dispatch`). The full pipeline —
 typecheck, 128 unit tests, e2e (net/RTL/touch/keyboard/a11y/editor/import-export), source-map validity, and

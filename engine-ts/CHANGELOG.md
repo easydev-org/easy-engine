@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### NetClient failure paths + reconnect coverage
+- NetClient error/reconnect paths are now exercised. Unit tests (mock WS, +8): onOpen/onClose fire and flip
+  `open`; `send()` returns false before open and after close; authoritative `{type:'state'}` frames applied
+  and non-state/malformed frames ignored; reconnect (a fresh `connect()`) re-applies authoritative state;
+  factory throw -> onError with no open. e2e [network round-trip] also drives it against the real ws
+  server: server drops the socket -> client closed + send returns false; reconnect re-establishes
+  (opens 2, closes 1) and re-applies state.
+
 ### Broader locale coverage (ja + de; en/zh/ar/ja/de)
 - The UI-kit demo's locale toggle now cycles en -> zh -> ar -> ja -> de with full tables for Japanese and
   German. +3 i18n unit tests (ja translate/interpolate LTR, de translate/interpolate LTR, switching ja/ar/de

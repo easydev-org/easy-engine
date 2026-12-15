@@ -643,6 +643,24 @@ async function main() {
         await page.waitForFunction(() => window.__net.state && window.__net.state.score >= 1, null, { timeout: 5000 }).catch(() => {});
         const after = await page.evaluate(() => window.__net.state);
         ok(after.score >= 1 && after.board.length >= 1, `move applied by server and state received (score ${after.score}, board ${after.board.length})`);
+
+        // failure path: server closes the socket -> client not open, close handler fired
+        // terminate clients from the node side (server drops the sockets)
+        for (const s of wss.clients) s.close();
+        await page.waitForFunction(() => window.__net && !window.__net.open, null, { timeout: 5000 }).catch(() => {});
+        const closedOpen = await page.evaluate(() => window.__net.open);
+        ok(closedOpen === false, 'client reports closed after the server drops the socket');
+        const sendAfterClose = await page.evaluate(() => window.__net.send({ type: 'play' }));
+        ok(sendAfterClose === false, 'send after close returns false');
+
+        // reconnect: connect() again -> new socket, server re-pushes authoritative state
+        const scoreBefore = (await page.evaluate(() => window.__net.state)).score;
+        await page.evaluate(() => window.__net.connect());
+        await page.waitForFunction((sb) => window.__net && window.__net.open && window.__net.state && window.__net.state.score >= sb, scoreBefore, { timeout: 8000 }).catch(() => {});
+        const re = await page.evaluate(() => ({ open: window.__net.open, score: window.__net.state.score, opens: window.__net.opens, closes: window.__net.closes }));
+        ok(re.open === true && re.opens >= 2, `reconnect re-established the connection (opens ${re.opens}, closes ${re.closes})`);
+        ok(re.score >= scoreBefore, `reconnect re-applied authoritative state (score ${re.score})`);
+
         ok(errors.length === 0, `no console/page errors (${errors.length})`);
         if (errors.length) console.error('   errors:', errors.slice(0, 5));
         await page.close();
