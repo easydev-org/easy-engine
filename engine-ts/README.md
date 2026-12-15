@@ -32,6 +32,7 @@ replays, server-parity) but is optional.
 | `cardbattle.ts` | A full Hearthstone-style duel (the flagship demo). |
 | `editor.ts` | Visual scene editor. |
 | `ui-demo.ts` | UI-kit showcase. |
+| `player.ts` | Scene player: loads a scene JSON (exported by the editor) and runs it. Closes the editor->play loop. |
 
 ## Quick start
 
@@ -73,6 +74,7 @@ The browser demos load `dist/*.js` + a vendored `pixi.mjs` via an import map —
 - `index.html` → card battle (`cardbattle.ts`)
 - `editor.html` → visual scene editor (`editor.ts`)
 - `ui-demo.html` → UI kit showcase (`ui-demo.ts`)
+- `player.html?scene=scene.json` → scene player (`player.ts`)
 
 ## Notes / limits
 
