@@ -38,6 +38,13 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Deeper prod-bundle interaction parity
+- Extended minified-bundle coverage so all four prod bundles are driven across the interaction surface:
+  `[cardgame-prod]` keyboard '1' card play + audio synthesis (unlocked, oscillators), `[uikit-prod]`
+  Arabic RTL right-alignment (anchorX 1, align 'right', x near right edge) in addition to keyboard slider /
+  i18n toggle / dropdown+checkbox touch, `[editor-prod]` import->export, `[player-prod]` animation, plus
+  `[uikit-prod]` network round-trip. Reduces the dev-vs-prod parity gap to the minified builds.
+
 ### RTL rendering in a demo + network round-trip on a minified bundle
 - Text gained an `align` field (plumbed through ecs/render/ui-kit). The UI-kit demo now has an Arabic
   locale in its toggle (en -> zh -> ar) that renders **direction-aware**: RTL titles are right-aligned

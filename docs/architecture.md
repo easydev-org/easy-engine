@@ -1228,6 +1228,14 @@ right edge — so RTL is exercised in a real render, not just unit-tested. The n
 against the **minified** `ts-uikit-prod/net-demo` bundle (bundled by bundle.sh): client connects, sends a
 move, and applies authoritative state — proving the minified build speaks the same protocol.
 
+### Deeper prod-bundle interaction parity
+All four minified prod bundles are now driven across the interaction surface, not just a subset:
+`[cardgame-prod]` keyboard card play + audio synthesis; `[uikit-prod]` keyboard slider, i18n toggle,
+Arabic RTL right-alignment (anchorX 1 / align 'right' / right-edge x), dropdown+checkbox touch, and
+network round-trip; `[editor-prod]` keyboard place/undo + import->export; `[player-prod]` animation +
+hero drag. This narrows the dev-vs-prod parity gap so the minified builds are exercised for the same
+paths as the dev pages.
+
 ### CI triggers: push AND pull_request (perf-trend independence verified on a PR)
 The workflow runs on both `push` (main) and `pull_request` (and `workflow_dispatch`). The full pipeline —
 typecheck, 128 unit tests, e2e (net/RTL/touch/keyboard/a11y/editor/import-export), source-map validity, and

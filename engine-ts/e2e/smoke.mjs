@@ -684,6 +684,19 @@ async function main() {
         await touch(page, 'pointerup', 320, 300, 640, 480); await page.waitForTimeout(120);
         const board = await page.evaluate(() => window.__cardgame.g.player.board.length);
         ok(board === 1, `[cardgame-prod] touch drag-play works on the minified bundle (board ${board})`);
+        // keyboard play + audio on the minified bundle
+        await page.evaluate(() => {
+          const g = window.__cardgame.g;
+          g.player.hand = [{ uid: 9310, name: 'Wolf', cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f }];
+          g.player.mana = 5; g.player.board = []; g.sel = undefined; g.drag = undefined; g.turn = 'player';
+        });
+        const kb0 = await page.evaluate(() => window.__cardgame.g.player.board.length);
+        await page.click('canvas');
+        await page.keyboard.press('1'); await page.waitForTimeout(120);
+        const kb1 = await page.evaluate(() => window.__cardgame.g.player.board.length);
+        ok(kb1 === kb0 + 1, `[cardgame-prod] keyboard '1' plays a card on the minified bundle (${kb0} -> ${kb1})`);
+        const audio = await page.evaluate(() => ({ unlocked: window.__cardgame.g.sfx.unlocked, oscs: window.__cardgame.g.sfx.lastOscillators }));
+        ok(audio.unlocked === true && audio.oscs >= 1, `[cardgame-prod] audio synthesised on the minified bundle (unlocked=${audio.unlocked}, oscs=${audio.oscs})`);
         ok(errors.length === 0, `[cardgame-prod] no console/page errors (${errors.length})`);
         await page.close();
       }
@@ -717,6 +730,12 @@ async function main() {
         await page.evaluate(() => window.__uidemo.toggleLocale());
         const zh = await page.evaluate(() => window.__uidemo.locale);
         ok(en === 'en' && zh === 'zh', `[uikit-prod] i18n toggle works on the minified bundle (${en} -> ${zh})`);
+        // cycle zh -> ar and assert RTL right-alignment on the minified bundle
+        await page.evaluate(() => window.__uidemo.toggleLocale());
+        await page.waitForTimeout(150);
+        const ar = await page.evaluate(() => ({ locale: window.__uidemo.locale, direction: window.__uidemo.direction, title: window.__uidemo.titleText(), info: window.__uidemo.titleInfo() }));
+        ok(ar.locale === 'ar' && ar.direction === 'rtl', `[uikit-prod] Arabic RTL on the minified bundle (${ar.locale}/${ar.direction})`);
+        ok(ar.info && ar.info.anchorX === 1 && ar.info.align === 'right' && ar.info.x > 500, `[uikit-prod] RTL title right-aligned on the minified bundle (x ${ar.info && Math.round(ar.info.x)}, align ${ar.info && ar.info.align})`);
         ok(errors.length === 0, `[uikit-prod] no console/page errors (${errors.length})`);
         await page.close();
       }
