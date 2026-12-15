@@ -1236,6 +1236,13 @@ network round-trip; `[editor-prod]` keyboard place/undo + import->export; `[play
 hero drag. This narrows the dev-vs-prod parity gap so the minified builds are exercised for the same
 paths as the dev pages.
 
+### Broader locale coverage (en/zh/ar/ja/de)
+The UI-kit demo's language toggle now cycles en -> zh -> ar -> ja -> de with complete tables for Japanese
+and German. Unit tests cover ja/de translate+interpolate and that switching ja/ar/de keeps correct RTL
+detection. e2e asserts each locale's title renders with the right direction/alignment on BOTH the dev page
+and ts-uikit-prod: ar is RTL right-aligned (anchorX 1), ja and de are LTR left-aligned (anchorX 0). So
+multi-locale coverage is broader than en/zh and verified in rendered output, not just unit-tested.
+
 ### CI triggers: push AND pull_request (perf-trend independence verified on a PR)
 The workflow runs on both `push` (main) and `pull_request` (and `workflow_dispatch`). The full pipeline —
 typecheck, 128 unit tests, e2e (net/RTL/touch/keyboard/a11y/editor/import-export), source-map validity, and

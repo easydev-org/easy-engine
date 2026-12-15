@@ -38,6 +38,13 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Broader locale coverage (ja + de; en/zh/ar/ja/de)
+- The UI-kit demo's locale toggle now cycles en -> zh -> ar -> ja -> de with full tables for Japanese and
+  German. +3 i18n unit tests (ja translate/interpolate LTR, de translate/interpolate LTR, switching ja/ar/de
+  doesn't disturb rtl detection) -> 131 tests. e2e asserts each locale's title renders with the right
+  direction/alignment on BOTH the dev page and ts-uikit-prod: ar RTL right-aligned, ja and de LTR
+  left-aligned.
+
 ### Deeper prod-bundle interaction parity
 - Extended minified-bundle coverage so all four prod bundles are driven across the interaction surface:
   `[cardgame-prod]` keyboard '1' card play + audio synthesis (unlocked, oscillators), `[uikit-prod]`

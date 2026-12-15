@@ -103,3 +103,31 @@ test("custom rtl list is respected", () => {
   i.setLocale("ar");
   assert.equal(i.direction, "rtl");
 });
+
+// ---- Japanese + German (LTR) ----
+const jadeTables = {
+  en: { greet: "Hello, {name}!", dir: "ltr" },
+  ja: { greet: "こんにちは、{name}！", dir: "ltr" },
+  de: { greet: "Hallo, {name}!", dir: "ltr" },
+};
+
+test("Japanese translates and interpolates (LTR)", () => {
+  const i = new I18n({ tables: jadeTables, base: "en", initial: "ja" });
+  assert.equal(i.t("greet", { name: "花子" }), "こんにちは、花子！");
+  assert.equal(i.direction, "ltr");
+});
+
+test("German translates and interpolates (LTR)", () => {
+  const i = new I18n({ tables: jadeTables, base: "en", initial: "de" });
+  assert.equal(i.t("greet", { name: "Hans" }), "Hallo, Hans!");
+  assert.equal(i.isRTL, false);
+});
+
+test("switching ja/de does not disturb rtl detection", () => {
+  const i = new I18n({ tables: { ...jadeTables, ar: { greet: "مرحبا {name}!" } }, base: "en", initial: "ja" });
+  assert.equal(i.direction, "ltr");
+  i.setLocale("ar");
+  assert.equal(i.direction, "rtl");
+  i.setLocale("de");
+  assert.equal(i.direction, "ltr");
+});

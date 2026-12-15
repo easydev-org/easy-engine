@@ -34,6 +34,14 @@ class UiDemo {
             hover: 'شدة التمرير: {v}', loop: 'تكرار الحركة', quality: 'الجودة', name: 'اسم اللاعب',
             showToast: 'أظهر تنبيهًا', openModal: 'افتح النافذة', live: 'القيم الحية', preview: 'شريط المعاينة',
             lang: 'اللغة: ع' },
+      ja: { title: 'easy-engine ・ UI キット', click: 'クリック', disabled: '無効', hp: 'HP バー',
+            hover: 'ホバー強度: {v}', loop: 'ループ再生', quality: '品質', name: 'プレイヤー名',
+            showToast: 'トースト表示', openModal: 'モーダルを開く', live: 'ライブ値', preview: 'プレビューバー',
+            lang: '言語: 日本語' },
+      de: { title: 'easy-engine · UI-Bausatz', click: 'Klick mich', disabled: 'Deaktiviert', hp: 'HP-Leisten',
+            hover: 'Hover-Intensität: {v}', loop: 'Schleife animieren', quality: 'Qualität', name: 'Spielername',
+            showToast: 'Toast anzeigen', openModal: 'Dialog öffnen', live: 'Live-Werte', preview: 'Vorschauleiste',
+            lang: 'Sprache: DE' },
     },
     rtl: ['ar', 'he', 'fa', 'ur'],
   });
@@ -44,7 +52,7 @@ class UiDemo {
   }
 
   toggleLocale() {
-    const order = ['en', 'zh', 'ar'];
+    const order = ['en', 'zh', 'ar', 'ja', 'de'];
     const next = order[(order.indexOf(this.i18n.locale) + 1) % order.length]!;
     this.i18n.setLocale(next);
   }

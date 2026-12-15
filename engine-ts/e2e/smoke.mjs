@@ -600,6 +600,18 @@ async function main() {
       ok(/[\u0600-\u06FF]/.test(ar.title), `title renders Arabic script (${JSON.stringify(ar.title)})`);
       ok(ar.info && ar.info.anchorX === 1 && ar.info.align === 'right', `RTL title is right-aligned (anchorX ${ar.info && ar.info.anchorX}, align ${ar.info && ar.info.align})`);
       ok(ar.info && ar.info.x > 500, `RTL title is positioned at the right edge (x ${ar.info && Math.round(ar.info.x)})`);
+      // Japanese: LTR, left-aligned, Japanese script
+      await page.evaluate(() => window.__uidemo.toggleLocale()); // -> ja
+      await page.waitForTimeout(150);
+      const ja = await page.evaluate(() => ({ locale: window.__uidemo.locale, direction: window.__uidemo.direction, title: window.__uidemo.titleText(), info: window.__uidemo.titleInfo() }));
+      ok(ja.locale === 'ja' && ja.direction === 'ltr', `Japanese is LTR (${ja.locale}/${ja.direction})`);
+      ok(/[\u3040-\u30FF]/.test(ja.title) && ja.info && ja.info.anchorX === 0 && ja.info.align !== 'right', `Japanese title renders LTR left-aligned (${JSON.stringify(ja.title)})`);
+      // German: LTR, left-aligned, Latin with umlaut
+      await page.evaluate(() => window.__uidemo.toggleLocale()); // -> de
+      await page.waitForTimeout(150);
+      const de = await page.evaluate(() => ({ locale: window.__uidemo.locale, direction: window.__uidemo.direction, title: window.__uidemo.titleText(), info: window.__uidemo.titleInfo() }));
+      ok(de.locale === 'de' && de.direction === 'ltr', `German is LTR (${de.locale}/${de.direction})`);
+      ok(/Bausatz/.test(de.title) && de.info && de.info.anchorX === 0, `German title renders LTR left-aligned (${JSON.stringify(de.title)})`);
       ok(errors.length === 0, `no console/page errors (${errors.length})`);
       if (errors.length) console.error('   errors:', errors.slice(0, 5));
       await page.close();
@@ -736,6 +748,12 @@ async function main() {
         const ar = await page.evaluate(() => ({ locale: window.__uidemo.locale, direction: window.__uidemo.direction, title: window.__uidemo.titleText(), info: window.__uidemo.titleInfo() }));
         ok(ar.locale === 'ar' && ar.direction === 'rtl', `[uikit-prod] Arabic RTL on the minified bundle (${ar.locale}/${ar.direction})`);
         ok(ar.info && ar.info.anchorX === 1 && ar.info.align === 'right' && ar.info.x > 500, `[uikit-prod] RTL title right-aligned on the minified bundle (x ${ar.info && Math.round(ar.info.x)}, align ${ar.info && ar.info.align})`);
+        await page.evaluate(() => window.__uidemo.toggleLocale()); await page.waitForTimeout(150); // -> ja
+        const ja = await page.evaluate(() => ({ locale: window.__uidemo.locale, direction: window.__uidemo.direction, info: window.__uidemo.titleInfo() }));
+        ok(ja.locale === 'ja' && ja.direction === 'ltr' && ja.info && ja.info.anchorX === 0, `[uikit-prod] Japanese LTR left-aligned on the minified bundle (${ja.locale}/${ja.direction})`);
+        await page.evaluate(() => window.__uidemo.toggleLocale()); await page.waitForTimeout(150); // -> de
+        const de = await page.evaluate(() => ({ locale: window.__uidemo.locale, direction: window.__uidemo.direction, info: window.__uidemo.titleInfo() }));
+        ok(de.locale === 'de' && de.direction === 'ltr' && de.info && de.info.anchorX === 0, `[uikit-prod] German LTR left-aligned on the minified bundle (${de.locale}/${de.direction})`);
         ok(errors.length === 0, `[uikit-prod] no console/page errors (${errors.length})`);
         await page.close();
       }
