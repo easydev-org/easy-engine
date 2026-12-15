@@ -252,6 +252,7 @@ export class Ui {
             el.style.zIndex = '10';
             document.body.appendChild(el);
             el.addEventListener('input', () => { this.domValues.set(id, el.value.slice(0, o.maxLen ?? 200)); });
+            el.value = value; // seed the DOM with the initial value
             this.domInputs.set(id, el);
             this.domValues.set(id, value);
             dom = el;
@@ -259,6 +260,15 @@ export class Ui {
         const el = dom;
         if (o.placeholder !== undefined)
             el.placeholder = o.placeholder;
+        // controlled value: if the caller's value differs from what the DOM holds (e.g. a different
+        // entity is selected) and the field isn't focused, refresh the DOM to match.
+        if (document.activeElement !== el) {
+            const domVal = this.domValues.get(id) ?? '';
+            if (value !== domVal) {
+                el.value = value;
+                this.domValues.set(id, value);
+            }
+        }
         // position over the canvas (account for scale + offset via canvas rect)
         this.positionDomInput(el, x, y, w, h);
         // sync focus from clicks

@@ -37,9 +37,16 @@ class Editor {
   importError = '';
   exportText = '';
 
-  init() {
+  frameNames: string[] = ['(shape)'];
+  async init() {
     this.ui = new Ui(this.game.world, this.game.input, DefaultTheme, 100);
     this.ui.setScreen(W, H);
+    // load the atlas so entities can use sprites (name -> frame)
+    try {
+      const atlas = await (await fetch('./atlas.json')).json();
+      await this.game.renderer.loadAtlas('./' + atlas.image, atlas.frames);
+      this.frameNames = ['(shape)', ...Object.keys(atlas.frames)];
+    } catch { /* no atlas; shapes only */ }
     // seed a demo scene
     this.addEntity('Rect', 300, 200);
     this.addEntity('Card', 420, 220);
@@ -254,6 +261,14 @@ class Editor {
       y = this.numField(px, y, 'Radius', () => e.sprite!.radius, v => { e.sprite!.radius = Math.max(0, v); }, 1);
       y = this.numField(px, y, 'Z', () => e.sprite!.z, v => { e.sprite!.z = Math.round(v); }, 1);
       y = this.numField(px, y, 'Alpha', () => e.sprite!.alpha, v => { e.sprite!.alpha = Math.max(0, Math.min(1, v)); }, 0.05);
+      // texture (sprite frame) selector
+      if (this.frameNames.length > 1) {
+        this.ui.text(px + 16, y, 'Texture', { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
+        let ti = Math.max(0, this.frameNames.indexOf(e.sprite!.texture ?? '(shape)'));
+        const nt = this.ui.dropdown(px + 96, y - 12, 128, 26, this.frameNames, ti, { id: 'tex', z: 601 });
+        if (nt !== ti) { e.sprite!.texture = nt === 0 ? undefined : this.frameNames[nt]; this.pushUndo(); }
+        y += 34;
+      }
       // tint swatches
       this.ui.text(px + 16, y, 'Color', { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
       const cols = [0x5f7f9f, 0x9f5f7f, 0x6f9f5f, 0x9f9a5f, 0x9f5f5f, 0x5f9f9f, 0x8b5fff, 0xcccccc];
@@ -314,7 +329,7 @@ async function main() {
   addEventListener('resize', fit); fit();
   const ed = new Editor();
   ed.game = game;
-  ed.init();
+  await ed.init();
   ed.keys();
   game.start({
     update: (dt) => ed.update(dt),
