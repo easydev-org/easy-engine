@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Editor keyboard + touch operability
+- The scene editor's canvas controls are now keyboard- and touch-operable: `p` places the palette entity
+  at the cursor, `[`/`]` cycle the palette, `Delete` removes the selection, `Ctrl+Z`/`Ctrl+Y` undo/redo.
+  Fixed the undo/redo model to capture the live state (redo now correctly re-applies an undone place).
+  e2e `[editor keyboard+touch]` asserts real keydown place (count 2->3), Ctrl+Z (3->2), Ctrl+Y (2->3),
+  a `pointerType:'touch'` drag moving the selection, and Delete (3->2). Input.setPointerCapture is now
+  guarded (synthetic/expired pointer ids no longer throw).
+
 ### Touch-input e2e
 - Added a real touch path test: e2e `[touch input]` dispatches synthetic PointerEvents with
   `pointerType: 'touch'` (pointerdown/move/up) to drive drag-play and drag-attack, and asserts the canvas

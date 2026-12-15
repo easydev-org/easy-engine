@@ -1172,3 +1172,11 @@ e2e `[touch input]` block now dispatches synthetic `PointerEvent`s with `pointer
 and asserts the canvas received **only** `pointerType === 'touch'` — so the touch path is exercised, not
 a mouse alias. The input layer listens to standard pointer events, so touch is the same code path minus
 the mouse-specific assumption.
+
+### Editor keyboard + touch operability
+The editor's canvas controls are keyboard- and touch-operable too (previously pointer-only): `p` places
+the palette entity, `[`/`]` cycle the palette, `Delete` removes the selection, `Ctrl+Z`/`Ctrl+Y`
+undo/redo (undo/redo now capture the live state so redo re-applies an undone place). e2e
+`[editor keyboard+touch]` drives real keydowns (place count 2->3, Ctrl+Z 3->2, Ctrl+Y 2->3) and a
+`pointerType:'touch'` drag that moves the selected entity, plus Delete. `Input.setPointerCapture` is
+guarded so synthetic/expired pointer ids don't throw.

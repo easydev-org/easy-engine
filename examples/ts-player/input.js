@@ -41,7 +41,11 @@ export class Input {
             p.dragging = false;
             this.pressedTarget = this.hitTest?.(x, y);
             this.currentTarget = this.pressedTarget;
-            canvas.setPointerCapture?.(ev.pointerId);
+            // capture is optional and can throw for synthetic/expired pointer ids; never let that break input
+            try {
+                canvas.setPointerCapture?.(ev.pointerId);
+            }
+            catch { /* ignore */ }
         });
         canvas.addEventListener('pointermove', (ev) => {
             const { x, y } = map(ev);

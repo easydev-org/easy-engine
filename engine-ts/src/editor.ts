@@ -64,15 +64,17 @@ class Editor {
   }
   undo() {
     if (this.undoStack.length < 2) return;
-    const cur = this.undoStack.pop()!;
-    this.redoStack.push(cur);
+    // save the CURRENT live state for redo, then drop it and restore the previous snapshot
+    this.redoStack.push(this.snapshot());
+    this.undoStack.pop();
     const prev = this.undoStack[this.undoStack.length - 1]!;
     this.restore(prev);
   }
   redo() {
     const next = this.redoStack.pop();
     if (!next) return;
-    this.undoStack.push(next);
+    // save the CURRENT live state so undo can come back, then restore the redone state
+    this.undoStack.push(this.snapshot());
     this.restore(next);
   }
   restore(s: Snapshot) {
@@ -315,10 +317,29 @@ class Editor {
   // keyboard shortcuts
   keys() {
     addEventListener('keydown', (ev) => {
-      if (ev.key === 'Delete' || ev.key === 'Backspace') { if (this.selected) this.del(this.selected); }
-      else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.shiftKey ? this.redo() : this.undo(); ev.preventDefault(); }
-      else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'y') { this.redo(); ev.preventDefault(); }
+      const mod = ev.ctrlKey || ev.metaKey;
+      if (ev.key === 'Delete' || ev.key === 'Backspace') { if (this.selected) { this.del(this.selected); ev.preventDefault(); } }
+      else if (mod && ev.key.toLowerCase() === 'z') { ev.shiftKey ? this.redo() : this.undo(); ev.preventDefault(); }
+      else if (mod && ev.key.toLowerCase() === 'y') { this.redo(); ev.preventDefault(); }
+      // keyboard PLACE: 'p' adds the current palette entity at a fixed keyboard cursor position
+      else if (!mod && (ev.key === 'p' || ev.key === 'P')) { this.keyboardPlace(); ev.preventDefault(); }
+      // cycle palette selection with [ / ] (or , / .)
+      else if (ev.key === '[' || ev.key === ',') { this.paletteIdx = (this.paletteIdx + PALETTE.length - 1) % PALETTE.length; ev.preventDefault(); }
+      else if (ev.key === ']' || ev.key === '.') { this.paletteIdx = (this.paletteIdx + 1) % PALETTE.length; ev.preventDefault(); }
     });
+  }
+
+  /** Keyboard place: add the current palette entity at a deterministic spot and select it. */
+  keyboardPlace(): Entity {
+    this.pushUndo();
+    // place near the cursor's last known world position if available, else a fixed spot
+    const p = this.game.input.pointer;
+    const x = (p.x > 0 && p.x < W - 240) ? p.x : 360;
+    const y = (p.y > 44 && p.y < H - 8) ? p.y : 300;
+    const e = this.addEntity(PALETTE[this.paletteIdx]!.name, x, y);
+    this.selected = e;
+    this.flash(`Placed ${e.name} via keyboard`);
+    return e;
   }
 }
 
@@ -339,6 +360,11 @@ async function main() {
   (window as unknown as { __editor: unknown }).__editor = {
     get sel() { return ed.selected?.name; },
     get count() { return game.world.count(); },
+    /** count of game entities (UI widgets excluded) */
+    entityCount() { return [...game.world.iterate()].filter((e) => !e.tags.has('ui')).length; },
+    /** simulate the keyboard place action (also reachable via the real 'p' keydown) */
+    placeKey() { return ed.keyboardPlace().name; },
+    setPalette(i: number) { ed.paletteIdx = i; ed.tool = 'place'; },
     /** serialize the current scene (UI entities excluded) — for round-trip tests */
     serialize() { return serialize(game.world, { excludeTag: 'ui' }); },
     ed,

@@ -250,6 +250,62 @@ async function main() {
       await page.close();
     }
 
+    // ---- editor keyboard + touch operability (canvas controls) ----
+    {
+      console.log('\n[editor keyboard+touch]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
+      await page.waitForFunction(() => window.__editor && window.__editor.entityCount, null, { timeout: 8000 });
+
+      const before = await page.evaluate(() => window.__editor.entityCount());
+      // keyboard place via a REAL 'p' keydown (canvas must be focused for window keydown)
+      await page.click('canvas');
+      await page.keyboard.press('p');
+      await page.waitForTimeout(120);
+      const afterPlace = await page.evaluate(() => window.__editor.entityCount());
+      ok(afterPlace === before + 1, `keyboard 'p' places an entity (${before} -> ${afterPlace})`);
+
+      // keyboard undo (Ctrl+Z) reverses the place
+      await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control');
+      await page.waitForTimeout(120);
+      const afterUndo = await page.evaluate(() => window.__editor.entityCount());
+      ok(afterUndo === before, `Ctrl+Z undoes the keyboard place (${afterPlace} -> ${afterUndo})`);
+      // keyboard redo (Ctrl+Y) re-applies it
+      await page.keyboard.down('Control'); await page.keyboard.press('y'); await page.keyboard.up('Control');
+      await page.waitForTimeout(120);
+      const afterRedo = await page.evaluate(() => window.__editor.entityCount());
+      ok(afterRedo === before + 1, `Ctrl+Y redoes it (${afterUndo} -> ${afterRedo})`);
+
+      // touch drag moves a selected entity (pointerType 'touch')
+      const geo = await page.evaluate(() => {
+        const ed = window.__editor.ed;
+        const e = [...ed.game.world.iterate()].find((x) => x.name && x.name.startsWith('Rect'));
+        ed.selected = e;
+        const c = document.querySelector('canvas').getBoundingClientRect();
+        return { x: e.transform.pos.x, y: e.transform.pos.y, cw: c.width, ch: c.height, left: c.left, top: c.top };
+      });
+      const toScreen = (wx, wy) => ({ x: geo.left + (wx / 800) * geo.cw, y: geo.top + (wy / 600) * geo.ch });
+      const from = toScreen(geo.x, geo.y), to = toScreen(geo.x + 80, geo.y + 60);
+      await page.evaluate(({ fx, fy, tx, ty }) => {
+        const c = document.querySelector('canvas');
+        const mk = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: type === 'pointerup' ? 0 : 1 }));
+        mk('pointerdown', fx, fy); mk('pointermove', tx, ty); mk('pointerup', tx, ty);
+      }, { fx: from.x, fy: from.y, tx: to.x, ty: to.y });
+      await page.waitForTimeout(150);
+      const moved = await page.evaluate(() => { const e = window.__editor.ed.selected; return { x: e.transform.pos.x, y: e.transform.pos.y }; });
+      ok(moved.x - geo.x > 50, `touch drag moves the selected entity (X ${geo.x} -> ${Math.round(moved.x)})`);
+
+      // keyboard delete removes the selected entity
+      const beforeDel = await page.evaluate(() => window.__editor.entityCount());
+      await page.keyboard.press('Delete');
+      await page.waitForTimeout(120);
+      const afterDel = await page.evaluate(() => window.__editor.entityCount());
+      ok(afterDel === beforeDel - 1, `Delete key removes the selected entity (${beforeDel} -> ${afterDel})`);
+
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
     // ---- editor: place + select + drag ----
     {
       console.log('\n[ts-editor]');
