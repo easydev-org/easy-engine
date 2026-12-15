@@ -11,6 +11,7 @@ use mlua::{Lua, Variadic};
 static mut WORLD: Option<World> = None;
 static mut LUA: Option<Lua> = None;
 static mut OUT: Vec<u8> = Vec::new();
+static mut SOUNDS: Vec<String> = Vec::new();
 static mut TEXBUF: Vec<u8> = Vec::new();
 
 fn with_world<R>(f: impl FnOnce(&mut World) -> R) -> R {
@@ -105,6 +106,10 @@ fn make_lua() -> Lua {
     }).unwrap());
     let _ = lua.globals().set("world_y", lua.create_function(|_, e: u32| {
         Ok(with_world(|w| w.world_pos(e).y as f64))
+    }).unwrap());
+    let _ = lua.globals().set("play_sound", lua.create_function(|_, name: String| {
+        unsafe { SOUNDS.push(name); }
+        Ok(())
     }).unwrap());
     let _ = lua.globals().set("print", lua.create_function(|_, args: Variadic<mlua::Value>| {
         let mut buf = String::new();
@@ -619,3 +624,16 @@ pub extern "C" fn body_hh(i: usize) -> f32 { with_world(|w| w.body_of(i as u32).
 /// Draw order (sprite z) of entity i.
 #[no_mangle]
 pub extern "C" fn body_z(i: usize) -> i32 { with_world(|w| w.sprite(i as u32).map(|s| s.z)).unwrap_or(0) }
+
+/// Number of sound events queued since the last drain (host plays then calls clear_sounds).
+#[no_mangle]
+pub extern "C" fn sound_count() -> usize { unsafe { SOUNDS.len() } }
+/// Copy sound event i's name into the shared buffer; returns length (read bytes via tex_ptr).
+#[no_mangle]
+pub extern "C" fn sound_name(i: usize) -> usize {
+    let s = unsafe { SOUNDS.get(i).cloned() }.unwrap_or_default();
+    unsafe { TEXBUF.clear(); TEXBUF.extend_from_slice(s.as_bytes()); TEXBUF.len() }
+}
+/// Clear the sound queue (host calls after playing this frame's events).
+#[no_mangle]
+pub extern "C" fn clear_sounds() { unsafe { SOUNDS.clear(); } }

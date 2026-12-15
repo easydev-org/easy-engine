@@ -746,3 +746,17 @@ web build scrolls.
 Node on a 1600-wide map: player 102→452→802→1152, camera 0→132→482→832 (follows, clamps at edges).
 Browser: walking right scrolled the camera to x=130 for player x=450 (screenshot shows the scrolled
 wide level).
+
+## 25. Audio (sound events)
+
+SFX as an **event queue** (wasm can't do audio): Lua `play_sound(name)` pushes a one-shot event;
+the host drains the queue each frame and plays it. This keeps the engine deterministic and audio-free.
+
+- wasm: `sound_count()`, `sound_name(i)` (into the shared buffer), `clear_sounds()`.
+- player.mjs: a tiny **WebAudio** synth (no assets needed — real builds map names → wav/ogg) drains the
+  queue after each tick and plays; audio context resumes on the first key (browser gesture rule).
+- `coin.lua` plays `"coin"` on collect (also +1 score, despawn).
+
+### Verified (published dist, Node)
+Placing the player on a coin and ticking queues exactly one `"coin"` sound event
+(`sound_count=1`, `sound_name="coin"`). Browser loads with the audio path wired (no JS errors).

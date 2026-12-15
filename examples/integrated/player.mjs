@@ -13,6 +13,21 @@ let won = false;
 const FIXED = 1 / 60;
 const keys = { left:false, right:false, up:false, down:false, action:false };
 
+
+// --- tiny WebAudio SFX (synthesized so no audio assets are required; a real build maps names->files) ---
+let audioCtx = null;
+function ensureAudio() { if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } }
+const SFX = { coin: [880, 0.08], hit: [160, 0.12], jump: [520, 0.09] };
+function playSound(name) {
+  ensureAudio(); if (!audioCtx) return;
+  const [freq, dur] = SFX[name] || [440, 0.08];
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.frequency.value = freq; o.type = 'square';
+  g.gain.value = 0.05; o.connect(g); g.connect(audioCtx.destination);
+  const t = audioCtx.currentTime; o.start(t); g.gain.setValueAtTime(0.05, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.stop(t + dur);
+}
+
 async function bootPixi() {
   app = new PIXI.Application();
   await app.init({ width: W, height: H, background: '#0b0e11', antialias: true });
@@ -72,7 +87,7 @@ function countTag(tag) {
 function bindInput() {
   const map = { ArrowLeft:'left', a:'left', A:'left', ArrowRight:'right', d:'right', D:'right',
                 ArrowUp:'up', w:'up', W:'up', ArrowDown:'down', s:'down', S:'down', ' ':'action' };
-  addEventListener('keydown', (e) => { const k = map[e.key]; if (k) { keys[k] = true; e.preventDefault(); } });
+  addEventListener('keydown', (e) => { ensureAudio(); if (audioCtx && audioCtx.state==='suspended') audioCtx.resume(); const k = map[e.key]; if (k) { keys[k] = true; e.preventDefault(); } });
   addEventListener('keyup', (e) => { const k = map[e.key]; if (k) { keys[k] = false; e.preventDefault(); } });
 }
 function hud() {
@@ -91,6 +106,16 @@ function frame(now) {
   acc += dt;
   ex.set_input(keys.left, keys.right, keys.up, keys.down, keys.action);
   while (acc >= FIXED) { ex.tick(FIXED); acc -= FIXED; }
+  // play any sounds queued this frame by scripts (play_sound), then clear
+  if (ex.sound_count) {
+    const n = Number(ex.sound_count());
+    for (let i = 0; i < n; i++) {
+      const l = Number(ex.sound_name(i));
+      const p = Number(ex.tex_ptr());
+      playSound(new TextDecoder().decode(new Uint8Array(ex.memory.buffer, p, l)));
+    }
+    if (n > 0) ex.clear_sounds();
+  }
   for (let i = 0; i < count; i++) {
     if (!Number(ex.entity_alive(i))) { const dd = sprites.get(i); if (dd) dd.disp.visible = false; continue; }
     let d = sprites.get(i);
