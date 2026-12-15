@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>easy-engine — integrated (Rust core + Lua + PixiJS)</title>
+  <style>
+    html, body { margin: 0; background: #0b0e11; color: #cfd6df; font: 14px/1.4 system-ui, sans-serif; }
+    #hud { padding: 8px 12px; }
+    canvas { display: block; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "pixi.js": "./vendor/pixi.js",
+        "@bjorn3/browser_wasi_shim": "./vendor/browser_wasi_shim.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud"><span id="stat">booting…</span></div>
+  <script type="module">
+    import { run } from './main.mjs';
+    window.__hud = document.getElementById('stat');
+    run().catch(e => { document.getElementById('stat').textContent = 'ERROR: ' + e; window.__engine = { ready:false, error:String(e) }; console.error(e); });
+  </script>
+</body>
+</html>
