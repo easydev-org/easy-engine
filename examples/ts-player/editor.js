@@ -169,6 +169,20 @@ class Editor {
             const heading = document.createElement('div');
             heading.textContent = label;
             el.appendChild(heading);
+            // primary action mirroring the canvas button: Copy (export) or Load (import), then Close
+            const primary = document.createElement('button');
+            primary.type = 'button';
+            if (this.showExport) {
+                primary.textContent = this.t('copy');
+                primary.dataset.result = 'copy';
+                primary.addEventListener('click', () => { navigator.clipboard?.writeText(this.exportText); this.flash(this.t('copied')); });
+            }
+            else {
+                primary.textContent = this.t('load');
+                primary.dataset.result = 'load';
+                primary.addEventListener('click', () => { this.doImport(); });
+            }
+            el.appendChild(primary);
             const closeBtn = document.createElement('button');
             closeBtn.type = 'button';
             closeBtn.textContent = this.t('close');
@@ -176,7 +190,7 @@ class Editor {
             closeBtn.addEventListener('click', () => this.closeDialog());
             el.appendChild(closeBtn);
             this.prevFocus = document.activeElement;
-            closeBtn.focus();
+            primary.focus();
         }
         else if (!open && this.dialogWasOpen) {
             // closing: hide + restore focus

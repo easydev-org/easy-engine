@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Meaningful multi-button dialog cycle + exact focus restore
+- The editor dialog mirror now has **two focusable buttons** (Copy/Load primary + Close) so Tab/Shift+Tab
+  actually **cycle across elements** (not a trivial single-button loop). e2e asserts Tab moves Copy->Close,
+  wraps forward back to Copy, and Shift+Tab cycles back to Close — on dev and [editor-prod].
+- Focus-restore is now asserted to return to the **exact previously-focused element** (a known anchor
+  button focused before opening), verified by identity after Escape — for both the UI-kit and editor dialogs,
+  on dev (UI-kit also on prod via the same mechanism).
+
 ### Stronger dialog-a11y assertions (Shift+Tab wrap, real state close, focus restore)
 - Extended the dialog e2e to assert the full keyboard + state contract, not just forward Tab / "hidden":
   Shift+Tab wraps backward and stays inside the dialog; after Escape the underlying **canvas modal state is

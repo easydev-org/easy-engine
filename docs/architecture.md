@@ -1319,7 +1319,10 @@ the UI kit, Close for the editor) that mirror the canvas controls. e2e asserts T
 Escape-close + hide on the dev pages and the editor/uikit minified bundles. The e2e goes further than
 "hidden": it asserts Shift+Tab wraps backward and stays inside, that after Escape the underlying canvas modal
 state is genuinely cleared (isModalOpen === false; editor showImport===false && showExport===false), and that
-focus is restored outside the dialog — on the dev pages and the editor/uikit minified bundles.
+focus is restored outside the dialog — on the dev pages and the editor/uikit minified bundles. The editor
+dialog mirror now carries two focusable buttons (Copy/Load + Close) so Tab/Shift+Tab genuinely cycle across
+elements (asserted: Copy->Close, wrap to Copy, Shift+Tab back to Close), and focus restore is verified to hit
+the exact prior element by identity (a known anchor focused before open), not merely "outside the dialog".
 - 153 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 

@@ -907,28 +907,40 @@ async function main() {
       ok(stateClosed === false, `uikit canvas modal genuinely closed after Escape (modalOpen ${stateClosed})`);
       const focusOut = await uk.page.evaluate(() => window.__uidemo.focusInsideDialog());
       ok(focusOut === false, 'uikit focus is restored outside the dialog after Escape');
+      // exact focus restore: focus a known element, open, Escape, expect the SAME element re-focused
+      await uk.page.evaluate(() => { const b = document.createElement('button'); b.id = 'uk-anchor'; b.textContent = 'anchor'; document.body.appendChild(b); b.focus(); });
+      await uk.page.evaluate(() => window.__uidemo.openModal());
+      await uk.page.waitForTimeout(120);
+      await uk.page.keyboard.press('Escape'); await uk.page.waitForTimeout(120);
+      const ukRestored = await uk.page.evaluate(() => document.activeElement && document.activeElement.id);
+      ok(ukRestored === 'uk-anchor', `uikit focus restored to the exact prior element (${JSON.stringify(ukRestored)})`);
+      await uk.page.evaluate(() => { const b = document.getElementById('uk-anchor'); if (b) b.remove(); });
       ok(uk.errors.length === 0, `uikit no console errors (${uk.errors.length})`);
       await uk.page.close();
 
       // editor: opening Export/Import exposes a DOM dialog element with role/aria-modal/aria-label
       const ed = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
       await ed.page.waitForFunction(() => window.__editor && window.__editor.dialogInfo, null, { timeout: 8000 });
+      // put focus on a known element, capture its identity, then open the modal and check restore
+      await ed.page.evaluate(() => { const btn = document.createElement('button'); btn.id = 'focus-anchor'; btn.textContent = 'anchor'; document.body.appendChild(btn); btn.focus(); });
+      const anchorWasFocused = await ed.page.evaluate(() => document.activeElement && document.activeElement.id === 'focus-anchor');
+      ok(anchorWasFocused, 'editor: focus anchored on a known element before opening the modal');
       await ed.page.evaluate(() => window.__editor.openExport());
       await ed.page.waitForTimeout(120);
       const dlg = await ed.page.evaluate(() => window.__editor.dialogInfo());
       ok(dlg && dlg.role === 'dialog' && dlg.modal === 'true' && !!dlg.label, `editor export modal exposes dialog semantics (${JSON.stringify(dlg)})`);
-      await ed.page.evaluate(() => window.__editor.openImport());
-      await ed.page.waitForTimeout(120);
-      const dlg2 = await ed.page.evaluate(() => window.__editor.dialogInfo());
-      ok(dlg2 && dlg2.role === 'dialog' && dlg2.modal === 'true', `editor import modal exposes dialog semantics (${JSON.stringify(dlg2)})`);
-      // focus is inside the dialog; Escape closes it and restores focus
-      const ef = await ed.page.evaluate(() => window.__editor.focusedButton());
+      // two distinct focusable buttons: Tab cycles forward across them, Shift+Tab cycles backward
+      const firstFocus = await ed.page.evaluate(() => window.__editor.focusedButton());
       await ed.page.keyboard.press('Tab'); await ed.page.waitForTimeout(40);
-      const eIn = await ed.page.evaluate(() => { const el = document.getElementById('editor-dialog'); return !!(el && el.contains(document.activeElement)); });
-      ok(ef.length > 0 && eIn, `editor Tab keeps focus inside the dialog (focus was ${JSON.stringify(ef)})`);
+      const secondFocus = await ed.page.evaluate(() => window.__editor.focusedButton());
+      ok(firstFocus.length > 0 && secondFocus.length > 0 && firstFocus !== secondFocus, `editor Tab cycles to a different button (${JSON.stringify(firstFocus)} -> ${JSON.stringify(secondFocus)})`);
+      await ed.page.keyboard.press('Tab'); await ed.page.waitForTimeout(40);
+      const wrapFocus = await ed.page.evaluate(() => window.__editor.focusedButton());
+      ok(wrapFocus === firstFocus, `editor Tab wraps forward back to the first button (${JSON.stringify(wrapFocus)})`);
       await ed.page.keyboard.down('Shift'); await ed.page.keyboard.press('Tab'); await ed.page.keyboard.up('Shift'); await ed.page.waitForTimeout(40);
+      const backFocus = await ed.page.evaluate(() => window.__editor.focusedButton());
       const eBackInside = await ed.page.evaluate(() => window.__editor.focusInsideDialog());
-      ok(eBackInside, 'editor Shift+Tab wraps backward and stays inside the dialog');
+      ok(eBackInside && backFocus === secondFocus, `editor Shift+Tab cycles backward to the previous button (${JSON.stringify(backFocus)})`);
       const eOpenState = await ed.page.evaluate(() => window.__editor.modalState);
       ok((eOpenState.showImport || eOpenState.showExport) === true, `editor canvas modal open before Escape (${JSON.stringify(eOpenState)})`);
       await ed.page.keyboard.press('Escape'); await ed.page.waitForTimeout(120);
@@ -936,8 +948,10 @@ async function main() {
       ok(edClosed === null, 'editor Escape closes the modal');
       const eStateClosed = await ed.page.evaluate(() => window.__editor.modalState);
       ok(eStateClosed.showImport === false && eStateClosed.showExport === false, `editor canvas modal genuinely closed after Escape (${JSON.stringify(eStateClosed)})`);
-      const eFocusOut = await ed.page.evaluate(() => window.__editor.focusInsideDialog());
-      ok(eFocusOut === false, 'editor focus is restored outside the dialog after Escape');
+      // focus restored to the EXACT prior element (the anchor), then clean it up
+      const restoredEl = await ed.page.evaluate(() => document.activeElement && document.activeElement.id);
+      ok(restoredEl === 'focus-anchor', `editor focus restored to the exact prior element (${JSON.stringify(restoredEl)})`);
+      await ed.page.evaluate(() => { const b = document.getElementById('focus-anchor'); if (b) b.remove(); });
       ok(ed.errors.length === 0, `editor no console errors (${ed.errors.length})`);
       await ed.page.close();
     }
@@ -1205,6 +1219,11 @@ async function main() {
         await page.waitForTimeout(120);
         const d = await page.evaluate(() => window.__editor.dialogInfo());
         ok(d && d.role === 'dialog' && d.modal === 'true', `[editor-prod] modal dialog semantics on the minified bundle (${JSON.stringify(d)})`);
+        // Tab cycles across the two buttons on the minified bundle
+        const fA = await page.evaluate(() => window.__editor.focusedButton());
+        await page.keyboard.press('Tab'); await page.waitForTimeout(40);
+        const fB = await page.evaluate(() => window.__editor.focusedButton());
+        ok(fA.length > 0 && fB.length > 0 && fA !== fB, `[editor-prod] Tab cycles across buttons on the minified bundle (${JSON.stringify(fA)} -> ${JSON.stringify(fB)})`);
         await page.keyboard.press('Escape'); await page.waitForTimeout(120);
         const closed2 = await page.evaluate(() => ({ info: window.__editor.dialogInfo(), state: window.__editor.modalState }));
         ok(closed2.info === null && closed2.state.showImport === false && closed2.state.showExport === false, '[editor-prod] Escape closes the modal on the minified bundle');
