@@ -1219,3 +1219,12 @@ server owns rules): it connects, sends moves, and applies `{type:'state'}` frame
 at it, and asserts the client receives initial state, sends a `play`, and the authoritative update
 (score/board) is applied. i18n gained RTL support (`direction`/`isRTL`, configurable rtl locales) and an
 Arabic table; unit tests cover Arabic translate/interpolate and rtl/ltr direction.
+
+### CI triggers: push AND pull_request (perf-trend independence verified on a PR)
+The workflow runs on both `push` (main) and `pull_request` (and `workflow_dispatch`). The full pipeline —
+typecheck, 128 unit tests, e2e (net/RTL/touch/keyboard/a11y/editor/import-export), source-map validity, and
+the rolling perf gate — runs on a PR too. Crucially the perf gate reads the **committed** `perf/history.jsonl`
+via checkout, not any branch cache, so its trailing-window baseline is branch/PR-independent. Verified with
+a real PR (run on event `pull_request`, branch `ci/pr-verification`): the perf gate logged
+`trend(last 10)` with a baseline from 12 committed entries (grew to 13) — i.e. it accumulated from committed
+history on a fresh PR runner — and all net/RTL/touch/keyboard/a11y e2e assertions passed. PR #1 was merged.
