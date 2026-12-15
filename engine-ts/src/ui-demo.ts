@@ -241,6 +241,8 @@ async function main() {
   (d as unknown as { triggerToast: () => void }).triggerToast = () => { d.say(d.i18n.t('toast')); d.announceTransientNow(d.i18n.t('statusToast', { msg: d.i18n.t('toast') })); };
   (d as unknown as { openModal: () => void }).openModal = () => { d.modalOpen = true; };
   (d as unknown as { closeModal: () => void }).closeModal = () => { d.modalOpen = false; };
+  Object.defineProperty(d, 'isModalOpen', { get() { return d.modalOpen; } });
+  (d as unknown as { focusInsideDialog: () => boolean }).focusInsideDialog = () => { const el = d.dialogEl; return !!(el && !el.hidden && el.contains(document.activeElement)); };
   (d as unknown as { closeByEscape: () => void }).closeByEscape = () => { d.closeModalWith(d.i18n.t('cancel')); };
   (d as unknown as { focusedButton: () => string }).focusedButton = () => { const b = document.activeElement as HTMLButtonElement | null; return b && b.tagName === 'BUTTON' ? (b.textContent || '') : ''; };
   (d as unknown as { dialogInfo: () => unknown }).dialogInfo = () => {

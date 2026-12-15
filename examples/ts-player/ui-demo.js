@@ -252,6 +252,8 @@ async function main() {
     d.triggerToast = () => { d.say(d.i18n.t('toast')); d.announceTransientNow(d.i18n.t('statusToast', { msg: d.i18n.t('toast') })); };
     d.openModal = () => { d.modalOpen = true; };
     d.closeModal = () => { d.modalOpen = false; };
+    Object.defineProperty(d, 'isModalOpen', { get() { return d.modalOpen; } });
+    d.focusInsideDialog = () => { const el = d.dialogEl; return !!(el && !el.hidden && el.contains(document.activeElement)); };
     d.closeByEscape = () => { d.closeModalWith(d.i18n.t('cancel')); };
     d.focusedButton = () => { const b = document.activeElement; return b && b.tagName === 'BUTTON' ? (b.textContent || '') : ''; };
     d.dialogInfo = () => {

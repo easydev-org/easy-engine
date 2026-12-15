@@ -38,6 +38,13 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Stronger dialog-a11y assertions (Shift+Tab wrap, real state close, focus restore)
+- Extended the dialog e2e to assert the full keyboard + state contract, not just forward Tab / "hidden":
+  Shift+Tab wraps backward and stays inside the dialog; after Escape the underlying **canvas modal state is
+  genuinely cleared** (`[uikit] isModalOpen === false`, `[editor] showImport===false && showExport===false`);
+  and focus is restored **outside** the dialog. Demos expose isModalOpen / modalState / focusInsideDialog.
+- Covered on the dev pages AND ts-uikit-prod / ts-editor-prod minified bundles.
+
 ### Escape-to-close + Tab focus trap for canvas modal dialogs
 - Both the editor (`#editor-dialog`) and UI-kit (`#uidemo-dialog`) canvas-modal DOM mirrors now support
   standard dialog keyboard a11y: **Escape closes** the modal (and restores focus), and **Tab / Shift+Tab is

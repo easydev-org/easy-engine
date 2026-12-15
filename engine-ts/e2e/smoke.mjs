@@ -894,11 +894,19 @@ async function main() {
       const f2 = await uk.page.evaluate(() => window.__uidemo.focusedButton());
       const stillInside = await uk.page.evaluate(() => { const el = document.getElementById('uidemo-dialog'); return !!(el && el.contains(document.activeElement)); });
       ok(f1.length > 0 && f2.length > 0 && stillInside, `uikit Tab keeps focus inside the dialog (${JSON.stringify(f1)} -> ${JSON.stringify(f2)})`);
+      // Shift+Tab wraps backward and stays inside
+      await uk.page.keyboard.down('Shift'); await uk.page.keyboard.press('Tab'); await uk.page.keyboard.up('Shift'); await uk.page.waitForTimeout(40);
+      const backInside = await uk.page.evaluate(() => window.__uidemo.focusInsideDialog());
+      ok(backInside, 'uikit Shift+Tab wraps backward and stays inside the dialog');
+      const openState = await uk.page.evaluate(() => window.__uidemo.isModalOpen);
+      ok(openState === true, `uikit modalOpen is true while the dialog is open (${openState})`);
       await uk.page.keyboard.press('Escape'); await uk.page.waitForTimeout(120);
       const afterEsc = await uk.page.evaluate(() => window.__uidemo.dialogInfo());
       ok(afterEsc === null, 'uikit Escape closes the modal');
-      const focusRestored = await uk.page.evaluate(() => { const el = document.getElementById('uidemo-dialog'); return !el || el.hidden; });
-      ok(focusRestored, 'uikit dialog hidden after Escape');
+      const stateClosed = await uk.page.evaluate(() => window.__uidemo.isModalOpen);
+      ok(stateClosed === false, `uikit canvas modal genuinely closed after Escape (modalOpen ${stateClosed})`);
+      const focusOut = await uk.page.evaluate(() => window.__uidemo.focusInsideDialog());
+      ok(focusOut === false, 'uikit focus is restored outside the dialog after Escape');
       ok(uk.errors.length === 0, `uikit no console errors (${uk.errors.length})`);
       await uk.page.close();
 
@@ -918,9 +926,18 @@ async function main() {
       await ed.page.keyboard.press('Tab'); await ed.page.waitForTimeout(40);
       const eIn = await ed.page.evaluate(() => { const el = document.getElementById('editor-dialog'); return !!(el && el.contains(document.activeElement)); });
       ok(ef.length > 0 && eIn, `editor Tab keeps focus inside the dialog (focus was ${JSON.stringify(ef)})`);
+      await ed.page.keyboard.down('Shift'); await ed.page.keyboard.press('Tab'); await ed.page.keyboard.up('Shift'); await ed.page.waitForTimeout(40);
+      const eBackInside = await ed.page.evaluate(() => window.__editor.focusInsideDialog());
+      ok(eBackInside, 'editor Shift+Tab wraps backward and stays inside the dialog');
+      const eOpenState = await ed.page.evaluate(() => window.__editor.modalState);
+      ok((eOpenState.showImport || eOpenState.showExport) === true, `editor canvas modal open before Escape (${JSON.stringify(eOpenState)})`);
       await ed.page.keyboard.press('Escape'); await ed.page.waitForTimeout(120);
       const edClosed = await ed.page.evaluate(() => window.__editor.dialogInfo());
       ok(edClosed === null, 'editor Escape closes the modal');
+      const eStateClosed = await ed.page.evaluate(() => window.__editor.modalState);
+      ok(eStateClosed.showImport === false && eStateClosed.showExport === false, `editor canvas modal genuinely closed after Escape (${JSON.stringify(eStateClosed)})`);
+      const eFocusOut = await ed.page.evaluate(() => window.__editor.focusInsideDialog());
+      ok(eFocusOut === false, 'editor focus is restored outside the dialog after Escape');
       ok(ed.errors.length === 0, `editor no console errors (${ed.errors.length})`);
       await ed.page.close();
     }
@@ -1177,8 +1194,8 @@ async function main() {
         const d = await page.evaluate(() => window.__uidemo.dialogInfo());
         ok(d && d.role === 'dialog' && d.modal === 'true' && d.focused === true, `[uikit-prod] modal dialog semantics + focus on the minified bundle (${JSON.stringify(d)})`);
         await page.keyboard.press('Escape'); await page.waitForTimeout(120);
-        const closed = await page.evaluate(() => window.__uidemo.dialogInfo());
-        ok(closed === null, '[uikit-prod] Escape closes the modal on the minified bundle');
+        const closed = await page.evaluate(() => ({ info: window.__uidemo.dialogInfo(), open: window.__uidemo.isModalOpen }));
+        ok(closed.info === null && closed.open === false, '[uikit-prod] Escape closes the modal on the minified bundle');
         await page.close();
       }
       {
@@ -1189,8 +1206,8 @@ async function main() {
         const d = await page.evaluate(() => window.__editor.dialogInfo());
         ok(d && d.role === 'dialog' && d.modal === 'true', `[editor-prod] modal dialog semantics on the minified bundle (${JSON.stringify(d)})`);
         await page.keyboard.press('Escape'); await page.waitForTimeout(120);
-        const closed2 = await page.evaluate(() => window.__editor.dialogInfo());
-        ok(closed2 === null, '[editor-prod] Escape closes the modal on the minified bundle');
+        const closed2 = await page.evaluate(() => ({ info: window.__editor.dialogInfo(), state: window.__editor.modalState }));
+        ok(closed2.info === null && closed2.state.showImport === false && closed2.state.showExport === false, '[editor-prod] Escape closes the modal on the minified bundle');
         await page.close();
       }
 

@@ -1316,7 +1316,10 @@ on the dev page and ts-uikit-prod. Both the editor and UI-kit canvas-modal DOM m
 standard dialog keyboard contract: **Escape closes** (restoring focus) and **Tab/Shift+Tab is trapped** within
 the dialog's focusable buttons (wrapping) while open; the mirrors expose real focusable buttons (Cancel/OK for
 the UI kit, Close for the editor) that mirror the canvas controls. e2e asserts Tab-containment and
-Escape-close + hide on the dev pages and the editor/uikit minified bundles.
+Escape-close + hide on the dev pages and the editor/uikit minified bundles. The e2e goes further than
+"hidden": it asserts Shift+Tab wraps backward and stays inside, that after Escape the underlying canvas modal
+state is genuinely cleared (isModalOpen === false; editor showImport===false && showExport===false), and that
+focus is restored outside the dialog — on the dev pages and the editor/uikit minified bundles.
 - 153 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 

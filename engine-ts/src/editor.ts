@@ -472,6 +472,8 @@ async function main() {
     dialogInfo() { const el = ed.dialogEl; return el && !el.hidden ? { role: el.getAttribute('role'), modal: el.getAttribute('aria-modal'), label: el.getAttribute('aria-label') } : null; },
     focusedButton() { const b = document.activeElement as HTMLButtonElement | null; return b && b.tagName === 'BUTTON' ? (b.textContent || '') : ''; },
     closeDialog() { ed.closeDialog(); },
+    get modalState() { return { showImport: ed.showImport, showExport: ed.showExport }; },
+    focusInsideDialog() { const el = ed.dialogEl; return !!(el && !el.hidden && el.contains(document.activeElement)); },
     get count() { return game.world.count(); },
     /** count of game entities (UI widgets excluded) */
     entityCount() { return [...game.world.iterate()].filter((e) => !e.tags.has('ui')).length; },
