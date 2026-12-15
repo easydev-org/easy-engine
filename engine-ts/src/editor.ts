@@ -412,6 +412,16 @@ class Editor {
       // cycle palette selection with [ / ] (or , / .)
       else if (ev.key === '[' || ev.key === ',') { this.paletteIdx = (this.paletteIdx + PALETTE.length - 1) % PALETTE.length; ev.preventDefault(); }
       else if (ev.key === ']' || ev.key === '.') { this.paletteIdx = (this.paletteIdx + 1) % PALETTE.length; ev.preventDefault(); }
+      // keyboard nudge of the selected entity (Arrow keys) — the keyboard equivalent of the X/Y steppers
+      else if (this.selected && !mod && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
+        if (ev.shiftKey) this.pushUndo();
+        const e = this.selected;
+        if (ev.key === 'ArrowLeft') e.transform.pos.x -= 1;
+        else if (ev.key === 'ArrowRight') e.transform.pos.x += 1;
+        else if (ev.key === 'ArrowUp') e.transform.pos.y -= 1;
+        else e.transform.pos.y += 1;
+        ev.preventDefault();
+      }
     });
   }
 

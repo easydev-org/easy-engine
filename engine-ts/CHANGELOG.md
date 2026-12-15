@@ -38,6 +38,15 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Keyboard stepper nudge + network mid-move disconnect
+- The editor now supports **keyboard nudging** of the selected entity (Arrow keys move it 1px; Shift+Arrow
+  pushes an undo step) — the keyboard equivalent of the X/Y steppers. e2e asserts ArrowRight/Left change X
+  (300 -> 301 -> 300) without the mouse, on dev and [editor-prod].
+- e2e covers a **network disconnect mid-move**: the server drops the socket as soon as the client's move
+  arrives (before sending state); the client sees onClose (closes>=1, open=false), authoritative state is not
+  corrupted (undefined), and send() afterwards returns false without throwing. Asserted on dev and the
+  minified ts-uikit-prod net-demo bundle. net-demo exposes an errors counter too.
+
 ### Inspector numeric steppers + card-game win/lose restart coverage
 - e2e asserts the editor inspector's numeric −/+ steppers are pointer-operable and update the selected
   entity's value (click '+' -> X 300->301, '-' -> back to 300). Exposes selectedPos.

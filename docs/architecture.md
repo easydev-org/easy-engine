@@ -1347,3 +1347,10 @@ the card-game win->restart path is covered (force over=win, press Enter -> HP 30
 aria-live status reflects the new game) — on the dev pages and the editor/cardgame minified bundles. This
 round also hardened the CI Playwright step against an upstream apt-mirror flake (packages.microsoft.com
 403/unsigned during install --with-deps).
+
+### Keyboard nudge + network mid-move disconnect
+- Editor keyboard nudge: Arrow keys move the selected entity 1px (Shift+Arrow = undo step) — the keyboard
+equivalent of the X/Y steppers; e2e asserts 300 -> 301 -> 300 without the mouse (dev + editor-prod).
+- Network mid-move disconnect: the server drops the socket as soon as the client move arrives (before
+  state); client sees onClose, state stays uncorrupted (undefined), send() returns false after — dev +
+  minified ts-uikit-prod net-demo.

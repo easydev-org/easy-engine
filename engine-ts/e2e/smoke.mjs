@@ -879,6 +879,16 @@ async function main() {
       await ed.page.mouse.move(minus.x, minus.y); await ed.page.mouse.down(); await ed.page.waitForTimeout(50); await ed.page.mouse.up(); await ed.page.waitForTimeout(120);
       const x2 = await ed.page.evaluate(() => window.__editor.selectedPos().x);
       ok(x2 === x1 - 1, `editor '-' stepper decrements X (${x1} -> ${x2})`);
+      // keyboard operability: with the entity selected, ArrowRight nudges X without the mouse
+      await ed.page.click('canvas');
+      // clicking empty canvas can deselect; re-select the Rect, then nudge via keyboard
+      await ed.page.evaluate(() => { const e = window.__editor.ed; e.selected = [...e.game.world.iterate()].find((x) => x.name && x.name.startsWith('Rect')); });
+      await ed.page.waitForTimeout(60);
+      await ed.page.keyboard.press('ArrowRight'); await ed.page.waitForTimeout(60);
+      const xk1 = await ed.page.evaluate(() => window.__editor.selectedPos().x);
+      await ed.page.keyboard.press('ArrowLeft'); await ed.page.waitForTimeout(60);
+      const xk2 = await ed.page.evaluate(() => window.__editor.selectedPos().x);
+      ok(xk1 === x2 + 1 && xk2 === x2, `editor Arrow keys nudge the selected entity via keyboard (${x2} -> ${xk1} -> ${xk2})`);
       ok(ed.errors.length === 0, `editor no console errors (${ed.errors.length})`);
       await ed.page.close();
 
@@ -1040,6 +1050,33 @@ async function main() {
       await ed.page.evaluate(() => { const b = document.getElementById('focus-anchor'); if (b) b.remove(); });
       ok(ed.errors.length === 0, `editor no console errors (${ed.errors.length})`);
       await ed.page.close();
+    }
+
+    // ---- network: server drops the socket mid-move (before replying with state) ----
+    {
+      console.log('\n[network mid-move disconnect]');
+      const wss = new WebSocketServer({ port: 0 });
+      await new Promise((res) => wss.on('listening', res));
+      const wsPort = wss.address().port;
+      // accept the connection, then DROP it as soon as the client's move arrives (never send state)
+      wss.on('connection', (sock) => {
+        sock.on('message', () => { try { sock.close(); } catch {} });
+      });
+      try {
+        const { page, errors } = await loadDemo(browser, base, `ts-uikit/net-demo.html?server=ws://127.0.0.1:${wsPort}/net`, '__net');
+        await page.waitForFunction(() => window.__net, null, { timeout: 8000 });
+        // net-demo auto-sends a play on open; the server drops -> onClose fires, state stays undefined
+        await page.waitForFunction(() => window.__net.closes >= 1, null, { timeout: 8000 }).catch(() => {});
+        const afterDrop = await page.evaluate(() => ({ open: window.__net.open, closes: window.__net.closes, state: window.__net.state }));
+        ok(afterDrop.closes >= 1 && afterDrop.open === false, `client sees the mid-move disconnect (closes ${afterDrop.closes}, open ${afterDrop.open})`);
+        ok(afterDrop.state === undefined || afterDrop.state === null, `authoritative state is not corrupted by the mid-move drop (state ${JSON.stringify(afterDrop.state)})`);
+        // send() after the drop returns false (no throw)
+        const sendAfter = await page.evaluate(() => window.__net.send({ type: 'play' }));
+        ok(sendAfter === false, 'send() after the mid-move disconnect returns false (no throw)');
+        ok(errors.length === 0, `no console/page errors (${errors.length})`);
+        if (errors.length) console.error('   errors:', errors.slice(0, 5));
+        await page.close();
+      } finally { wss.close(); }
     }
 
     // ---- ARIA / screen-reader attributes on DOM overlays ----
@@ -1359,6 +1396,22 @@ async function main() {
         await page.close();
       }
 
+      // network mid-move disconnect on the minified net-demo bundle (ts-uikit-prod)
+      {
+        const wss2 = new WebSocketServer({ port: 0 });
+        await new Promise((res) => wss2.on('listening', res));
+        const wsPort2 = wss2.address().port;
+        wss2.on('connection', (sock) => { sock.on('message', () => { try { sock.close(); } catch {} }); });
+        try {
+          const { page } = await loadDemo(browser, base, `ts-uikit-prod/net-demo.html?server=ws://127.0.0.1:${wsPort2}/net`, '__net');
+          await page.waitForFunction(() => window.__net, null, { timeout: 8000 });
+          await page.waitForFunction(() => window.__net.closes >= 1, null, { timeout: 8000 }).catch(() => {});
+          const st = await page.evaluate(() => ({ open: window.__net.open, closes: window.__net.closes }));
+          ok(st.closes >= 1 && st.open === false, `[uikit-prod] mid-move disconnect handled on the minified bundle (closes ${st.closes})`);
+          await page.close();
+        } finally { wss2.close(); }
+      }
+
       // editor-prod stepper + cardgame-prod restart on minified bundles
       {
         const { page } = await loadDemo(browser, base, 'ts-editor-prod/index.html', '__editor');
@@ -1371,6 +1424,12 @@ async function main() {
         await page.mouse.move(sx, sy); await page.mouse.down(); await page.waitForTimeout(50); await page.mouse.up(); await page.waitForTimeout(120);
         const x1 = await page.evaluate(() => window.__editor.selectedPos().x);
         ok(x1 === x0 + 1, `[editor-prod] '+' stepper increments X on the minified bundle (${x0} -> ${x1})`);
+        await page.click('canvas');
+        await page.evaluate(() => { const e = window.__editor.ed; e.selected = [...e.game.world.iterate()].find((x) => x.name && x.name.startsWith('Rect')); });
+        await page.waitForTimeout(60);
+        await page.keyboard.press('ArrowRight'); await page.waitForTimeout(60);
+        const xk = await page.evaluate(() => window.__editor.selectedPos().x);
+        ok(xk === x1 + 1, `[editor-prod] Arrow key nudges the selection on the minified bundle (${x1} -> ${xk})`);
         await page.close();
       }
       {

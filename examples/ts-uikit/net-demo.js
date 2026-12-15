@@ -4,12 +4,12 @@ import { NetClient } from './net.js';
 const hint = document.getElementById('hint');
 const url = new URLSearchParams(location.search).get('server') || 'ws://127.0.0.1:9/net';
 hint.textContent = `connecting to ${url} …`;
-let opens = 0, closes = 0;
+let opens = 0, closes = 0, errors = 0;
 const client = new NetClient(url, {
     onOpen: () => { opens++; hint.textContent = 'connected — sending move'; client.send({ type: 'play', card: 'Fireball' }); },
     onClose: () => { closes++; },
     onState: (state) => { window.__netState = state; hint.textContent = 'state: ' + JSON.stringify(state); },
-    onError: () => { hint.textContent = 'error'; },
+    onError: () => { errors++; hint.textContent = 'error'; },
 });
 window.__net = {
     get open() { return client.open; },
@@ -19,6 +19,7 @@ window.__net = {
     close() { client.close(); },
     get opens() { return opens; },
     get closes() { return closes; },
+    get errors() { return errors; },
     get hint() { return hint.textContent; },
 };
 client.connect();
