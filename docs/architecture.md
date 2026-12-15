@@ -315,3 +315,45 @@ Luau without C++ exceptions in several targets). This is a known, bounded patch,
 **Status:** host Luau proven; wasm build in progress (official wasi-sdk). The product decision
 (Luau) does not change; only the wasm packaging is being pinned down.
 
+## 11. Luau vs Lua 5.4 on wasm — measured results (both paths built)
+
+We took the "Luau + official wasi-sdk" path you chose and pushed it to a conclusion, and in parallel
+verified the pure-C alternative. Facts, not guesses:
+
+### Setup (in the kvmfs-16g dev pod)
+- Rust 1.100.1, `wasm32-wasip1` target.
+- **official wasi-sdk 25** at `/opt/wasi-sdk-25.0-x86_64-linux` (downloaded via the mihomo proxy at
+  ~6 MB/s — direct GitHub was ~54 KB/s, 100× slower).
+- mlua 0.12 (`vendored`), so Luau / Lua C++/C sources compile with cc-rs.
+
+### Luau (C++): blocked by the WASI no-exceptions runtime
+- Host (native) Luau: ✅ works (`sum(1..10)=55`).
+- `wasm32-unknown-unknown`: ❌ (no libc).
+- `wasm32-wasip1`: **all of Luau's C++ compiles**, but linking fails on the C++ **exception
+  runtime** (`__cxa_throw`, `__cxa_begin_catch`, `_Unwind_CallPersonality`, `__gxx_personality_wasm0`).
+- Root cause: **official wasi-sdk's libc++abi is built WITHOUT exceptions**
+  (`cxa_noexception.cpp.o`, no `cxa_exception.cpp.o`), and WASI has no unwinder. wasi-sdk documents
+  that C++ exceptions are unsupported.
+- Therefore Luau-on-wasm needs **one** of:
+  (a) a **vendored Luau with exceptions disabled** — the parser has exactly **4** sites
+      (`Parser.cpp` lines 138, 234, 257, 5601: 2× `throw ParseError`, 2× `try/catch`), replaced with
+      the setjmp/longjmp error path Roblox itself uses on exception-less targets. This is a
+      **maintained fork** of the Luau source (fragile across upgrades);
+  (b) a **custom wasi-sdk built with exceptions** (build libc++abi/libunwind with EH for wasm) —
+      heavy, non-standard toolchain.
+
+### Lua 5.4 (pure C): works today, zero patching
+- Same crate, `features=["lua54","vendored"]`, compiled with **system clang 21** + **wasi-sdk's
+  sysroot** (clang21 accepts mlua's `-wasm-use-legacy-eh` flag; wasi-sdk's clang19 rejects it).
+- **Built and ran in wasm**: `node --experimental-wasi-unstable-preview1` → `lua54 sum=55`.
+- Size: **560 KB wasm / 193 KB gzip** (release). Pure C, no exception runtime needed.
+
+### Recommendation
+- If you want **Luau specifically**, accept a **vendored Luau fork with exceptions off** (4 parser
+  sites; setjmp/longjmp). Bounded but maintained.
+- If you want **fastest path to a working script layer**, **Lua 5.4** works today with zero code
+  changes and a smaller/cleaner toolchain. It lacks Luau's optional types and Roblox niceties, but
+  for gameplay scripting inside this engine it is fully sufficient.
+
+Both keep the architecture identical: a Lua VM linked into (or beside) the Rust core, driven over a
+narrow boundary — the same adapter philosophy as the renderer (§2a).
