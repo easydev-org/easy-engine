@@ -200,12 +200,18 @@ pub struct World {
     pub bounds: Option<(Scalar, Scalar)>,
     /// Camera scroll offset applied by the renderer (world point at the top-left of the view).
     pub camera: Vec2,
+    /// If set, the camera follows this entity each tick (kept centered), clamped to `bounds`.
+    pub camera_target: Option<Entity>,
+    /// Viewport size used for camera centering.
+    pub view: (Scalar, Scalar),
     pub tick: u64,
 }
 
 impl World {
     pub fn new() -> Self {
-        Self::default()
+        let mut w = Self::default();
+        w.view = (640.0, 480.0);
+        w
     }
 
     pub fn spawn(&mut self) -> Entity {
@@ -396,6 +402,20 @@ impl World {
                     self.contacts.push(Contact { a: ea, b: eb, a_tag: ba.tag.clone(), b_tag: bb.tag.clone() });
                 }
             }
+        }
+
+        // 3c. camera follow: center on the target, clamped to the (bounds - view) so the view never
+        //     shows past the world edge.
+        if let Some(t) = self.camera_target {
+            let tp = self.world_pos(t);
+            let (vw, vh) = self.view;
+            let mut cx = tp.x - vw * 0.5;
+            let mut cy = tp.y - vh * 0.5;
+            if let Some((bw, bh)) = self.bounds {
+                cx = cx.clamp(0.0, (bw - vw).max(0.0));
+                cy = cy.clamp(0.0, (bh - vh).max(0.0));
+            }
+            self.camera = Vec2::new(cx, cy);
         }
 
         // 4. advance sprite animations (deterministic; frames wrap)
@@ -646,5 +666,26 @@ mod tests {
         w.step(1.0 / 60.0);
         // pushed on x (smaller overlap), toward negative
         assert!(w.transform(a).unwrap().pos.x < 0.0);
+    }
+
+    #[test]
+    fn camera_follows_and_clamps() {
+        let mut w = World::new();
+        w.bounds = Some((2000.0, 480.0));
+        w.view = (640.0, 480.0);
+        let p = w.spawn();
+        w.attach_transform(p, Transform { pos: Vec2::new(100.0, 240.0), vel: Vec2::new(0.0, 0.0) });
+        w.camera_target = Some(p);
+        w.step(1.0 / 60.0);
+        // target near left edge -> camera clamped to x=0
+        assert_eq!(w.camera.x, 0.0);
+        // move target to x=1000 -> camera centers at 1000-320=680
+        w.transform_mut(p).unwrap().pos = Vec2::new(1000.0, 240.0);
+        w.step(1.0 / 60.0);
+        assert!((w.camera.x - 680.0).abs() < 0.01, "camera x {}", w.camera.x);
+        // near right edge (1900) -> clamp to bounds-view = 2000-640=1360
+        w.transform_mut(p).unwrap().pos = Vec2::new(1990.0, 240.0);
+        w.step(1.0 / 60.0);
+        assert!((w.camera.x - 1360.0).abs() < 0.01, "camera clamp {}", w.camera.x);
     }
 }

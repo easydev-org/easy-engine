@@ -60,8 +60,9 @@
       "name": "wall1",
       "components": {
         "Transform": {
-          "x": 320,
-          "y": 160
+          "x": 700,
+          "y": 160,
+          "vx": 0
         },
         "Sprite": {
           "texture": "crate",
@@ -81,8 +82,9 @@
       "name": "wall2",
       "components": {
         "Transform": {
-          "x": 320,
-          "y": 320
+          "x": 900,
+          "y": 320,
+          "vx": 0
         },
         "Sprite": {
           "texture": "crate",
@@ -103,8 +105,9 @@
       "from": "Coin",
       "components": {
         "Transform": {
-          "x": 470,
-          "y": 120
+          "x": 520,
+          "y": 120,
+          "vx": 0
         }
       }
     },
@@ -113,8 +116,9 @@
       "from": "Coin",
       "components": {
         "Transform": {
-          "x": 470,
-          "y": 240
+          "x": 700,
+          "y": 240,
+          "vx": 0
         }
       }
     },
@@ -123,8 +127,9 @@
       "from": "Coin",
       "components": {
         "Transform": {
-          "x": 470,
-          "y": 360
+          "x": 900,
+          "y": 340,
+          "vx": 0
         }
       }
     },
@@ -133,8 +138,9 @@
       "from": "Coin",
       "components": {
         "Transform": {
-          "x": 570,
-          "y": 180
+          "x": 1150,
+          "y": 180,
+          "vx": 0
         }
       }
     },
@@ -142,8 +148,9 @@
       "name": "gem",
       "components": {
         "Transform": {
-          "x": 570,
-          "y": 300
+          "x": 1250,
+          "y": 300,
+          "vx": 0
         },
         "Sprite": {
           "texture": "gem",
@@ -161,8 +168,9 @@
       "name": "slime",
       "components": {
         "Transform": {
-          "x": 200,
-          "y": 400
+          "x": 420,
+          "y": 400,
+          "vx": 0
         },
         "Sprite": {
           "texture": "slime",
@@ -220,7 +228,14 @@
     }
   ],
   "bounds": [
-    640,
+    1400,
     480
-  ]
+  ],
+  "camera": {
+    "target": "player",
+    "view": [
+      640,
+      480
+    ]
+  }
 }

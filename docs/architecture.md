@@ -727,3 +727,22 @@ Player (circle r20) driven right into a box wall (hw32 at x=200, left face 168) 
 `body_z(i)`. The PixiJS stage sets `sortableChildren = true` and each sprite `zIndex = body_z(i)`,
 so overlap order is data-driven (e.g. the animated sparkle draws above coins). Scene entities carry
 `z` (sparkle 10, coins 5).
+
+## 24. Camera follow
+
+`World` gains `camera_target: Option<Entity>` and `view: (w,h)`. In `step()`, if a target is set the
+camera is centered on the target's **world** position and **clamped** to `bounds - view` (never shows
+past the world edge). Scene: `"camera": { "target": "player", "view": [640,480] }`.
+
+Wide level: `level1.scene.json` bounds widened to 1400×480 with the player as camera target, so the
+web build scrolls.
+
+### Tests
+- engine-core: +1 (`camera_follows_and_clamps`: near-left clamps to 0, mid centers at target−320,
+  near-right clamps to bounds−view) → **18 tests**.
+- integrated: +1 loader test (`loader_camera_follows_target`) → **8 tests**.
+
+### Verified (published dist, Node + browser)
+Node on a 1600-wide map: player 102→452→802→1152, camera 0→132→482→832 (follows, clamps at edges).
+Browser: walking right scrolled the camera to x=130 for player x=450 (screenshot shows the scrolled
+wide level).

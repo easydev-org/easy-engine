@@ -232,6 +232,11 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
         let cx = c.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
         let cy = c.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
         with_world(|w| w.camera = Vec2::new(cx, cy));
+        if let Some(v) = c.get("view").and_then(|v| v.as_array()) {
+            let vw = v.get(0).and_then(|x| x.as_f64()).unwrap_or(640.0) as f32;
+            let vh = v.get(1).and_then(|x| x.as_f64()).unwrap_or(480.0) as f32;
+            with_world(|w| w.view = (vw, vh));
+        }
     }
 
     let mut pending_parents: Vec<(u32, String)> = Vec::new();
@@ -300,6 +305,12 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
     for (child, pname) in pending_parents {
         if let Some(pid) = name_to_id.get(&pname).copied() {
             with_world(|w| w.set_parent(child, pid));
+        }
+    }
+    // camera target by name (e.g. "camera": { "target": "player", ... })
+    if let Some(tgt) = scene.get("camera").and_then(|c| c.get("target")).and_then(|v| v.as_str()) {
+        if let Some(tid) = name_to_id.get(tgt).copied() {
+            with_world(|w| w.camera_target = Some(tid));
         }
     }
     let _ = lua.globals().set("__updates", updates);
@@ -573,6 +584,18 @@ mod tests {
           "entities": [ { "name":"e","from":"A" } ] } }"#;
         let n = load(json); // must not hang; returns 1
         assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn loader_camera_follows_target() {
+        let json = r#"{ "scene": {
+          "bounds": [1400, 480], "camera": {"target":"p","view":[640,480]},
+          "entities": [ { "name":"p", "components": { "Transform": {"x":900,"y":240} } } ] } }"#;
+        let n = load(json);
+        assert_eq!(n, 1);
+        with_world(|w| w.step(1.0/60.0));
+        let cx = with_world(|w| w.camera.x);
+        assert!((cx - 580.0).abs() < 0.01, "camera x {}", cx);
     }
 }
 
