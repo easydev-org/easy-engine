@@ -859,6 +859,40 @@ async function main() {
       await uk.page.close();
     }
 
+    // ---- screen-reader announcements: uikit toast/modal result + editor dialog semantics ----
+    {
+      console.log('\n[aria toast/modal]');
+      // uikit: 'Show toast' announces the toast text through #uidemo-status
+      const uk = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
+      await uk.page.waitForFunction(() => window.__uidemo && window.__uidemo.triggerToast, null, { timeout: 8000 });
+      await uk.page.waitForTimeout(120);
+      await uk.page.evaluate(() => window.__uidemo.triggerToast());
+      await uk.page.waitForTimeout(80);
+      const toastAnn = await uk.page.evaluate(() => window.__uidemo.statusText());
+      ok(/Toast|提示|トースト|تنبيه/.test(toastAnn), `uikit toast announced via aria-live (${JSON.stringify(toastAnn.slice(0, 44))})`);
+      // modal result announced
+      await uk.page.evaluate(() => window.__uidemo.confirmModal(window.__uidemo.i18n ? window.__uidemo.i18n.t('ok') : 'OK'));
+      await uk.page.waitForTimeout(80);
+      const modalAnn = await uk.page.evaluate(() => window.__uidemo.statusText());
+      ok(/Dialog|弹窗|ダイアログ|نافذة/.test(modalAnn), `uikit modal result announced via aria-live (${JSON.stringify(modalAnn.slice(0, 44))})`);
+      ok(uk.errors.length === 0, `uikit no console errors (${uk.errors.length})`);
+      await uk.page.close();
+
+      // editor: opening Export/Import exposes a DOM dialog element with role/aria-modal/aria-label
+      const ed = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
+      await ed.page.waitForFunction(() => window.__editor && window.__editor.dialogInfo, null, { timeout: 8000 });
+      await ed.page.evaluate(() => window.__editor.openExport());
+      await ed.page.waitForTimeout(120);
+      const dlg = await ed.page.evaluate(() => window.__editor.dialogInfo());
+      ok(dlg && dlg.role === 'dialog' && dlg.modal === 'true' && !!dlg.label, `editor export modal exposes dialog semantics (${JSON.stringify(dlg)})`);
+      await ed.page.evaluate(() => window.__editor.openImport());
+      await ed.page.waitForTimeout(120);
+      const dlg2 = await ed.page.evaluate(() => window.__editor.dialogInfo());
+      ok(dlg2 && dlg2.role === 'dialog' && dlg2.modal === 'true', `editor import modal exposes dialog semantics (${JSON.stringify(dlg2)})`);
+      ok(ed.errors.length === 0, `editor no console errors (${ed.errors.length})`);
+      await ed.page.close();
+    }
+
     // ---- ARIA / screen-reader attributes on DOM overlays ----
     {
       console.log('\n[aria overlays]');
@@ -1095,6 +1129,27 @@ async function main() {
           ok(errors.length === 0, `[uikit-prod] net no console/page errors (${errors.length})`);
           await page.close();
         } finally { wss.close(); }
+      }
+
+      // toast/modal announce (uikit-prod) + dialog semantics (editor-prod) on minified bundles
+      {
+        const { page } = await loadDemo(browser, base, 'ts-uikit-prod/index.html', '__uidemo');
+        await page.waitForFunction(() => window.__uidemo && window.__uidemo.triggerToast, null, { timeout: 8000 });
+        await page.waitForTimeout(120);
+        await page.evaluate(() => window.__uidemo.triggerToast());
+        await page.waitForTimeout(80);
+        const ann = await page.evaluate(() => window.__uidemo.statusText());
+        ok(/Toast|提示|トースト/.test(ann), `[uikit-prod] toast announced on the minified bundle (${JSON.stringify(ann.slice(0, 40))})`);
+        await page.close();
+      }
+      {
+        const { page } = await loadDemo(browser, base, 'ts-editor-prod/index.html', '__editor');
+        await page.waitForFunction(() => window.__editor && window.__editor.openExport, null, { timeout: 8000 });
+        await page.evaluate(() => window.__editor.openExport());
+        await page.waitForTimeout(120);
+        const d = await page.evaluate(() => window.__editor.dialogInfo());
+        ok(d && d.role === 'dialog' && d.modal === 'true', `[editor-prod] modal dialog semantics on the minified bundle (${JSON.stringify(d)})`);
+        await page.close();
       }
 
       // screen-reader status on minified bundles: player-prod + uikit-prod

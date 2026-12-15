@@ -1304,7 +1304,12 @@ canvas-only content. The scene player and UI-kit demo get the same treatment: `#
 scene-loaded / entity count / selection (updated on select), and `#uidemo-status` announces
 slider/checkbox/dropdown values (updated on changes). e2e `[aria status player+uikit]` asserts the region
 role/aria-live and that the text updates on a real action, on the dev pages and the player/uikit minified
-bundles. All four demos now announce canvas state.
+bundles. All four demos now announce canvas state. UI-kit toasts and modal results are announced too
+(transient `statusToast`/`statusModal` overrides on `#uidemo-status`), and the editor's canvas import/export
+modals expose dialog semantics via a visually-hidden DOM mirror (`#editor-dialog`: role=dialog,
+aria-modal=true, aria-label from the localized title, shown only while open). e2e `[aria toast/modal]`
+asserts the toast/modal announcements and the editor dialog attributes on the dev pages and the
+uikit/editor minified bundles.
 - 153 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 

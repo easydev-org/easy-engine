@@ -31,6 +31,8 @@ class Editor {
     showImport = false;
     /** polite aria-live region announcing selection/count for screen readers */
     statusEl;
+    /** visually-hidden DOM dialog mirroring the open canvas modal's role/aria for screen readers */
+    dialogEl;
     lastStatus = '';
     i18n = new I18n({
         base: 'en', initial: 'en', storageKey: 'easy-engine:locale',
@@ -148,6 +150,24 @@ class Editor {
         return best;
     }
     // ---- frame ----
+    /** Mirror the open canvas modal as a DOM dialog element (role=dialog, aria-modal, aria-label). */
+    syncDialog() {
+        const el = this.dialogEl;
+        if (!el)
+            return;
+        const open = this.showExport || this.showImport;
+        if (!open) {
+            if (!el.hidden)
+                el.hidden = true;
+            return;
+        }
+        const label = this.showExport ? this.t('exportTitle') : this.t('importTitle');
+        el.hidden = false;
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-modal', 'true');
+        el.setAttribute('aria-label', label);
+        el.textContent = label;
+    }
     /** Announce selection + entity count via the aria-live region when it changes. */
     announce() {
         if (!this.statusEl)
@@ -164,6 +184,7 @@ class Editor {
     update(dt) {
         const p = this.game.input.pointer;
         this.announce();
+        this.syncDialog();
         this.ui.begin();
         // ---- layout ----
         const panelX = W - 240;
@@ -455,6 +476,13 @@ async function main() {
     sr.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
     document.body.appendChild(sr);
     ed.statusEl = sr;
+    // accessibility: a visually-hidden DOM dialog mirror exposing role/aria for the canvas modals
+    const dlg = document.createElement('div');
+    dlg.id = 'editor-dialog';
+    dlg.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+    dlg.hidden = true;
+    document.body.appendChild(dlg);
+    ed.dialogEl = dlg;
     game.start({
         update: (dt) => ed.update(dt),
         // editor does its own picking; disable the default entity hit-test so UI wins
@@ -468,6 +496,9 @@ async function main() {
         labels() { const t = (k) => ed.i18n.t(k); return { select: t('select'), undo: t('undo'), export: t('export'), inspector: t('inspector'), copy: t('copy'), close: t('close'), importTitle: t('importTitle'), newScene: t('newScene'), del: t('del'), radius: t('radius'), alpha: t('alpha'), size: t('size'), textZ: t('textZ'), neu: t('neu'), lang: t('lang'), presets: t('presets') }; },
         get sel() { return ed.selected?.name; },
         statusText() { return ed.statusEl ? (ed.statusEl.textContent || '') : ''; },
+        openExport() { ed.exportText = JSON.stringify(serialize(game.world, { excludeTag: 'ui' }), null, 2); ed.showImport = false; ed.showExport = true; },
+        openImport() { ed.showExport = false; ed.showImport = true; ed.importText = ''; },
+        dialogInfo() { const el = ed.dialogEl; return el && !el.hidden ? { role: el.getAttribute('role'), modal: el.getAttribute('aria-modal'), label: el.getAttribute('aria-label') } : null; },
         get count() { return game.world.count(); },
         /** count of game entities (UI widgets excluded) */
         entityCount() { return [...game.world.iterate()].filter((e) => !e.tags.has('ui')).length; },

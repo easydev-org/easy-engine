@@ -38,6 +38,15 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Announce UI-kit toasts/modal results; editor dialog semantics
+- UI-kit toasts and modal results are now announced through the existing `#uidemo-status` aria-live region
+  (localized statusToast / statusModal), as a transient message that overrides the value summary for ~2s.
+- The editor's canvas import/export modals now expose dialog semantics via a visually-hidden DOM mirror
+  (`#editor-dialog`): `role="dialog"`, `aria-modal="true"`, and an `aria-label` from the localized modal
+  title, present only while a modal is open (export/import are now mutually exclusive).
+- e2e `[aria toast/modal]` asserts the toast + modal-result announcements and the editor dialog
+  role/aria-modal/aria-label, on the dev pages AND [uikit-prod] / [editor-prod] minified bundles.
+
 ### Screen-reader status regions for player + UI-kit widgets
 - Extends canvas screen-reader coverage to the remaining demos: the scene player has a polite aria-live
   region (`#player-status`) announcing scene-loaded / entity count / current selection (localized), updated
