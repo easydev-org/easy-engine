@@ -45,7 +45,12 @@ jobs:
       - name: Unit tests (node:test)
         run: node --test "test/*.test.mjs"
       - name: Install Playwright (chromium + OS deps)
-        run: npx playwright install --with-deps chromium
+        # Resilient to a flaky third-party apt mirror (packages.microsoft.com has returned 403/unsigned
+        # intermittently, failing --with-deps). Install the browser first, then attempt OS deps; on
+        # ubuntu-latest the shared libs chromium needs are already present, so a deps failure is non-fatal.
+        run: |
+          npx playwright install chromium
+          npx playwright install-deps chromium || echo "::warning::playwright install-deps failed (apt mirror flake); continuing — ubuntu-latest ships the needed libs"
       - name: Build demos (typecheck + build + assemble examples/)
         run: ./build-demos.sh
       - name: Production bundles (esbuild minified, self-contained, source maps)
