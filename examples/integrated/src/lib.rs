@@ -4,7 +4,7 @@
 //! tick: Rust integrates transforms, then each entity's Script `update(e, dt)` runs in Lua. JS reads
 //! the world and draws it with PixiJS.
 
-use engine_core::{Body, Input, Script, Sprite, Tilemap, Transform, Vec2, World};
+use engine_core::{Body, Input, Pointer, Script, Sprite, Text, Tilemap, Transform, Vec2, World};
 use mlua::{Lua, Variadic};
 // wasm32-wasip1 here is single-threaded. Use plain statics with unsafe access (no thread_local,
 // whose init path was hanging under wasip1's std). Sound because the module is single-threaded.
@@ -108,6 +108,15 @@ fn make_lua() -> Lua {
     let _ = lua.globals().set("world_y", lua.create_function(|_, e: u32| {
         Ok(with_world(|w| w.world_pos(e).y as f64))
     }).unwrap());
+    let _ = lua.globals().set("set_text", lua.create_function(|_, (e, s): (u32, String)| {
+        with_world(|w| { if let Some(t) = w.text_mut(e) { t.content = s; } });
+        Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("pointer_x", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.x as f64))).unwrap());
+    let _ = lua.globals().set("pointer_y", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.y as f64))).unwrap());
+    let _ = lua.globals().set("pointer_down", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.down))).unwrap());
+    let _ = lua.globals().set("pointer_hit", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.hit))).unwrap());
+    let _ = lua.globals().set("pointer_over", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.over))).unwrap());
     let _ = lua.globals().set("play_sound", lua.create_function(|_, name: String| {
         unsafe { SOUNDS.push(name); }
         Ok(())
@@ -331,6 +340,15 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
             let fps = s.get("fps").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(mfps);
             let z = s.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0, frames, fps, frame_time: 0.0, z }));
+        }
+        if let Some(tx) = comps.get("Text").and_then(|v| v.as_object()) {
+            let content = tx.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let size = tx.get("size").and_then(|v| v.as_f64()).unwrap_or(14.0) as f32;
+            let color = tx.get("color").and_then(|v| v.as_u64()).unwrap_or(0xffffff) as u32;
+            let ax = tx.get("anchor_x").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
+            let ay = tx.get("anchor_y").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
+            let tz = tx.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            with_world(|w| w.attach_text(e, Text { content, size, color, anchor_x: ax, anchor_y: ay, z: tz }));
         }
         if let Some(b) = comps.get("Body").and_then(|v| v.as_object()) {
             let radius = b.get("radius").and_then(|v| v.as_f64()).unwrap_or(16.0) as f32;
@@ -745,3 +763,42 @@ pub extern "C" fn tilemap_origin_x(i: usize) -> f32 { tm(i, |t| t.origin.x).unwr
 pub extern "C" fn tilemap_origin_y(i: usize) -> f32 { tm(i, |t| t.origin.y).unwrap_or(0.0) }
 #[no_mangle]
 pub extern "C" fn tilemap_at(i: usize, cx: u32, cy: u32) -> u32 { tm(i, |t| t.tile_at(cx, cy)).unwrap_or(0) }
+
+// ---- pointer input from JS + text accessors for the renderer ----
+/// JS pushes pointer state each frame. Host computes `hit`/`over` (or we do it here via hit_test).
+#[no_mangle]
+pub extern "C" fn set_pointer(x: f32, y: f32, down: bool, up: bool, pressed: bool) {
+    with_world(|w| {
+        w.pointer.x = x; w.pointer.y = y; w.pointer.down = down; w.pointer.up = up; w.pointer.pressed = pressed;
+        let hit = w.hit_test(x, y).unwrap_or(u32::MAX);
+        w.pointer.over = hit;
+        if down { w.pointer.hit = hit; }
+    });
+}
+/// Copy entity i's text content into the shared buffer; returns length (0 = no text).
+#[no_mangle]
+pub extern "C" fn text_of(i: usize) -> usize {
+    let s = with_world(|w| w.text(i as u32).map(|t| t.content.clone())).unwrap_or_default();
+    unsafe { TEXBUF.clear(); TEXBUF.extend_from_slice(s.as_bytes()); TEXBUF.len() }
+}
+#[no_mangle]
+pub extern "C" fn text_z(i: usize) -> i32 { with_world(|w| w.text(i as u32).map(|t| t.z)).unwrap_or(0) }
+#[no_mangle]
+pub extern "C" fn text_size(i: usize) -> f32 { with_world(|w| w.text(i as u32).map(|t| t.size)).unwrap_or(12.0) }
+#[no_mangle]
+pub extern "C" fn text_color(i: usize) -> u32 { with_world(|w| w.text(i as u32).map(|t| t.color)).unwrap_or(0xffffff) }
+#[no_mangle]
+pub extern "C" fn text_anchor_x(i: usize) -> f32 { with_world(|w| w.text(i as u32).map(|t| t.anchor_x)).unwrap_or(0.5) }
+#[no_mangle]
+pub extern "C" fn text_anchor_y(i: usize) -> f32 { with_world(|w| w.text(i as u32).map(|t| t.anchor_y)).unwrap_or(0.5) }
+/// Number of entities that have any visible thing (count is entity_count); used to know when a Text exists.
+#[no_mangle]
+pub extern "C" fn has_text(i: usize) -> u32 { with_world(|w| if w.text(i as u32).is_some() { 1 } else { 0 }) }
+
+#[no_mangle]
+pub extern "C" fn pointer_hit_id() -> u32 { with_world(|w| w.pointer.hit) }
+#[no_mangle]
+pub extern "C" fn hit_test_id(x: f32, y: f32) -> i32 { with_world(|w| w.hit_test(x,y).map(|e| e as i32).unwrap_or(-1)) }
+
+#[no_mangle]
+pub extern "C" fn has_sprite(i: usize) -> u32 { with_world(|w| if w.sprite(i as u32).is_some() { 1 } else { 0 }) }

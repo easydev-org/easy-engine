@@ -5,7 +5,7 @@ import * as PIXI from 'pixi.js';
 import { miniWasi } from './wasi-mini.mjs';
 
 const W = 640, H = 480;
-let app, ex, instRef = {}, sprites = new Map();
+let app, ex, instRef = {}, sprites = new Map(), textSprites = new Map();
 let atlasTex = null, framesMap = {};
 let count = 0, framesN = 0, last = 0, acc = 0;
 let gameData = null;
@@ -151,6 +151,7 @@ function frame(now) {
   }
   for (let i = 0; i < count; i++) {
     if (!Number(ex.entity_alive(i))) { const dd = sprites.get(i); if (dd) dd.disp.visible = false; continue; }
+    if (ex.has_sprite && !Number(ex.has_sprite(i))) { const dd = sprites.get(i); if (dd) dd.disp.visible = false; continue; }
     let d = sprites.get(i);
     if (!d) {
       const len = Number(ex.body_tex(i));
@@ -172,6 +173,28 @@ function frame(now) {
     const cx = ex.camera_x ? ex.camera_x() : 0, cy = ex.camera_y ? ex.camera_y() : 0;
     for (const l of tileLayers) { l.x = -cx; l.y = -cy; }
   }
+  // draw text labels (cards, stats, HUD). Lazily create a PIXI.Text per entity that has text.
+  for (let i = 0; i < count; i++) {
+    const has = ex.has_text ? Number(ex.has_text(i)) : 0;
+    let t = textSprites.get(i);
+    if (!has) { if (t) { t.visible = false; } continue; }
+    const len = Number(ex.text_of(i));
+    const ptr = Number(ex.tex_ptr());
+    const content = len ? new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ptr, len)) : "";
+    if (!t) {
+      t = new PIXI.Text(content, { fontFamily: "DejaVu Sans, sans-serif", fontSize: 14, fill: 0xffffff });
+      t.anchor.set(0.5);
+      textSprites.set(i, t); app.stage.addChild(t);
+    }
+    if (t.text !== content) t.text = content;
+    t.style.fontSize = Number(ex.text_size(i));
+    t.style.fill = Number(ex.text_color(i)) >>> 0;
+    t.anchor.set(Number(ex.text_anchor_x(i)), Number(ex.text_anchor_y(i)));
+    t.zIndex = ex.text_z ? ex.text_z(i) : 1;
+    t.x = ex.body_x(i) - (ex.camera_x ? ex.camera_x() : 0);
+    t.y = ex.body_y(i) - (ex.camera_y ? ex.camera_y() : 0);
+    t.visible = true;
+  }
   framesN++;
   if (framesN % 6 === 0) hud();
   requestAnimationFrame(frame);
@@ -189,11 +212,19 @@ async function run() {
   await instantiate();
   gameData = await (await fetch('./game.json')).json();
   bindInput();
+  // pointer: map a click to world coords and push to wasm for hit-testing this frame
+  app.canvas.addEventListener('pointerdown', (ev) => {
+    const r = app.canvas.getBoundingClientRect();
+    const wx = (ev.clientX - r.left) * (640 / r.width) + (ex.camera_x ? ex.camera_x() : 0);
+    const wy = (ev.clientY - r.top) * (480 / r.height) + (ex.camera_y ? ex.camera_y() : 0);
+    if (ex.set_pointer) { ex.set_pointer(wx, wy, true, false, true); window.__lastClick = { wx, wy, hit: Number(ex.pointer_hit ? 0 : 0) }; }
+  });
+  app.canvas.addEventListener('pointerup', () => { if (ex.set_pointer) ex.set_pointer(0,0,false,true,false); });
   document.getElementById('again').addEventListener('click', restart);
   loadScene();
   hud();
   requestAnimationFrame(frame);
-  window.__ex = ex;
+  window.__ex = ex; window.__stage = app.stage; window.__PIXI = PIXI;
   window.__game = { get score() { return stateI64('score'); }, get coins() { return countTag('coin'); }, restart, get won() { return won; }, get playerX() { return ex.body_x(0); }, get playerY() { return ex.body_y(0); } };
 }
 run();

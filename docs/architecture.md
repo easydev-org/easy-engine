@@ -847,3 +847,34 @@ AABB overlaps and is pushed out by reusing `resolve_push` against each tile cell
 Node: `tilemap_count=1, 20x8, tile=32`; floor tile `(0,5)=1`, empty `(0,0)=0`; a player dropped onto
 the floor stops at y≈108 (bottom on the floor at y=160), i.e. blocked. Browser screenshot shows the
 tile floor + blocks and the player standing on the tiles.
+
+## 30. Text labels + pointer input (card-game foundation)
+
+Two primitives a Hearthstone-style frontend needs, both added to the ECS and the renderer.
+
+### Text component (engine-core)
+`Text { content, size, color, anchor_x, anchor_y, z }` + `World.texts`, `attach_text/text/text_mut`.
+`hit_test(x,y)` returns the topmost entity whose sprite AABB (or text box) contains the point.
+`despawn` clears text. +2 tests (attach/hit-test/edit; despawn clears) → **21 engine-core tests**.
+
+### Pointer input (engine-core)
+`Pointer { x, y, down, up, pressed, hit, over }` — a full pointer channel replacing the old
+`action`-only tap. wasm `set_pointer(x,y,down,up,pressed)` computes `hit`/`over` via `hit_test`.
+Lua: `pointer_x/pointer_y/pointer_down/pointer_hit/pointer_over`, `set_text(e, s)`.
+
+### Renderer / loader
+- Loader parses `Text` from the scene; exports `text_of/text_size/text_color/text_anchor_x/y/text_z`,
+  `has_text`, `has_sprite` (skip the default-size rect for text-only/HUD entities).
+- player.mjs renders a `PIXI.Text` per entity that has text (font "DejaVu Sans, sans-serif"), and
+  maps canvas `pointerdown` → world coords (camera-aware) → `set_pointer` for hit-testing.
+- A card demo (`cards.scene.json` + `card.lua` + `hud.lua`): three card entities with name/cost labels,
+  a title, and a HUD that updates `clicks: N`; clicking a card runs its Script and increments the count.
+
+### Verified (real headless Chrome)
+The card demo renders the title, three cards with **Fireball 4 / Shield 2 / Heal 3**, and HUD
+`clicks: 21` (pointer clicks reached the scripts). engine-core 21 tests, integrated 10 tests.
+
+### Notes for a real card game
+Still needed on the frontend: structured state (hand/board lists, not just i64), tween/sequence
+animation (draw/flip/damage popups), and a network client (WebSocket to the server). Text + pointer
+are the enabling primitives; this section establishes them.

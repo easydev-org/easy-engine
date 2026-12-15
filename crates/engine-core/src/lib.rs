@@ -80,6 +80,19 @@ pub struct Sprite {
     pub z: i32,
 
 }
+/// A text label (card name, stats, HUD). Rendered by the host via its text backend (PIXI.Text).
+#[derive(Clone, Debug)]
+pub struct Text {
+    pub content: String,
+    /// font size in world units (host scales to pixels)
+    pub size: Scalar,
+    pub color: u32, // 0xRRGGBB
+    /// anchor: 0 = left/top, 0.5 = centre, 1 = right/bottom
+    pub anchor_x: Scalar,
+    pub anchor_y: Scalar,
+    pub z: i32,
+}
+
 /// A script hook: the host binds a Lua chunk and invokes `on_update` each tick.
 #[derive(Clone, Debug)]
 pub struct Script {
@@ -87,7 +100,25 @@ pub struct Script {
     pub on_update: String,
 }
 
-/// Keyboard/pointer input for the current tick (set by the host each frame).
+/// Pointer state for the current tick (set by the host): a tap this frame at world (x,y), with the
+/// topmost entity under the point (or u32::MAX), plus drag press/release + current position.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pointer {
+    pub x: Scalar,
+    pub y: Scalar,
+    /// true on the frame a press/click happened
+    pub down: bool,
+    /// true on the frame a release happened
+    pub up: bool,
+    /// true while pressed
+    pub pressed: bool,
+    /// entity under the pointer at press time (u32::MAX = none)
+    pub hit: u32,
+    /// entity currently under the pointer
+    pub over: u32,
+}
+
+/// Keyboard input for the current tick (set by the host each frame).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Input {
     pub left: bool,
@@ -234,6 +265,8 @@ pub struct World {
     pub camera_target: Option<Entity>,
     /// Grid levels (each a world-space tilemap).
     pub tilemaps: Vec<Tilemap>,
+    pub texts: Vec<(Entity, Text)>,
+    pub pointer: Pointer,
     /// Viewport size used for camera centering.
     pub view: (Scalar, Scalar),
     pub tick: u64,
@@ -280,6 +313,7 @@ impl World {
         self.bodies.retain(|(id, _)| *id != e);
         self.names.retain(|(id, _)| *id != e);
         self.parents.retain(|(id, p)| *id != e && *p != e);
+        self.texts.retain(|(id, _)| *id != e);
         if self.controlled == Some(e) { self.controlled = None; }
     }
 
@@ -306,6 +340,29 @@ impl World {
     }
 
     // ---- hierarchy ----
+    pub fn attach_text(&mut self, e: Entity, t: Text) { self.texts.push((e, t)); }
+    pub fn text(&self, e: Entity) -> Option<&Text> { self.texts.iter().find(|(id, _)| *id == e).map(|(_, t)| t) }
+    pub fn text_mut(&mut self, e: Entity) -> Option<&mut Text> { self.texts.iter_mut().find(|(id, _)| *id == e).map(|(_, t)| t) }
+
+    /// Topmost live entity whose sprite/text AABB contains world point (x,y). Used for pointer hit
+    /// testing (host can also supply its own hit). Iterates in reverse draw intent.
+    pub fn hit_test(&self, x: Scalar, y: Scalar) -> Option<Entity> {
+        let mut best: Option<(Entity, i32)> = None;
+        for (e, sp) in &self.sprites {
+            let p = self.world_pos(*e);
+            if (x - p.x).abs() <= sp.w * 0.5 && (y - p.y).abs() <= sp.h * 0.5 {
+                match best { Some((_, bz)) if bz > sp.z => {}, _ => best = Some((*e, sp.z)), }
+            }
+        }
+        for (e, tx) in &self.texts {
+            let p = self.world_pos(*e);
+            if (x - p.x).abs() <= 20.0 && (y - p.y).abs() <= tx.size {
+                match best { Some((_, bz)) if bz > tx.z => {}, _ => best = Some((*e, tx.z)), }
+            }
+        }
+        best.map(|(e, _)| e)
+    }
+
     pub fn set_parent(&mut self, child: Entity, parent: Entity) {
         if child == parent { return; }
         // prevent cycles: parent must not be a descendant of child
@@ -773,5 +830,31 @@ mod tests {
         let y = w.world_pos(p).y;
         // solid row top is y=96; player r12 should stop so bottom (=y+12) <= 96 -> y <= 84
         assert!(y <= 84.0 + 0.5, "player blocked by tiles, y={}", y);
+    }
+
+    #[test]
+    fn text_attaches_and_hit_tests() {
+        let mut w = World::new();
+        let e = w.spawn();
+        w.attach_transform(e, Transform { pos: Vec2::new(100.0, 100.0), vel: Vec2::new(0.0, 0.0) });
+        w.attach_sprite(e, Sprite { texture: "card".into(), tint: 0, w: 80.0, h: 100.0, frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0 });
+        w.attach_text(e, Text { content: "Fireball".into(), size: 14.0, color: 0xffffff, anchor_x: 0.5, anchor_y: 0.5, z: 1 });
+        assert_eq!(w.text(e).unwrap().content, "Fireball");
+        // point inside the card sprite AABB hits it
+        assert_eq!(w.hit_test(110.0, 95.0), Some(e));
+        // point far away hits nothing
+        assert_eq!(w.hit_test(400.0, 400.0), None);
+        // text_mut edits the label
+        w.text_mut(e).unwrap().content = "Frostbolt".into();
+        assert_eq!(w.text(e).unwrap().content, "Frostbolt");
+    }
+
+    #[test]
+    fn despawn_clears_text() {
+        let mut w = World::new();
+        let e = w.spawn();
+        w.attach_text(e, Text { content: "x".into(), size: 12.0, color: 0, anchor_x: 0.0, anchor_y: 0.0, z: 0 });
+        w.despawn(e);
+        assert!(w.text(e).is_none());
     }
 }
