@@ -886,6 +886,19 @@ async function main() {
       await uk.page.waitForTimeout(120);
       const ukDlgClosed = await uk.page.evaluate(() => window.__uidemo.dialogInfo());
       ok(ukDlgClosed === null, 'uikit modal dialog hidden after close');
+      // Escape closes the modal (records Cancel) and Tab keeps focus inside the dialog
+      await uk.page.evaluate(() => window.__uidemo.openModal());
+      await uk.page.waitForTimeout(120);
+      const f1 = await uk.page.evaluate(() => window.__uidemo.focusedButton());
+      await uk.page.keyboard.press('Tab'); await uk.page.waitForTimeout(40);
+      const f2 = await uk.page.evaluate(() => window.__uidemo.focusedButton());
+      const stillInside = await uk.page.evaluate(() => { const el = document.getElementById('uidemo-dialog'); return !!(el && el.contains(document.activeElement)); });
+      ok(f1.length > 0 && f2.length > 0 && stillInside, `uikit Tab keeps focus inside the dialog (${JSON.stringify(f1)} -> ${JSON.stringify(f2)})`);
+      await uk.page.keyboard.press('Escape'); await uk.page.waitForTimeout(120);
+      const afterEsc = await uk.page.evaluate(() => window.__uidemo.dialogInfo());
+      ok(afterEsc === null, 'uikit Escape closes the modal');
+      const focusRestored = await uk.page.evaluate(() => { const el = document.getElementById('uidemo-dialog'); return !el || el.hidden; });
+      ok(focusRestored, 'uikit dialog hidden after Escape');
       ok(uk.errors.length === 0, `uikit no console errors (${uk.errors.length})`);
       await uk.page.close();
 
@@ -900,6 +913,14 @@ async function main() {
       await ed.page.waitForTimeout(120);
       const dlg2 = await ed.page.evaluate(() => window.__editor.dialogInfo());
       ok(dlg2 && dlg2.role === 'dialog' && dlg2.modal === 'true', `editor import modal exposes dialog semantics (${JSON.stringify(dlg2)})`);
+      // focus is inside the dialog; Escape closes it and restores focus
+      const ef = await ed.page.evaluate(() => window.__editor.focusedButton());
+      await ed.page.keyboard.press('Tab'); await ed.page.waitForTimeout(40);
+      const eIn = await ed.page.evaluate(() => { const el = document.getElementById('editor-dialog'); return !!(el && el.contains(document.activeElement)); });
+      ok(ef.length > 0 && eIn, `editor Tab keeps focus inside the dialog (focus was ${JSON.stringify(ef)})`);
+      await ed.page.keyboard.press('Escape'); await ed.page.waitForTimeout(120);
+      const edClosed = await ed.page.evaluate(() => window.__editor.dialogInfo());
+      ok(edClosed === null, 'editor Escape closes the modal');
       ok(ed.errors.length === 0, `editor no console errors (${ed.errors.length})`);
       await ed.page.close();
     }
@@ -1155,6 +1176,9 @@ async function main() {
         await page.waitForTimeout(150);
         const d = await page.evaluate(() => window.__uidemo.dialogInfo());
         ok(d && d.role === 'dialog' && d.modal === 'true' && d.focused === true, `[uikit-prod] modal dialog semantics + focus on the minified bundle (${JSON.stringify(d)})`);
+        await page.keyboard.press('Escape'); await page.waitForTimeout(120);
+        const closed = await page.evaluate(() => window.__uidemo.dialogInfo());
+        ok(closed === null, '[uikit-prod] Escape closes the modal on the minified bundle');
         await page.close();
       }
       {
@@ -1164,6 +1188,9 @@ async function main() {
         await page.waitForTimeout(120);
         const d = await page.evaluate(() => window.__editor.dialogInfo());
         ok(d && d.role === 'dialog' && d.modal === 'true', `[editor-prod] modal dialog semantics on the minified bundle (${JSON.stringify(d)})`);
+        await page.keyboard.press('Escape'); await page.waitForTimeout(120);
+        const closed2 = await page.evaluate(() => window.__editor.dialogInfo());
+        ok(closed2 === null, '[editor-prod] Escape closes the modal on the minified bundle');
         await page.close();
       }
 

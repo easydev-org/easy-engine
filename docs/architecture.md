@@ -1312,7 +1312,11 @@ asserts the toast/modal announcements and the editor dialog attributes on the de
 uikit/editor minified bundles. The UI-kit canvas modal now also mirrors as a DOM dialog
 (`#uidemo-dialog`: role=dialog, aria-modal=true, aria-label from the localized title, shown only while open)
 with focus moved into it on open and restored on close. e2e asserts the dialog attributes + focus behaviour
-on the dev page and ts-uikit-prod.
+on the dev page and ts-uikit-prod. Both the editor and UI-kit canvas-modal DOM mirrors also implement a
+standard dialog keyboard contract: **Escape closes** (restoring focus) and **Tab/Shift+Tab is trapped** within
+the dialog's focusable buttons (wrapping) while open; the mirrors expose real focusable buttons (Cancel/OK for
+the UI kit, Close for the editor) that mirror the canvas controls. e2e asserts Tab-containment and
+Escape-close + hide on the dev pages and the editor/uikit minified bundles.
 - 153 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 

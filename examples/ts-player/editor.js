@@ -33,6 +33,8 @@ class Editor {
     statusEl;
     /** visually-hidden DOM dialog mirroring the open canvas modal's role/aria for screen readers */
     dialogEl;
+    dialogWasOpen = false;
+    prevFocus;
     lastStatus = '';
     i18n = new I18n({
         base: 'en', initial: 'en', storageKey: 'easy-engine:locale',
@@ -156,18 +158,45 @@ class Editor {
         if (!el)
             return;
         const open = this.showExport || this.showImport;
-        if (!open) {
-            if (!el.hidden)
-                el.hidden = true;
-            return;
+        if (open && !this.dialogWasOpen) {
+            // opening: semantics + focusable buttons + remember prior focus, move focus in
+            const label = this.showExport ? this.t('exportTitle') : this.t('importTitle');
+            el.hidden = false;
+            el.setAttribute('role', 'dialog');
+            el.setAttribute('aria-modal', 'true');
+            el.setAttribute('aria-label', label);
+            el.innerHTML = '';
+            const heading = document.createElement('div');
+            heading.textContent = label;
+            el.appendChild(heading);
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.textContent = this.t('close');
+            closeBtn.dataset.result = 'close';
+            closeBtn.addEventListener('click', () => this.closeDialog());
+            el.appendChild(closeBtn);
+            this.prevFocus = document.activeElement;
+            closeBtn.focus();
         }
-        const label = this.showExport ? this.t('exportTitle') : this.t('importTitle');
-        el.hidden = false;
-        el.setAttribute('role', 'dialog');
-        el.setAttribute('aria-modal', 'true');
-        el.setAttribute('aria-label', label);
-        el.textContent = label;
+        else if (!open && this.dialogWasOpen) {
+            // closing: hide + restore focus
+            el.hidden = true;
+            el.innerHTML = '';
+            el.removeAttribute('role');
+            el.removeAttribute('aria-modal');
+            el.removeAttribute('aria-label');
+            this.prevFocus?.focus?.();
+            this.prevFocus = undefined;
+        }
+        else if (open) {
+            // keep the label in sync if the modal changed (export<->import)
+            const label = this.showExport ? this.t('exportTitle') : this.t('importTitle');
+            el.setAttribute('aria-label', label);
+        }
+        this.dialogWasOpen = open;
     }
+    /** Close whichever canvas modal is open (used by Escape / Close button). */
+    closeDialog() { this.showExport = false; this.showImport = false; }
     /** Announce selection + entity count via the aria-live region when it changes. */
     announce() {
         if (!this.statusEl)
@@ -483,6 +512,22 @@ async function main() {
     dlg.hidden = true;
     document.body.appendChild(dlg);
     ed.dialogEl = dlg;
+    dlg.addEventListener('keydown', (e) => {
+        if (!ed.dialogEl || ed.dialogEl.hidden)
+            return;
+        const buttons = Array.from(dlg.querySelectorAll('button'));
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            ed.closeDialog();
+            return;
+        }
+        if (e.key === 'Tab' && buttons.length > 0) {
+            e.preventDefault();
+            const i = buttons.indexOf(document.activeElement);
+            const next = e.shiftKey ? (i <= 0 ? buttons.length - 1 : i - 1) : (i + 1) % buttons.length;
+            buttons[next].focus();
+        }
+    });
     game.start({
         update: (dt) => ed.update(dt),
         // editor does its own picking; disable the default entity hit-test so UI wins
@@ -499,6 +544,8 @@ async function main() {
         openExport() { ed.exportText = JSON.stringify(serialize(game.world, { excludeTag: 'ui' }), null, 2); ed.showImport = false; ed.showExport = true; },
         openImport() { ed.showExport = false; ed.showImport = true; ed.importText = ''; },
         dialogInfo() { const el = ed.dialogEl; return el && !el.hidden ? { role: el.getAttribute('role'), modal: el.getAttribute('aria-modal'), label: el.getAttribute('aria-label') } : null; },
+        focusedButton() { const b = document.activeElement; return b && b.tagName === 'BUTTON' ? (b.textContent || '') : ''; },
+        closeDialog() { ed.closeDialog(); },
         get count() { return game.world.count(); },
         /** count of game entities (UI widgets excluded) */
         entityCount() { return [...game.world.iterate()].filter((e) => !e.tags.has('ui')).length; },

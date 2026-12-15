@@ -79,25 +79,48 @@ class UiDemo {
             this.lastStatus = text;
         }
     }
-    /** Mirror the canvas modal as a DOM dialog (role/aria-modal/localized label) and manage focus. */
+    /** Close the modal, recording the result (used by Escape / Cancel button). */
+    closeModalWith(result) {
+        this.modalOpen = false;
+        this.modalResult = result;
+        this.say(`${this.i18n.t('modalRow')}: ${result}`);
+        this.announceTransient(this.i18n.t('statusModal', { result }));
+    }
+    /** Mirror the canvas modal as a DOM dialog with focusable Cancel/OK buttons, Escape-to-close, Tab trap. */
     syncDialog() {
         const el = this.dialogEl;
         if (!el)
             return;
         const open = this.modalOpen;
         if (open && !this.modalWasOpen) {
-            // opening: set semantics, remember the prior focus, move focus into the dialog
+            // opening: set semantics, build focusable buttons, remember prior focus, move focus in
             el.hidden = false;
             el.setAttribute('role', 'dialog');
             el.setAttribute('aria-modal', 'true');
             el.setAttribute('aria-label', this.i18n.t('modalTitle'));
-            el.textContent = `${this.i18n.t('modalTitle')} — ${this.i18n.t('modalBody')}`;
+            el.innerHTML = '';
+            const heading = document.createElement('div');
+            heading.textContent = `${this.i18n.t('modalTitle')} — ${this.i18n.t('modalBody')}`;
+            el.appendChild(heading);
+            // real DOM buttons mirror the canvas Cancel/OK, tabbable + activatable
+            const mk = (label, result) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = label;
+                b.dataset.result = result;
+                b.addEventListener('click', () => this.closeModalWith(result));
+                el.appendChild(b);
+                return b;
+            };
+            mk(this.i18n.t('cancel'), this.i18n.t('cancel'));
+            mk(this.i18n.t('ok'), this.i18n.t('ok'));
             this.prevFocus = document.activeElement;
-            el.focus();
+            el.querySelector('button')?.focus();
         }
         else if (!open && this.modalWasOpen) {
-            // closing: hide and restore focus to the prior element
+            // closing: hide and restore focus
             el.hidden = true;
+            el.innerHTML = '';
             el.removeAttribute('role');
             el.removeAttribute('aria-modal');
             el.removeAttribute('aria-label');
@@ -207,14 +230,33 @@ async function main() {
     dlg.hidden = true;
     document.body.appendChild(dlg);
     d.dialogEl = dlg;
+    // Escape closes the modal; Tab is trapped within the dialog's focusable buttons while open
+    dlg.addEventListener('keydown', (e) => {
+        if (d.modalWasOpen !== true)
+            return;
+        const buttons = Array.from(dlg.querySelectorAll('button'));
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            d.closeByEscape();
+            return;
+        }
+        if (e.key === 'Tab' && buttons.length > 0) {
+            e.preventDefault();
+            const i = buttons.indexOf(document.activeElement);
+            const next = e.shiftKey ? (i <= 0 ? buttons.length - 1 : i - 1) : (i + 1) % buttons.length;
+            buttons[next].focus();
+        }
+    });
     game.start({ update: (dt) => d.update(dt), hitTest: () => undefined });
     d.statusText = () => d.statusEl ? (d.statusEl.textContent || '') : '';
     d.triggerToast = () => { d.say(d.i18n.t('toast')); d.announceTransientNow(d.i18n.t('statusToast', { msg: d.i18n.t('toast') })); };
     d.openModal = () => { d.modalOpen = true; };
     d.closeModal = () => { d.modalOpen = false; };
+    d.closeByEscape = () => { d.closeModalWith(d.i18n.t('cancel')); };
+    d.focusedButton = () => { const b = document.activeElement; return b && b.tagName === 'BUTTON' ? (b.textContent || '') : ''; };
     d.dialogInfo = () => {
         const el = d.dialogEl;
-        return el && !el.hidden ? { role: el.getAttribute('role'), modal: el.getAttribute('aria-modal'), label: el.getAttribute('aria-label'), focused: document.activeElement === el } : null;
+        return el && !el.hidden ? { role: el.getAttribute('role'), modal: el.getAttribute('aria-modal'), label: el.getAttribute('aria-label'), focused: !!(el.contains(document.activeElement)) } : null;
     };
     d.confirmModal = (r) => { d.modalOpen = false; d.modalResult = r; d.announceTransientNow(d.i18n.t('statusModal', { result: r })); };
     Object.defineProperty(d, 'locale', { get() { return d.i18n.locale; } });

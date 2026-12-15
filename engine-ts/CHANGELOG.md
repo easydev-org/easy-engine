@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Escape-to-close + Tab focus trap for canvas modal dialogs
+- Both the editor (`#editor-dialog`) and UI-kit (`#uidemo-dialog`) canvas-modal DOM mirrors now support
+  standard dialog keyboard a11y: **Escape closes** the modal (and restores focus), and **Tab / Shift+Tab is
+  trapped** within the dialog's focusable buttons (wrapping at the ends) while it is open. The mirrors expose
+  real focusable buttons (Cancel/OK for the UI kit; Close for the editor) that mirror the canvas controls.
+- e2e asserts Tab keeps focus inside the dialog and Escape closes it + hides the dialog, on the dev pages AND
+  ts-editor-prod / ts-uikit-prod minified bundles.
+
 ### UI-kit canvas modal gets a DOM dialog mirror + focus management
 - The UI-kit demo's canvas-drawn modal now mirrors as a visually-hidden DOM dialog (`#uidemo-dialog`):
   `role="dialog"`, `aria-modal="true"`, and an `aria-label` from the localized modal title, shown only while
