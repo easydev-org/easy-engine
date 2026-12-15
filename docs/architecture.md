@@ -926,3 +926,47 @@ Card plates are tinted `crate` textures with separate text labels layered on top
 placeholder and some label/plate overlap reads roughly. Next: draw proper card frames (a rounded
 rect graphic, not a tinted crate), tighten label anchoring, and add tweened movement (draw/flip/attack)
 — the remaining animation primitive.
+
+## 32. TypeScript engine (engine-ts) — language decision & card game port
+
+### Why TypeScript over Lua/GDScript
+The Lua-in-wasm path (§30–31) worked but was the wrong tool for UI-heavy games:
+- **GDScript** is Godot-only; no standalone browser/wasm runtime — using it means adopting all of
+  Godot (~30MB wasm + its renderer), abandoning the PixiJS + light-frontend architecture.
+- **Lua** costs a third language (Rust + Lua + JS), weak tooling (no static types for our use), and a
+  JSON↔Lua marshal layer every frame — for zero benefit on a card game whose rules live server-side.
+- **TypeScript** runs in the *same* runtime as the renderer (PixiJS), so game state and display share
+  objects: **no marshal**, strong types, editor tooling, hot reload. Since the project is
+  browser-native, TS is the native choice.
+
+Measured: pure card logic in TS is ~20–24% longer than Lua, but the layout/render code is shorter
+(no per-frame API marshaling) and the third language disappears — net simpler.
+
+We also considered a custom "Python/Lua-like" language compiling to TS to reuse tsc's checker.
+Rejected: to make tsc's types meaningful the language must itself carry type annotations (else it
+generates implicit `any`), which defeats the "terse, untyped" appeal; and the real cost is tooling
+(LSP, two-level sourcemaps), not the compiler. TS already gives terse + typed + tooled.
+
+### engine-ts/ (new, ~450 lines)
+A small, typed, PixiJS-backed 2D engine:
+- `types.ts` — Vec2/Rect, clamp/lerp/dist, Ease.
+- `ecs.ts` — `World` + `Entity` (transform/sprite/text/tags/data); `spawn/despawn/iterate/byTag/worldPos`.
+- `tween.ts` — `to/prop/delay` tweens with easing.
+- `input.ts` — `Pointer` (down/up/pressed/dragging/start), keyboard, world-space hit-test.
+- `ui.ts` — `layoutRow/columns/anchored/inset` responsive layout.
+- `render.ts` — the only Pixi-touching module: one display per entity, rounded-rect/circle shapes,
+  sprites, text, rotation, alpha, z-sort.
+- `game.ts` — `Game` lifecycle: fixed-step update, tween tick, renderer sync, `hitTestPoint`.
+- `cardbattle.ts` — a full Hearthstone-style duel on top: deck/draw, mana, minions, attack, spells,
+  enemy AI, turns, win/lose, **drag-to-play with a dashed targeting arrow**, **drag-to-attack**,
+  tween pop-in + floating damage.
+
+### Rendering note
+`Rust/wasm engine-core` remains for deterministic simulation (platformer physics, replay). It is now
+**optional**: UI-heavy games use `engine-ts`. Two render paths, one PixiJS.
+
+### Verified (real headless Chrome, examples/ts-cardgame/)
+Board renders (circular heroes with HP+Mana, rounded cards + cost gems, unaffordable dimmed, End
+Turn clear of the hand). Drag a minion to the table → played (board 0→1, mana 3→2); drag a ready
+minion onto the enemy hero → 2 damage (30→28); dashed arrow blue for spells, red over a valid enemy
+target. `tsc --noEmit` clean.
