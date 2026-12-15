@@ -11,6 +11,7 @@ let atlasTex = null, framesMap = {};
 // The scene document (structured) + named scripts. This is the user's local copy.
 let scene = null;         // { prefabs, entities }
 let scripts = {};         // name -> lua source
+let assetIds = [];        // manifest asset ids (for the Sprite texture picker)
 // Undo/redo: snapshots of {scene, scripts} taken before each mutation.
 const undoStack = [], redoStack = [];
 function snapshot() { return JSON.stringify({ scene, scripts }); }
@@ -248,6 +249,15 @@ function selectEntity(i) {
   const compHtml = Object.entries(j.components).map(([comp, fields]) => {
     const rows = Object.entries(fields).map(([fk, fv]) => {
       const t = typeof fv;
+      // Sprite.texture -> asset picker (dropdown of manifest ids)
+      if (comp === 'Sprite' && fk === 'texture') {
+        const opts = assetIds.length ? assetIds : [String(fv)];
+        const cur = String(fv);
+        const optHtml = opts.map(id => `<option value="${id}"${id === cur ? ' selected' : ''}>${id}</option>`).join('');
+        const extra = assetIds.includes(cur) ? '' : `<option value="${cur}" selected>${cur}</option>`;
+        return `<label class="fld"><span class="k">texture</span>` +
+          `<select data-asset="${comp}.${fk}" data-type="string">${optHtml}${extra}</select></label>`;
+      }
       if (comp === 'Script' || comp === 'PlayerController' || t === 'object') {
         return `<span class="k">${fk}</span>=<span class="v">${JSON.stringify(fv)}</span>`;
       }
@@ -282,6 +292,12 @@ function selectEntity(i) {
     </select></div>`;
   panel.innerHTML = `<div class="entname">#${j.id} ${j.name}<button class="mini entdel" data-entdel="${j.name}" title="delete entity">🗑</button></div>${parentRow}${compHtml}${addHtml}`;
 
+  panel.querySelectorAll('select[data-asset]').forEach(sel => {
+    sel.addEventListener('change', () => {
+      const [comp, field] = sel.dataset.asset.split('.');
+      setFieldByName(j.name, comp, field, sel.value, 'string');
+    });
+  });
   panel.querySelectorAll('input[data-field]').forEach(inp => {
     inp.addEventListener('change', () => {
       const comp = inp.dataset.comp, field = inp.dataset.field, type = inp.dataset.type;
@@ -348,6 +364,8 @@ function applyTextarea() {
 async function run() {
   await bootPixi();
   await loadAtlas();
+  try { const m = await (await fetch('./assets/manifest.json')).json(); assetIds = Object.keys(m.assets || {}); }
+  catch (e) { assetIds = []; }
   await instantiate();
   // load the shipped JSON scene + the coin script from disk (each user's local copy)
   scene = await (await fetch('./level1.scene.json')).json();

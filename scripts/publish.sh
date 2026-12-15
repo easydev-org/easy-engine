@@ -34,16 +34,8 @@ cp wasi-mini.mjs        "$DIST/wasi-mini.mjs"
 cp integrated.wasm      "$DIST/integrated.wasm"
 cp assets/atlas.png assets/atlas.json "$DIST/assets/"
 cp vendor/pixi.js       "$DIST/vendor/pixi.js"
-# game.json = the scene package (scripts + scene), always rebuilt from the source scene + scripts so
-# publishing reflects the current level. (An editor "Export" can overwrite game.json before publish.)
-node -e '
-  const fs=require("fs");
-  const scene=JSON.parse(fs.readFileSync("level1.scene.json","utf8"));
-  const scripts={}; for (const f of fs.readdirSync(".")) if (f.endsWith(".lua")) scripts[f.replace(/\.lua$/,"")]=fs.readFileSync(f,"utf8");
-  fs.writeFileSync("game.json", JSON.stringify({scripts, scene}, null, 2));
-'
-# If the editor exported a game.json to $EXPORT (or ./export/game.json), publish THAT exact package
-# (one-click export -> publish). Otherwise build from the source scene + *.lua files.
+# game.json = the publish package: { scripts, scene, assets }. The assets manifest gives stable ids
+# and lets the loader resolve Sprite.texture asset ids -> atlas frames (and validate missing ones).
 EXPORTED="${EXPORT:-$ROOT/export/game.json}"
 if [ -f "$EXPORTED" ]; then
   cp "$EXPORTED" "$DIST/game.json"
@@ -53,10 +45,12 @@ else
     const fs=require("fs");
     const scene=JSON.parse(fs.readFileSync("level1.scene.json","utf8"));
     const scripts={}; for (const f of fs.readdirSync(".")) if (f.endsWith(".lua")) scripts[f.replace(/\.lua$/,"")]=fs.readFileSync(f,"utf8");
-    fs.writeFileSync("game.json", JSON.stringify({scripts, scene}, null, 2));
+    let assets={}; try { const m=JSON.parse(fs.readFileSync("assets/manifest.json","utf8")); assets=m.assets||{}; } catch {}
+    fs.writeFileSync("game.json", JSON.stringify({scripts, scene, assets}, null, 2));
   '
   cp game.json "$DIST/game.json"
-  echo "  game.json: built from level1.scene.json + *.lua"
+  cp assets/manifest.json "$DIST/assets/manifest.json" 2>/dev/null || true
+  echo "  game.json: built from level1.scene.json + *.lua + assets/manifest.json"
 fi
 
 echo

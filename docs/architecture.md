@@ -766,3 +766,43 @@ Placing the player on a coin and ticking queues exactly one `"coin"` sound event
 The player (and the published game) now scales the fixed 640×480 stage to fill the browser while
 preserving aspect ratio (`transform: scale(min(innerW/640, innerH/480))`, recomputed on resize).
 Previously the canvas sat small in the center; now it letterboxes cleanly to any window/phone size.
+
+## 27. Asset system (stable IDs + manifest + validation)
+
+Textures are no longer referenced by raw frame names scattered in scenes — there is now an **asset
+manifest** with stable IDs, and scenes reference **asset IDs**.
+
+### Manifest (`assets/manifest.json`)
+```json
+{ "version": 1, "atlas": "atlas.png",
+  "assets": {
+    "a_hero":  { "type": "sprite", "frame": "hero",  "name": "Hero" },
+    "a_coin":  { "type": "sprite", "frame": "coin",  "name": "Coin" },
+    "a_sparkle": { "type": "sprite", "frame": "sparkle", "frames": 4, "fps": 8 }
+  } }
+```
+- Stable **IDs** (`a_*`) decouple scene data from atlas frame names/layout.
+- An asset may carry `frames`/`fps` so an animated sprite is declared once.
+
+### Loader (integrated/src/lib.rs)
+- The package is `{ scripts, scene, assets }`. The loader builds `id → frame` (+ `frames`/`fps`) from
+  `assets`.
+- `Sprite.texture` is resolved: if it's a known asset ID → use its `frame` and inherit `frames`/`fps`
+  (scene values still override); otherwise it's treated as a raw frame name; a non-empty id that's
+  neither a known asset nor a real frame is recorded as a **missing-asset error**.
+- Exports `asset_errors()` / `asset_error_name(i)` so the host/editor can surface broken references.
+- +2 tests (`asset_id_resolves_to_frame`, `missing_asset_is_reported`) → **10 integrated tests**.
+
+### Editor
+- Loads `assets/manifest.json`; the Sprite **texture field is an asset picker** (dropdown of IDs, with
+  the current value preserved if it's not in the manifest). Changing it writes `Sprite.texture`
+  structurally and reloads. Verified: dropdown lists `a_hero,a_coin,…,a_sparkle`, current `a_hero`,
+  selecting `a_gem` updates the scene.
+
+### Publish
+`publish.sh` now emits `{ scripts, scene, assets }` so the shipped game resolves IDs. Scene uses IDs
+(`a_hero`, `a_coin`, …).
+
+### Verified (published dist + browser)
+Node: `asset_errors=0`; player `a_hero → hero`, coins `a_coin → coin` after load. Browser: the
+editor asset picker works and the published game renders correctly.

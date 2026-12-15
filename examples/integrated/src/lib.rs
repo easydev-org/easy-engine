@@ -12,6 +12,7 @@ static mut WORLD: Option<World> = None;
 static mut LUA: Option<Lua> = None;
 static mut OUT: Vec<u8> = Vec::new();
 static mut SOUNDS: Vec<String> = Vec::new();
+static mut ASSET_ERRORS: Vec<String> = Vec::new();
 static mut TEXBUF: Vec<u8> = Vec::new();
 
 fn with_world<R>(f: impl FnOnce(&mut World) -> R) -> R {
@@ -222,6 +223,23 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
     }
     let _ = lua.globals().set("__scripts", &scripts_tbl);
 
+    // 1b. asset manifest: id -> descriptor. Sprite.texture may be an asset id OR a raw frame name.
+    //     We resolve ids to their `frame` and collect errors for unknown ids (validated below).
+    let mut asset_frame: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    let mut asset_meta: std::collections::BTreeMap<String, (u32, f32)> = std::collections::BTreeMap::new();
+    if let Some(assets) = root.get("assets").and_then(|v| v.as_object()) {
+        for (id, desc) in assets {
+            if let Some(d) = desc.as_object() {
+                if let Some(frame) = d.get("frame").and_then(|v| v.as_str()) {
+                    asset_frame.insert(id.clone(), frame.to_string());
+                }
+                let frames = d.get("frames").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                let fps = d.get("fps").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                asset_meta.insert(id.clone(), (frames, fps));
+            }
+        }
+    }
+    unsafe { ASSET_ERRORS.clear(); }
     let scene = match root.get("scene") { Some(s) => s, None => return -1 };
     let prefabs = scene.get("prefabs").and_then(|v| v.as_object()).cloned().unwrap_or_default();
     let entities = scene.get("entities").and_then(|v| v.as_array()).cloned().unwrap_or_default();
@@ -271,12 +289,26 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
             with_world(|w| w.attach_transform(e, Transform { pos: Vec2::new(g("x"), g("y")), vel: Vec2::new(g("vx"), g("vy")) }));
         }
         if let Some(s) = comps.get("Sprite").and_then(|v| v.as_object()) {
-            let texture = s.get("texture").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let raw = s.get("texture").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            // resolve: if `raw` is a known asset id, use its frame; else treat it as a raw frame name.
+            let (texture, meta) = if let Some(frame) = asset_frame.get(&raw) {
+                (frame.clone(), asset_meta.get(&raw).copied())
+            } else if !raw.is_empty() && !asset_frame.is_empty() && !asset_meta.is_empty()
+                && !asset_frame.values().any(|f| f == &raw) {
+                // looks like an asset id (non-empty, manifest present) but isn't one, and isn't a
+                // raw frame name either -> record a validation error.
+                unsafe { ASSET_ERRORS.push(raw.clone()); }
+                (raw.clone(), None)
+            } else {
+                (raw.clone(), None)
+            };
             let tint = s.get("tint").and_then(|v| v.as_u64()).unwrap_or(0xffffff) as u32;
             let sw = s.get("w").and_then(|v| v.as_f64()).unwrap_or(32.0) as f32;
             let sh = s.get("h").and_then(|v| v.as_f64()).unwrap_or(32.0) as f32;
-            let frames = s.get("frames").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            let fps = s.get("fps").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            // frames/fps default from the asset manifest, then overridden by the scene if given
+            let (mframes, mfps) = meta.unwrap_or((0, 0.0));
+            let frames = s.get("frames").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(mframes);
+            let fps = s.get("fps").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(mfps);
             let z = s.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0, frames, fps, frame_time: 0.0, z }));
         }
@@ -602,6 +634,33 @@ mod tests {
         let cx = with_world(|w| w.camera.x);
         assert!((cx - 580.0).abs() < 0.01, "camera x {}", cx);
     }
+
+    #[test]
+    fn asset_id_resolves_to_frame() {
+        let json = r#"{ "assets": { "a_coin": {"type":"sprite","frame":"coin"},
+                                     "a_hero": {"type":"sprite","frame":"hero"} },
+          "scene": { "entities": [
+            { "name":"c", "components": { "Transform":{"x":0,"y":0}, "Sprite":{"texture":"a_coin"} } },
+            { "name":"h", "components": { "Transform":{"x":0,"y":0}, "Sprite":{"texture":"a_hero"} } } ] } }"#;
+        let n = load(json);
+        assert_eq!(n, 2);
+        assert_eq!(with_world(|w| w.sprite(0).map(|s| s.texture.clone())), Some("coin".to_string()));
+        assert_eq!(with_world(|w| w.sprite(1).map(|s| s.texture.clone())), Some("hero".to_string()));
+        assert_eq!(asset_errors(), 0, "all asset ids resolved");
+    }
+
+    #[test]
+    fn missing_asset_is_reported() {
+        let json = r#"{ "assets": { "a_coin": {"type":"sprite","frame":"coin"} },
+          "scene": { "entities": [
+            { "name":"c", "components": { "Transform":{"x":0,"y":0}, "Sprite":{"texture":"a_nope"} } } ] } }"#;
+        let n = load(json);
+        assert_eq!(n, 1);
+        assert_eq!(asset_errors(), 1, "unknown asset id reported");
+        let k = asset_error_name(0);
+        let got = unsafe { core::str::from_utf8(core::slice::from_raw_parts(tex_ptr(), k)).unwrap().to_string() };
+        assert_eq!(got, "a_nope");
+    }
 }
 
 /// Current animation frame index of entity i's sprite (0 if none).
@@ -637,3 +696,13 @@ pub extern "C" fn sound_name(i: usize) -> usize {
 /// Clear the sound queue (host calls after playing this frame's events).
 #[no_mangle]
 pub extern "C" fn clear_sounds() { unsafe { SOUNDS.clear(); } }
+
+/// Number of missing-asset references found during the last load (0 = all resolved).
+#[no_mangle]
+pub extern "C" fn asset_errors() -> usize { unsafe { ASSET_ERRORS.len() } }
+/// Copy missing-asset reference i into the shared buffer; returns length (read via tex_ptr).
+#[no_mangle]
+pub extern "C" fn asset_error_name(i: usize) -> usize {
+    let s = unsafe { ASSET_ERRORS.get(i).cloned() }.unwrap_or_default();
+    unsafe { TEXBUF.clear(); TEXBUF.extend_from_slice(s.as_bytes()); TEXBUF.len() }
+}

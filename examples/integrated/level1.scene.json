@@ -2,7 +2,7 @@
   "prefabs": {
     "Coin": {
       "Sprite": {
-        "texture": "coin",
+        "texture": "a_coin",
         "w": 28,
         "h": 28
       },
@@ -17,7 +17,7 @@
     },
     "GemNode": {
       "Sprite": {
-        "texture": "gem",
+        "texture": "a_gem",
         "w": 24,
         "h": 24
       },
@@ -44,7 +44,7 @@
           "y": 240
         },
         "Sprite": {
-          "texture": "hero",
+          "texture": "a_hero",
           "w": 40,
           "h": 40
         },
@@ -65,7 +65,7 @@
           "vx": 0
         },
         "Sprite": {
-          "texture": "crate",
+          "texture": "a_crate",
           "w": 64,
           "h": 64
         },
@@ -87,7 +87,7 @@
           "vx": 0
         },
         "Sprite": {
-          "texture": "crate",
+          "texture": "a_crate",
           "w": 64,
           "h": 64
         },
@@ -153,7 +153,7 @@
           "vx": 0
         },
         "Sprite": {
-          "texture": "gem",
+          "texture": "a_gem",
           "w": 32,
           "h": 32
         },
@@ -173,7 +173,7 @@
           "vx": 0
         },
         "Sprite": {
-          "texture": "slime",
+          "texture": "a_slime",
           "w": 36,
           "h": 36
         },
@@ -193,7 +193,7 @@
           "y": -60
         },
         "Sprite": {
-          "texture": "gem",
+          "texture": "a_gem",
           "w": 20,
           "h": 20
         }
@@ -217,7 +217,7 @@
           "y": 80
         },
         "Sprite": {
-          "texture": "sparkle",
+          "texture": "a_sparkle",
           "w": 32,
           "h": 32,
           "frames": 4,
