@@ -1,0 +1,22 @@
+-- Scene in the declarative-Lua DSL (option A). Valid Lua: prefab/entity/scene are plain calls.
+-- `from = "Prefab"` inherits a prefab's components; other keys override/add.
+
+prefab("Coin", {
+  Sprite = { texture = "coin", tint = 16740419, w = 32, h = 32 },
+  Script = { update = [[
+    local vx = get_vx(e)
+    if vx == 0 then set_vx(e, 40) end
+  ]] },
+})
+
+scene("level1", function()
+  entity("player", {
+    Transform = { x = 100, y = 200, vx = 60 },
+    Sprite = { texture = "hero", tint = 16734815, w = 36, h = 36 },
+    Script = { update = [[
+      set_vx(e, get_vx(e) + dt * 30)
+    ]] },
+  })
+  entity("coin1", { from = "Coin", Transform = { x = 320, y = 120 } })
+  entity("coin2", { from = "Coin", Transform = { x = 420, y = 300 } })
+end)

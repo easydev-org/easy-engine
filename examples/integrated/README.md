@@ -1,58 +1,61 @@
-# integrated — Rust core + Lua script VM + PixiJS, in the browser
+# integrated — scene DSL + ECS + Lua + PixiJS, in the browser
 
-The phase-1 engine assembled end to end: a **Rust** deterministic world hosts a **Lua 5.4** script
-VM and is rendered by **PixiJS**, all running in a real browser. The script drives gameplay
-(it reads body velocities and increases them), Rust owns the simulation, PixiJS owns the pixels.
+The phase-1 engine assembled end to end with the **scene DSL**: a `.scene` file (declarative Lua
+data) declares prefabs and entities; Rust's `engine_core` ECS spawns them; each entity's `Script`
+component runs Lua `update(e, dt)` per tick; PixiJS draws the world. All in one wasm module, in a
+real browser.
 
 ```
-┌──────────────────────────── one wasm module (Rust, wasm32-wasip1) ───────────────────────────┐
-│  World (Rust): bodies[x, vx, tint]                                                            │
-│    tick(dt): move bodies (Rust) ──► call Lua update(dt) (Lua)                                 │
-│    load_script(src), body_x/y/tint/count(), out_ptr/out_len                                   │
-│  Lua 5.4 VM (vendored C): update(dt) calls get_vx/set_vx/body_count host fns                 │
-└──────────────────────────────────────────────────────────────────────────────────────────────┘
-        ▲ reads body_x/body_tint each frame                     │ load_script, tick
-        │                                                        ▼
-   PixiJS (JS)  ◄──────────── main.mjs (fixed-timestep loop) ── WebAssembly + miniWasi
+level1.scene (declarative Lua data: prefab/entity/scene + inline Script{} bodies)
+        │  load_scene (Rust, via mLua sandbox)
+        ▼
+engine_core::World  ── entities × {Transform, Sprite, Script} (component storage)
+        │  tick(dt): Rust integrates transforms ─► each Script.update(e,dt) in Lua ─► tick++
+        ▼
+body_x/y/w/h/tint(i)  ──►  PixiJS draws each entity (fixed 1/60 timestep)
 ```
 
-## Why this shape
-- **Rust core + script VM in ONE wasm module**: Lua is pure C, so it links into the same module as
-  the Rust core — no cross-module calls. (Luau/C++ would need an exception runtime; see §11.)
-- **JS supplies a tiny WASI** (`wasi-mini.mjs`): only clock/random/environ/fd basics, all
-  non-blocking. We do NOT use the heavy `browser_wasi_shim` because its `poll_oneoff` busy-loops and
-  stalls the main thread. The minimal shim is ~80 lines and covers exactly what Lua's init touches.
-- **Renderer is a swappable adapter** (PixiJS now; OGL/wgpu later) — same philosophy as `pixi-2d`.
+## The scene DSL (option A: declarative Lua data)
+Valid Lua; `prefab`/`entity`/`scene` are plain calls; `from = "Prefab"` inherits components. See
+`level1.scene`:
+```lua
+prefab("Coin", {
+  Sprite = { texture = "coin", tint = 16740419, w = 32, h = 32 },
+  Script = { update = [[ if get_vx(e) == 0 then set_vx(e, 40) end ]] },
+})
+scene("level1", function()
+  entity("player", {
+    Transform = { x = 100, y = 200, vx = 60 },
+    Sprite = { texture = "hero", tint = 16734815, w = 36, h = 36 },
+    Script = { update = [[ set_vx(e, get_vx(e) + dt * 30) ]] },  -- accelerate
+  })
+  entity("coin1", { from = "Coin", Transform = { x = 320, y = 120 } })
+  entity("coin2", { from = "Coin", Transform = { x = 420, y = 300 } })
+end)
+```
+**Script attach = a `Script` component** with an inline `update` body (compiled per entity) calling
+host fns `get_x/get_vx/set_vx`. `prefab` + `from` gives reuse with field overrides.
 
-## Build & run
-```sh
-# build the module (wasi-sdk sysroot + system clang21 for the vendored C)
-CC_wasm32_wasip1="clang --target=wasm32-wasi --sysroot=/opt/wasi-sdk-25.0-x86_64-linux/share/wasi-sysroot" \
-AR_wasm32_wasip1=/usr/lib/llvm-21/bin/llvm-ar \
-RUSTFLAGS="-L /opt/wasi-sdk-25.0-x86_64-linux/share/wasi-sysroot/lib/wasm32-wasip1" \
-cargo build --target wasm32-wasip1 --release
-cp target/wasm32-wasip1/release/integrated.wasm .
-# vendor deps (not committed): pixi.js ESM + esbuild the minimal shim is local, no bundle needed
-npm install pixi.js@8 && cp node_modules/pixi.js/dist/pixi.min.mjs vendor/pixi.js
-python3 -m http.server 8080    # open http://localhost:8080/
-```
+## Component model
+`Entity` = u32 id; components are pure data (`Transform`, `Sprite`, `Script`) in sparse storage;
+systems run in fixed order (Rust integrates transforms; Lua runs script hooks). See
+`docs/architecture.md` §12.
 
-## Verified (real headless Chrome via selenium standalone)
-Loaded the page, waited, read `window.__engine`:
-```
-{ ready:true, scriptOk:true, count:3, wasm:true }   canvas 640px
-HUD: frames=239 bodies=3 script_ok=true
-```
-Screenshot shows the three bodies moving, driven by the Lua `update(dt)` hook.
+## WASI
+Lua is pure C, linked into the same wasm module as the Rust core. We supply a **minimal
+non-blocking WASI** (`wasi-mini.mjs`) — NOT `browser_wasi_shim` (its `poll_oneoff` busy-loops and
+stalls the main thread). Also note: `thread_local!` under wasip1's std hung on init here, so the
+Lua/world statics use plain `static mut` (sound: single-threaded wasm).
+
+## Verified
+- Node: `load_scene=3, count=3`; ticks show the player accelerating (x: 101→101.9→102.9→103.9) and
+  coins drifting — the Lua scripts drive velocities, Rust integrates.
+- Real headless Chrome (selenium): `window.__engine = { ready:true, scriptOk:true, count:3 }`,
+  HUD `frames=240 bodies=3 script_ok=true`; screenshot shows 3 entities from the `.scene`.
 
 ## Files
-- `src/lib.rs` — Rust world + Lua VM, exported C ABI (`load_script`, `tick`, `body_*`, `out_*`).
-- `wasi-mini.mjs` — minimal non-blocking WASI preview1 imports.
-- `main.mjs` — boot PixiJS, instantiate wasm, load the Lua script, fixed-timestep loop, draw.
-- `index.html` — page + import map (`pixi.js` → vendor).
-- `verify_selenium.py` — headless check (window.__engine + screenshot).
-
-## Notes / next
-- The Lua script is inlined in `main.mjs` here; a real build loads it from the editor document.
-- For a production browser build without any WASI shim, compile Lua for `wasm32-unknown-unknown`
-  with a minimal libc — the boundary stays identical. WASI-shim path is fine for phase 1.
+- `level1.scene` — the scene DSL (data + inline scripts).
+- `src/lib.rs` — Rust: `load_scene` (DSL→ECS), `tick`, `body_*`, `out_*`; mLua for DSL + scripts.
+- `wasi-mini.mjs` — minimal non-blocking WASI.
+- `main.mjs` — instantiate wasm, `load_scene`, fixed-timestep loop, draw with PixiJS.
+- `index.html`, `verify_selenium.py`.

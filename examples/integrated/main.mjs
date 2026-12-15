@@ -13,17 +13,6 @@ async function bootPixi() {
   document.body.appendChild(app.canvas);
 }
 
-const SCRIPT = `
--- gameplay logic, in Lua, running inside the Rust wasm
-speed_boost = 0
-function update(dt)
-  speed_boost = speed_boost + dt * 20
-  for i = 0, body_count() - 1 do
-    set_vx(i, get_vx(i) + dt * speed_boost * 0.1)
-  end
-end
-`;
-
 export async function run() {
   await bootPixi();
   const wasmBytes = await (await fetch('./integrated.wasm')).arrayBuffer();
@@ -34,13 +23,14 @@ export async function run() {
   const ex = instance.exports;
   if (ex._initialize) ex._initialize();
 
-  // copy the script into module memory and load it
-  const bytes = new TextEncoder().encode(SCRIPT);
+  // fetch the scene DSL (declarative Lua data), copy into module memory, load it
+  const sceneSrc = await (await fetch('./level1.scene')).text();
+  const bytes = new TextEncoder().encode(sceneSrc);
   const pages = Math.ceil(bytes.length / 65536) + 1;
   ex.memory.grow(pages);
   const base = ex.memory.buffer.byteLength - pages * 65536;
   new Uint8Array(ex.memory.buffer).set(bytes, base);
-  const ok = ex.load_script(base, bytes.length);
+  const ok = ex.load_scene(base, bytes.length);
 
   const outLen = Number(ex.out_len());
   const outPtr = Number(ex.out_ptr());
@@ -63,16 +53,17 @@ export async function run() {
     for (let i = 0; i < count; i++) {
       const g = sprites.get(i);
       g.clear();
-      g.rect(-16, -16, 32, 32).fill(ex.body_tint(i) >>> 0);
+      const w = ex.body_w(i), h = ex.body_h(i);
+      g.rect(-w/2, -h/2, w, h).fill(ex.body_tint(i) >>> 0);
       g.x = ex.body_x(i);
       g.y = ex.body_y(i);
     }
     frames++;
     if (window.__hud) window.__hud.textContent =
-      `frames=${frames} bodies=${count} script_ok=${Number(ok) === 0}`;
+      `frames=${frames} bodies=${count} script_ok=${Number(ok) >= 0}`;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  window.__engine = { ready: true, scriptOk: Number(ok) === 0, count, wasm: true, luaOut };
+  window.__engine = { ready: true, scriptOk: Number(ok) >= 0, okRaw: String(ok), count: Number(count), wasm: true, luaOut };
 }

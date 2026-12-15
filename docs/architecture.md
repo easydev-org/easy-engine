@@ -357,3 +357,63 @@ verified the pure-C alternative. Facts, not guesses:
 
 Both keep the architecture identical: a Lua VM linked into (or beside) the Rust core, driven over a
 narrow boundary — the same adapter philosophy as the renderer (§2a).
+
+## 12. Scene DSL + component model (decided: declarative-Lua data)
+
+### 12.1 One language, not two
+We define **one** authoring language for structure — a **declarative scene DSL written as Lua
+data** (parsed by the already-present mILua). Models/textures are **not** a new language: they are
+**assets** (glTF `.glb` / sprite atlas, §3b) that the DSL *references* by path. Behaviour is Lua
+(§10). So: **scene DSL (data) + Lua (behaviour)**, not "two new languages".
+
+**Principle: text is the source of truth, the GUI is a view.** The DSL is authoritative (diffable,
+agent/LLM-editable, editable from a phone by changing a few lines); the visual editor is a
+projection/editor over this text. This is what makes web/phone editing cheap — a phone doesn't need
+3D drag, it edits text.
+
+### 12.2 Component model (not inheritance)
+- **Entity** = a `u32` id (generational later).
+- **Component** = *pure data*, sparse-stored: `Transform`, `Sprite`, `Animation`, `Collider`,
+  `Script`, …
+- **System** = behaviour in Rust, fixed evaluaton order, deterministic:
+  `input → script on_update (Lua) → physics → animation → render-prep`.
+- Built-in components run in Rust systems; a **`Script` component runs Lua**.
+This is Unity-flavoured (components, designers attach scripts) while keeping a deterministic tick
+(`engine-core`'s `World` grows into this). Full Bevy-style "systems in Rust" is too heavy for a
+script-first engine; components are friendlier to "attach a script to an object".
+
+### 12.3 DSL surface (declarative Lua data)
+The DSL is Lua that only constructs data (no side effects). A `.scene` file is Lua returning tables;
+loading **sandboxes** it (no `io`/`os`/`print` side effects) and **schema-checks** every component
+and field (unknown component/field = load error with line info).
+
+```lua
+prefab "Coin" {
+  Transform {},
+  Sprite { texture = "assets/coin.png" },
+  Script { source = "scripts/spin.lua" },
+}
+
+scene "level1" {
+  entity "player" {
+    Transform { x = 100, y = 200 },
+    Sprite { texture = "assets/hero.png", pivot = "center" },
+    Script { source = "scripts/player.lua", on_update = "update", on_collision = "hit" },
+  },
+  entity "coin3" from "Coin" { Transform { x = 320, y = 120 } },  -- prefab + field override
+}
+```
+
+**Script attach = a `Script` component.** An entity may hold several `Script` components, executed
+in declaration order (deterministic). `prefab` (template) + `entity ... from "prefab"` (with field
+overrides) is the reuse mechanism; without it scenes don't scale.
+
+### 12.4 Load pipeline
+`scene text → (Lua sandbox) table → spawn IR {entities, components, prefab expansions} →
+engine-core World`. The spawn IR is the stable seam: the DSL parser's only job is to produce it,
+so a future independent-syntax DSL (option B) would be a mechanical swap.
+
+### 12.5 Status
+Design settled (option A). Implementing the minimum closed loop: parse a `.scene` →
+`engine-core` ECS (entities + components) → `Script` component drives Lua `update` → render via
+PixiJS, verified in a real browser.
