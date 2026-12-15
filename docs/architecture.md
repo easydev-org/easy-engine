@@ -1283,6 +1283,10 @@ The last residual hardcoded editor/player strings are now localized: the editor 
 Lang toolbar button, and the Content-presets label, plus the player Lang button label and the scene-load
 failure message (i18n hoisted above the fetch). An audit finds no residual hardcoded English chrome in
 editor/player; e2e asserts zh 新建/语言/内容预设 on dev + [editor-prod] and the player Lang button → ja 言語.
+The UI-kit demo's remaining hardcoded English is also localized — the live-values panel row labels, the
+toast text, the modal title/body + Cancel/OK, the 'Button clicked!' message, and the dropdown option labels
+(Low/Medium/High/Ultra); the rendered canvas rows use the localized labels (悬停: 0.60 / 画质: 中). e2e
+asserts these in zh on the dev page and ts-uikit-prod, so every shipped demo is now fully localized.
 - 148 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 

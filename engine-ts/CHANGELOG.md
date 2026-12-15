@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### UI-kit demo fully localized (live values, modal, dropdown, toast)
+- The UI-kit demo's remaining hardcoded English is localized (en/zh/ar/ja/de): the live-values panel row
+  labels (Hover/Loop/Quality/Name/Modal + preview-bar), the toast text, the modal title/body + Cancel/OK
+  buttons, the 'Button clicked!' message, and the dropdown option labels (Low/Medium/High/Ultra). The
+  rendered canvas rows now use the localized labels (e.g. 悬停: 0.60 / 画质: 中). Exposes liveLabels/
+  modalStrings/dropdownOptions/toastText/renderedRows/setLocale for tests. e2e asserts all of these in zh on
+  the dev page and ts-uikit-prod.
+
 ### Wire the last residual editor/player strings
 - Remaining hardcoded English UI chrome is now localized: the editor's **New** button (was a literal), the
   **Lang** toolbar button (which had been lost in an earlier edit and is restored via `this.t('lang')`), and

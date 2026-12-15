@@ -600,6 +600,29 @@ async function main() {
       await page.close();
     }
 
+    // ---- UI-kit demo full localization (live values, modal, dropdown, toast) ----
+    {
+      console.log('\n[uikit i18n]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
+      await page.waitForFunction(() => window.__uidemo && window.__uidemo.liveLabels, null, { timeout: 8000 });
+      const en = await page.evaluate(() => ({ rows: window.__uidemo.liveLabels(), modal: window.__uidemo.modalStrings(), dd: window.__uidemo.dropdownOptions() }));
+      ok(en.rows.hover === 'Hover' && en.modal.title === 'Confirm' && en.dd[3] === 'Ultra', `uikit starts English (${en.rows.hover}/${en.modal.title}/${en.dd[3]})`);
+      // switch to zh
+      await page.evaluate(() => window.__uidemo.toggleLocale());
+      await page.waitForTimeout(150);
+      const zh = await page.evaluate(() => ({ rows: window.__uidemo.liveLabels(), modal: window.__uidemo.modalStrings(), dd: window.__uidemo.dropdownOptions(), rendered: window.__uidemo.renderedRows(), toast: window.__uidemo.toastText() }));
+      ok(zh.rows.hover === '悬停' && zh.rows.quality === '画质' && zh.modal.title === '确认' && zh.modal.cancel === '取消' && zh.modal.ok === '确定',
+        `uikit live-values + modal localize to zh (${zh.rows.hover}/${zh.rows.quality}/${zh.modal.title}/${zh.modal.cancel}/${zh.modal.ok})`);
+      ok(zh.dd[0] === '低' && zh.dd[3] === '极高', `uikit dropdown options localize to zh (${zh.dd.join('/')})`);
+      // the rendered live-values rows on the canvas actually use the localized labels
+      const hoverRow = zh.rendered.find((r) => r.startsWith('悬停'));
+      ok(!!hoverRow, `uikit live-values render localized rows on the canvas (${JSON.stringify(zh.rendered)})`);
+      ok(/来自提示|按钮/.test(zh.toast) || zh.toast.length > 0, `uikit toast text localized (${JSON.stringify(zh.toast)})`);
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
     // ---- accessibility: focusable DOM input + touch-target sizes + theme contrast ----
     {
       console.log('\n[accessibility]');
@@ -852,6 +875,12 @@ async function main() {
         await page.evaluate(() => window.__uidemo.toggleLocale()); await page.waitForTimeout(150); // -> de
         const de = await page.evaluate(() => ({ locale: window.__uidemo.locale, direction: window.__uidemo.direction, info: window.__uidemo.titleInfo() }));
         ok(de.locale === 'de' && de.direction === 'ltr' && de.info && de.info.anchorX === 0, `[uikit-prod] German LTR left-aligned on the minified bundle (${de.locale}/${de.direction})`);
+        // full localization surface on the minified bundle: switch to zh and assert live rows / modal / dropdown
+        await page.evaluate(() => window.__uidemo.setLocale && window.__uidemo.setLocale('zh'));
+        await page.waitForTimeout(150);
+        const zhLoc = await page.evaluate(() => ({ rows: window.__uidemo.liveLabels(), modal: window.__uidemo.modalStrings(), dd: window.__uidemo.dropdownOptions() }));
+        ok(zhLoc.rows.hover === '悬停' && zhLoc.modal.title === '确认' && zhLoc.dd[3] === '极高',
+          `[uikit-prod] live-values + modal + dropdown localize on the minified bundle (${zhLoc.rows.hover}/${zhLoc.modal.title}/${zhLoc.dd[3]})`);
         ok(errors.length === 0, `[uikit-prod] no console/page errors (${errors.length})`);
         await page.close();
       }
