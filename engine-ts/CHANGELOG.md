@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to **engine-ts** (the shipped engine) are documented here.
+Format follows [Keep a Changelog](https://keepachangelog.com/); versioning follows
+[Semantic Versioning](https://semver.org/).
+
+## Versioning & API-change policy
+
+`engine-ts` uses SemVer. The **public API** is exactly the set of symbols exported from
+`engine-ts/src/index.ts` and recorded in `engine-ts/test/api-surface.json` (enforced by
+`test/api-surface.test.mjs` in CI). While `0.x`:
+
+- **MAJOR** (0.x → 0.(x+1)): a removal or incompatible change to a public export.
+- **MINOR** (0.x.y → 0.x.(y+1)): a new public export or backward-compatible behavior addition.
+- **PATCH**: fixes that keep the surface and behavior compatible.
+
+Rules:
+
+1. Any change to the public surface must update `test/api-surface.json` **intentionally** with
+   `node e2e/update-api-surface.mjs`, and the change must be listed here.
+2. Demo files (`cardbattle`, `editor`, `player`, `ui-demo`) are examples, not API — they may change freely.
+3. Saved-game compatibility: `src/save.ts` envelopes are versioned (`SAVE_VERSION`) and migrated forward
+   via `migrate()`; removing/renaming a saved field requires a migration step.
+
+## [0.2.0] - 2026-12-15
+
+### Added
+- **Persistence** (`src/save.ts`): `SaveManager` with versioned envelope (`SAVE_VERSION`), `MemoryStorage`
+  + `localStorage` backends, `migrate()` (v0→v1, rejects newer/unknown versions), `loadInto` with
+  `keepTag`. Covered by `test/save.test.mjs`.
+- **Remappable input** (`src/bindings.ts`): `KeyBindings` maps physical keys → named actions, runtime
+  `setKeys`/`addKey`/`removeKey`/`reset`, JSON round-trip; `Input.action()`/`Input.rebind()`. Covered by
+  `test/bindings.test.mjs`.
+- **API-surface snapshot test** (`test/api-surface.test.mjs` + `test/api-surface.json`) enforcing the
+  stability contract; regenerate with `e2e/update-api-surface.mjs`.
+- **Robustness tests**: `fitScale` viewport math, 5000-entity perf smoke, dt-hitch clamp, accumulator
+  stability; `Game.fitStage`/`Game.watchResize` + e2e resize assertion.
+- **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
+  error isolation) and unit-tested.
+
+### Changed
+- Root README now declares **engine-ts** the shipped/primary engine; the Rust `engine-core` + wasm
+  examples are marked **legacy/archived** (`legacy/README.md` + per-dir `LEGACY.md`), still built in CI as
+  `core-legacy` so they don't rot.
+
+### Removed
+- Dead Lua/wasm card-experiment files and the old `examples/cardgame/` prototype (superseded by
+  `ts-cardgame`).
+
+## [0.1.0]
+
+- Initial engine-ts: typed ECS (`ecs`), scene JSON (`scene`), tweening (`tween`), pointer+keyboard input
+  (`input`), PixiJS renderer (`render`), game lifecycle (`game`), WebAudio SFX (`audio`), immediate-mode
+  UI kit (`ui-kit`), card-battle game, scene editor, scene player, UI-kit demo; esbuild production
+  bundles + source maps.

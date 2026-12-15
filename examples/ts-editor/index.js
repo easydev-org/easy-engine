@@ -10,4 +10,5 @@ export * from './scene.js';
 export * from './ui-kit.js';
 export * from './logic.js';
 export * from './save.js';
+export * from './bindings.js';
 //# sourceMappingURL=index.js.map

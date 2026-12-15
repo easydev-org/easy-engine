@@ -1,10 +1,12 @@
 {
   "version": 1,
   "exports": [
+    "DEFAULT_BINDINGS",
     "DefaultTheme",
     "Ease",
     "Game",
     "Input",
+    "KeyBindings",
     "MemoryStorage",
     "Renderer",
     "SAVE_VERSION",

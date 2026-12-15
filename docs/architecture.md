@@ -1110,3 +1110,17 @@ viewport and asserts the stage rescales (scale(1.5) -> scale(0.75)) with zero er
   with `node e2e/update-api-surface.mjs`. Verified enforcement: dropping `Game` from the snapshot fails
   the test; restored snapshot passes.
   engine-ts unit tests: 71 -> 83 (all green in CI).
+
+### Legacy archive + remappable input + versioning
+- **Legacy (option a)**: the Rust `engine-core` and its wasm/native examples (`integrated`, `lua-script`,
+  `pixi-2d`, `min-web`, `desktop-smoke`) are marked archived via `legacy/README.md` + a `LEGACY.md` banner
+  in each dir, and the CI job was renamed `core-legacy` (it still builds/tests them so they don't rot).
+  The root README points to `legacy/`.
+- **Remappable input** (`src/bindings.ts`): `KeyBindings` maps physical keys -> named actions with
+  `setKeys`/`addKey`/`removeKey`/`reset` and JSON round-trip; `Input.action(name)` / `Input.rebind()`. The
+  hardcoded keymap in Input was replaced, so actions are player-remappable without touching game code.
+  8 tests. Public surface grew by `KeyBindings`/`DEFAULT_BINDINGS` (API snapshot regenerated intentionally).
+- **Versioning policy**: `engine-ts/CHANGELOG.md` (Keep a Changelog + SemVer) documents the API-change
+  rules — the public surface is exactly `index.ts` exports / `test/api-surface.json`, enforced in CI;
+  saved-game compatibility is governed by `SAVE_VERSION` + `migrate()`. `package.json` bumped 0.1.0 -> 0.2.0.
+  engine-ts unit tests: 83 -> 91 (all green).

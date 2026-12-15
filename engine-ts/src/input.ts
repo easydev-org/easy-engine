@@ -20,6 +20,8 @@ export interface PointerState {
 
 export type HitTest = (worldX: number, worldY: number) => unknown | undefined;
 
+import { KeyBindings } from './bindings.js';
+
 const DRAG_SLOP = 8;
 
 export class Input {
@@ -27,7 +29,10 @@ export class Input {
     x: 0, y: 0, down: false, up: false, pressed: false,
     startX: 0, startY: 0, dragging: false,
   };
+  /** resolved action names currently held (remappable via `bindings`) */
   readonly keys = new Set<string>();
+  /** remappable key->action table (games can replace/remap) */
+  readonly bindings = new KeyBindings();
   /** the canvas this input is attached to (for DOM overlays like text inputs) */
   canvasEl: HTMLCanvasElement | undefined;
 
@@ -76,16 +81,21 @@ export class Input {
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);
 
-    const keymap: Record<string, string> = {
-      ArrowLeft: 'left', a: 'left', A: 'left',
-      ArrowRight: 'right', d: 'right', D: 'right',
-      ArrowUp: 'up', w: 'up', W: 'up',
-      ArrowDown: 'down', s: 'down', S: 'down',
-      ' ': 'action',
-    };
-    addEventListener('keydown', (e) => { const k = keymap[e.key]; if (k) { this.keys.add(k); e.preventDefault(); } });
-    addEventListener('keyup', (e) => { const k = keymap[e.key]; if (k) { this.keys.delete(k); e.preventDefault(); } });
+    addEventListener('keydown', (e) => {
+      const action = this.bindings.actionFor(e.key);
+      if (action) { this.keys.add(action); e.preventDefault(); }
+    });
+    addEventListener('keyup', (e) => {
+      const action = this.bindings.actionFor(e.key);
+      if (action) { this.keys.delete(action); e.preventDefault(); }
+    });
   }
+
+  /** Query a named action (remapped via `bindings`). */
+  action(name: string): boolean { return this.keys.has(name); }
+
+  /** Remap an action to a single key at runtime (and persist-friendly via bindings.toJSON()). */
+  rebind(action: string, keys: string[]): void { this.bindings.setKeys(action, keys); }
 
   /** Call at the END of each frame to clear one-shot edges. */
   endFrame() {

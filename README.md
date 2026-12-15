@@ -33,20 +33,22 @@ npm run ci:full     # typecheck + build + 71 unit tests + build-demos + bundle +
 npm test            # unit tests only
 npm run e2e         # headless-Chromium smoke test over dev + prod bundles
 npm run bundle      # esbuild minified, self-contained builds + source maps
+# See engine-ts/CHANGELOG.md for versioning + API-change policy (SemVer, enforced by an API snapshot test).
 ```
 
 No bundler is needed to develop (demos use import maps + a vendored `pixi.mjs`); `bundle.sh` produces
 the production build.
 
-## Rust core (second target)
+## Rust core (legacy / archived reference)
+
+The Rust `engine-core` and its wasm/native examples (`integrated`, `lua-script`, `pixi-2d`, `min-web`,
+`desktop-smoke`) are **archived reference** — kept for history, still built/tested in CI so they don't
+rot, but not developed further. See [`legacy/README.md`](legacy/README.md).
 
 ```bash
-cargo test -p engine-core          # deterministic sim core tests
+cargo test -p engine-core          # deterministic sim core tests (archived reference)
 cd examples/integrated && cargo test --lib
 ```
-
-`engine-core` compiles for `wasm32` and native and is used by the platformer example; the desktop/Android
-vision in `scripts/release.sh` belongs to this crate, not to `engine-ts` (which is web + any WebView).
 
 ## Layout
 

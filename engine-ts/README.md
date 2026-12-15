@@ -28,6 +28,9 @@ replays, server-parity) but is optional.
 | `game.ts` | `Game` lifecycle: fixed-step update, tween tick, renderer sync, `hitTestPoint`. Update/render are try/catch'd so one bad frame can't freeze the loop. |
 | `audio.ts` | `Sfx` — WebAudio synth SFX (no asset files), unlocked on first gesture. |
 | `scene.ts` | `serialize`/`deserialize` (JSON round-trip, optional `excludeTag`/`keepTag`). |
+| `save.ts` | Versioned save/load: `SaveManager`, `migrate`, `MemoryStorage`/localStorage. |
+| `bindings.ts` | Remappable key->action `KeyBindings` (runtime rebind + JSON round-trip). |
+| `logic.ts` | Pure frame-loop math: `accumulatorSteps`/`advanceFrame`/`runStepLoop`/`fitScale`. |
 | `ui-kit.ts` | `Ui` immediate-mode widgets: button, panel, bar/hpBar, slider, checkbox, dropdown, textInput (DOM overlay), toast, modal. |
 | `cardrules.ts` | Pure card-battle rules (no Pixi/DOM) — deck, mana, attack, spells, turns, winner. Unit-tested. |
 | `cardbattle.ts` | A full Hearthstone-style duel (the flagship demo), built on `cardrules`. |
