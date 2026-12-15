@@ -77,6 +77,15 @@ The browser demos load `dist/*.js` + a vendored `pixi.mjs` via an import map —
 - `ui-demo.html` → UI kit showcase (`ui-demo.ts`)
 - `player.html?scene=scene.json` → scene player (`player.ts`)
 
+## Stability contract
+
+Stable public API (semver-minor changes backward compatible): `ecs` (`World`/`Entity`/`sprite`/`text`),
+`scene` (`serialize`/`deserialize`), `tween` (`Tweens`), `input` (`Input`), `ui-kit` (`Ui` + widgets),
+`game` (`Game` incl. `fitStage`/`watchResize`), `logic` (`accumulatorSteps`/`advanceFrame`/`runStepLoop`/
+`fitScale`), `audio` (`Sfx`). The demo files (`cardbattle`/`editor`/`player`/`ui-demo`) are examples, not
+API. Resize: mount the stage wrapper and call `game.watchResize(stage)`; it fits the canvas to the viewport
+on resize/orientationchange. Scene persistence beyond JSON (localStorage/backends) is application-level.
+
 ## Platform scope
 
 engine-ts is **browser-native** (renders via PixiJS/WebGL), so it targets the **web plus any WebView**

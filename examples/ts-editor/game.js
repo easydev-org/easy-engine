@@ -5,7 +5,7 @@ import { World } from './ecs.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Tweens } from './tween.js';
-import { runStepLoop } from './logic.js';
+import { runStepLoop, fitScale } from './logic.js';
 export class Game {
     app;
     world = new World();
@@ -35,6 +35,21 @@ export class Game {
     }
     mount(parent) {
         parent.appendChild(this.app.canvas);
+    }
+    /** Fit the mounted stage (an element wrapping the canvas) to the viewport, preserving aspect ratio.
+     * Returns the applied scale. Call on resize; `Game.watchResize` wires this to window resize. */
+    fitStage(stage, innerW = window.innerWidth, innerH = window.innerHeight) {
+        const k = fitScale(innerW, innerH, this.app.renderer.width, this.app.renderer.height);
+        stage.style.transform = `scale(${k})`;
+        return k;
+    }
+    /** Convenience: fit now and on window resize / orientation change. Returns an unsubscribe fn. */
+    watchResize(stage) {
+        const apply = () => this.fitStage(stage);
+        apply();
+        addEventListener('resize', apply);
+        addEventListener('orientationchange', apply);
+        return () => { removeEventListener('resize', apply); removeEventListener('orientationchange', apply); };
     }
     start(hooks) {
         this.hooks = hooks;

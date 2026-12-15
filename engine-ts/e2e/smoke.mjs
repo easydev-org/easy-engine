@@ -179,6 +179,22 @@ async function main() {
       await page.close();
     }
 
+    // ---- window resize handling (Game.watchResize) ----
+    {
+      console.log('\n[resize]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-cardgame/index.html', '__cardgame');
+      await page.waitForFunction(() => window.__cardgame, null, { timeout: 8000 });
+      const before = await page.evaluate(() => document.getElementById('stage').style.transform);
+      await page.setViewportSize({ width: 480, height: 360 });
+      await page.waitForTimeout(200);
+      const after = await page.evaluate(() => document.getElementById('stage').style.transform);
+      ok(before !== after, `stage rescales on viewport resize (${before || '∅'} -> ${after || '∅'})`);
+      ok(/scale\([0-9.]+/.test(after), 'transform is a valid scale()');
+      ok(errors.length === 0, `no console/page errors after resize (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
     // ---- editor: place + select + drag ----
     {
       console.log('\n[ts-editor]');

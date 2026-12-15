@@ -371,10 +371,9 @@ class Editor {
 }
 async function main() {
     const game = await Game.create({ width: W, height: H, background: '#0f141b' });
-    game.mount(document.getElementById('stage'));
-    const fit = () => { const k = Math.min(innerWidth / W, innerHeight / H); document.getElementById('stage').style.transform = `scale(${k})`; };
-    addEventListener('resize', fit);
-    fit();
+    const stage = document.getElementById('stage');
+    game.mount(stage);
+    game.watchResize(stage);
     const ed = new Editor();
     ed.game = game;
     await ed.init();

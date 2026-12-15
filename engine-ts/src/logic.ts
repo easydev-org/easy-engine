@@ -64,3 +64,11 @@ export function runStepLoop(acc: number, dt: number, stepSize: number, hooks: St
   const leftover = steps > cap ? 0 : next;
   return { steps: ran, acc: leftover, errors };
 }
+
+/** Compute the uniform scale to fit a game canvas (w×h) into a viewport (innerW×innerH), preserving
+ * aspect ratio and centring. Returns a positive scale (min of the two axes). */
+export function fitScale(innerW: number, innerH: number, w: number, h: number): number {
+  if (w <= 0 || h <= 0) return 1;
+  const k = Math.min(innerW / w, innerH / h);
+  return k > 0 ? k : 1;
+}

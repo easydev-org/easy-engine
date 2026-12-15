@@ -498,15 +498,10 @@ async function main() {
     const g = new CardGame();
     g.game = game;
     g.newGame();
-    // scale to fit window (works for touch + mouse)
-    game.mount(document.getElementById('stage'));
-    const fit = () => {
-        const k = Math.min(innerWidth / W, innerHeight / H);
-        document.getElementById('stage').style.transform = `scale(${k})`;
-    };
-    addEventListener('resize', fit);
-    addEventListener('orientationchange', fit);
-    fit();
+    // scale to fit window; Game.watchResize owns resize + orientationchange handling
+    const stage = document.getElementById('stage');
+    game.mount(stage);
+    game.watchResize(stage);
     // unlock WebAudio on the first user gesture (mobile/Safari requirement)
     const unlock = () => { g.sfx.unlock(); };
     const canvas = game.app.canvas;

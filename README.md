@@ -1,30 +1,67 @@
 # easy-engine
 
-A **lightweight game engine** with three defining traits:
+A lightweight **2D game engine** with two build targets in one repo:
 
-1. **Edit in the browser** — the whole editor runs as a web app (wasm).
-2. **Remote-edit from a phone** — a phone browser is a first-class editor for the same project.
-3. **wasm-native, publish everywhere** — one project ships as a web page, a native desktop
-   release, and an Android APK.
+- **`engine-ts/` — the shipped engine (primary).** Browser-native TypeScript + PixiJS. Typed ECS,
+  tween, drag input, UI widget kit, scene serialization, visual editor and a playable card-battle game.
+  Renders in the same runtime as the game logic (no marshaling), ships as minified self-contained
+  bundles with source maps. This is what the demos and the live product use.
+- **`crates/engine-core/` — a supported second target (deterministic sim).** A small `no_std`-friendly
+  Rust core used where a headless/deterministic simulation is wanted (the platformer example). It is
+  **not** the path for UI-heavy games; those use `engine-ts`.
 
-See [`docs/architecture.md`](docs/architecture.md) for the design and the language decision.
+See [`docs/architecture.md`](docs/architecture.md) for the design and the language decision (why
+TypeScript for the shipped engine).
 
-## Status
+## Live demos (engine-ts)
 
-Skeleton + toolchain proof-of-concept. The `engine-core` crate is a minimal, deterministic,
-`no_std`-friendly game-loop core that compiles for **both** `wasm32-unknown-unknown` and native,
-which is the load-bearing assumption of the whole design (the same simulation runs in the web
-editor, the desktop build, and the Android build).
+Open `examples/ts-engine-index.html` for the index, or directly:
+
+- `examples/ts-cardgame/index.html` — card battle (drag-to-play, AI, audio, animation)
+- `examples/ts-editor/editor.html` — visual scene editor (place/drag/inspector/undo/import/export)
+- `examples/ts-uikit/ui-demo.html` — UI kit (buttons, bars, slider, checkbox, dropdown, text input, modal)
+- `examples/ts-player/player.html` — scene player (loads editor-exported JSON)
+
+Each also ships a minified production build under `examples/ts-*-prod/` (with `.map` source maps).
+
+## engine-ts: build, test, bundle
+
+```bash
+cd engine-ts
+npm install
+npm run ci:full     # typecheck + build + 71 unit tests + build-demos + bundle + source-map validation + e2e
+npm test            # unit tests only
+npm run e2e         # headless-Chromium smoke test over dev + prod bundles
+npm run bundle      # esbuild minified, self-contained builds + source maps
+```
+
+No bundler is needed to develop (demos use import maps + a vendored `pixi.mjs`); `bundle.sh` produces
+the production build.
+
+## Rust core (second target)
+
+```bash
+cargo test -p engine-core          # deterministic sim core tests
+cd examples/integrated && cargo test --lib
+```
+
+`engine-core` compiles for `wasm32` and native and is used by the platformer example; the desktop/Android
+vision in `scripts/release.sh` belongs to this crate, not to `engine-ts` (which is web + any WebView).
 
 ## Layout
 
 ```
-crates/
-  engine-core/   # deterministic sim core (no_std, no GPU, no OS) — the shared truth
-  engine-web/    # wasm bindings + browser host (editor & game runtime)   [planned]
-  engine-native/ # desktop host (winit + wgpu)                            [planned]
-  engine-android/# Android host (NativeActivity + wgpu/Vulkan)            [planned]
-  editor/        # web editor UI (canvas + scene/asset panels)            [planned]
-docs/
-  architecture.md
+engine-ts/            # the shipped engine (TypeScript + PixiJS) + demos that use it
+  src/                #   types/ecs/tween/input/ui/render/game/audio/scene/ui-kit/logic + games
+  test/               #   node:test unit tests
+  e2e/                #   Playwright smoke + source-map validation
+  bundle.sh           #   esbuild production bundles
+  build-demos.sh      #   assemble examples/ from src
+crates/engine-core/   # deterministic sim core (second target, Rust)
+examples/
+  ts-*/               # engine-ts demos (dev + *-prod minified)
+  integrated/         # Rust platformer example (engine-core)
+  lua-script/ pixi-2d/ min-web/  # engine-core PoCs (historical, documented)
+  desktop-smoke/      # native host proof for engine-core
+docs/architecture.md
 ```

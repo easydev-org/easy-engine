@@ -1081,3 +1081,17 @@ Dead card experiments were removed: `examples/integrated/{card.lua,hud.lua,cards
 and the old pure-JS `examples/cardgame/` prototype — all superseded by `engine-ts`'s `ts-cardgame`. The
 live platformer (`coin.lua`, `game.json`, `level1.scene.json`) and the Rust core PoCs (lua-script /
 pixi-2d / min-web, documented history) are retained. Rust tests still green (23 + 10).
+
+### Primary path + robustness (stability contract)
+The repository's primary shipped engine is **engine-ts** (browser-native TS + PixiJS). The Rust
+`engine-core` is a **supported second target** for deterministic/headless simulation (used by the
+platformer + desktop-smoke); the wasm/native/android vision belongs to that crate, not engine-ts. The root
+README was reconciled to state this, and `engine-ts/README.md` documents its public modules + build/test
+commands as the stability surface (semver-style: `src/logic.ts`, `ecs`, `scene`, `ui-kit`, `game` are the
+stable API; game demos are examples).
+
+Robustness tests added (`test/robustness.test.mjs`, +7 -> 71 total): `fitScale` viewport math
+(aspect-preserving, letterbox, zero-dim guard); 5000-entity spawn+iterate perf smoke; 10000 worldPos
+lookups O(1); a 1-second dt hitch clamped to ~6 steps instantly; a 10000-frame accumulator stability
+check. `Game.fitStage`/`Game.watchResize` were added and all four demos now use them; the e2e resizes the
+viewport and asserts the stage rescales (scale(1.5) -> scale(0.75)) with zero errors.
