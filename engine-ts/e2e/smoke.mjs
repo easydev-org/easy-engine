@@ -592,6 +592,14 @@ async function main() {
       const after = await page.evaluate(() => ({ locale: window.__uidemo.locale, title: window.__uidemo.titleText() }));
       ok(after.locale === 'zh', `toggles to Chinese (locale ${after.locale})`);
       ok(after.title !== before.title && /界面套件/.test(after.title), `title translated (${JSON.stringify(after.title)})`);
+      // RTL: cycle en -> zh -> ar and assert direction-aware right alignment
+      await page.evaluate(() => window.__uidemo.toggleLocale()); // -> ar
+      await page.waitForTimeout(150); // let the RTL frame render (title text entity updates)
+      const ar = await page.evaluate(() => ({ locale: window.__uidemo.locale, direction: window.__uidemo.direction, title: window.__uidemo.titleText(), info: window.__uidemo.titleInfo() }));
+      ok(ar.locale === 'ar' && ar.direction === 'rtl', `Arabic locale sets RTL direction (${ar.locale}/${ar.direction})`);
+      ok(/[\u0600-\u06FF]/.test(ar.title), `title renders Arabic script (${JSON.stringify(ar.title)})`);
+      ok(ar.info && ar.info.anchorX === 1 && ar.info.align === 'right', `RTL title is right-aligned (anchorX ${ar.info && ar.info.anchorX}, align ${ar.info && ar.info.align})`);
+      ok(ar.info && ar.info.x > 500, `RTL title is positioned at the right edge (x ${ar.info && Math.round(ar.info.x)})`);
       ok(errors.length === 0, `no console/page errors (${errors.length})`);
       if (errors.length) console.error('   errors:', errors.slice(0, 5));
       await page.close();
@@ -764,6 +772,27 @@ async function main() {
         ok(exported.entities.some((e) => e.name === 'ImportedA'), '[editor-prod] imported entity survives export on the minified bundle');
         ok(errors.length === 0, `[editor-prod] no console/page errors (${errors.length})`);
         await page.close();
+      }
+
+      // network round-trip against a MINIFIED bundle (net-demo is served under ts-uikit-prod)
+      {
+        const wss = new WebSocketServer({ port: 0 });
+        await new Promise((res) => wss.on('listening', res));
+        const wsPort = wss.address().port;
+        const st = { turn: 1, score: 0, board: [] };
+        wss.on('connection', (sock) => {
+          sock.send(JSON.stringify({ type: 'state', ...st }));
+          sock.on('message', (buf) => { try { const m = JSON.parse(buf.toString()); if (m.type === 'play') { st.board.push({ id: st.board.length + 1, hp: 3 }); st.score += 1; st.turn += 1; sock.send(JSON.stringify({ type: 'state', ...st })); } } catch {} });
+        });
+        try {
+          const { page, errors } = await loadDemo(browser, base, `ts-uikit-prod/net-demo.html?server=ws://127.0.0.1:${wsPort}/net`, '__net');
+          await page.waitForFunction(() => window.__net && window.__net.state, null, { timeout: 8000 });
+          await page.waitForFunction(() => window.__net.state && window.__net.state.score >= 1, null, { timeout: 5000 }).catch(() => {});
+          const after = await page.evaluate(() => window.__net.state);
+          ok(after && after.score >= 1 && after.board.length >= 1, `[uikit-prod] network round-trip works on the minified bundle (score ${after && after.score}, board ${after && after.board.length})`);
+          ok(errors.length === 0, `[uikit-prod] net no console/page errors (${errors.length})`);
+          await page.close();
+        } finally { wss.close(); }
       }
 
       // round-trip across the minified bundles: editor-prod export -> player-prod load

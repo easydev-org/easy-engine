@@ -42,6 +42,8 @@ export interface TextComp {
   alpha: number;
   z: number;
   bold?: boolean;
+  /** text alignment for multiline/width boxes: 'left' | 'center' | 'right' (default left) */
+  align?: 'left' | 'center' | 'right';
 }
 
 export interface Tag { tags: Set<string>; }
@@ -146,5 +148,6 @@ export function text(content: string, o: Partial<TextComp> = {}): TextComp {
     alpha: o.alpha ?? 1,
     z: o.z ?? 0,
     bold: o.bold,
+    align: o.align,
   };
 }

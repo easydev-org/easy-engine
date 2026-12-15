@@ -24,7 +24,7 @@ export const DefaultTheme: Theme = {
 
 export interface TextOpts {
   size?: number; color?: number; z?: number; anchorX?: number; anchorY?: number;
-  alpha?: number; bold?: boolean;
+  alpha?: number; bold?: boolean; align?: 'left' | 'center' | 'right';
 }
 
 export interface PanelOpts {
@@ -133,7 +133,7 @@ export class Ui {
     e.text = text(str, {
       size: o.size ?? 14, color: o.color ?? this.theme.text,
       anchorX: o.anchorX ?? 0, anchorY: o.anchorY ?? 0.5,
-      alpha: o.alpha ?? 1, z: this.zOf(), bold: o.bold,
+      alpha: o.alpha ?? 1, z: this.zOf(), bold: o.bold, align: o.align,
     });
     return e;
   }

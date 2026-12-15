@@ -6,7 +6,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 OUT="$HERE/bundle"
-ENTRIES="cardbattle editor player ui-demo"
+ENTRIES="cardbattle editor player ui-demo net-demo"
 
 cd "$HERE"
 echo "[1/3] build (tsc)"
@@ -67,6 +67,18 @@ mk_prod ts-cardgame-prod cardbattle index.html
 mk_prod ts-editor-prod   editor     editor.html
 mk_prod ts-uikit-prod    ui-demo    ui-demo.html
 mk_prod ts-player-prod   player     player.html
+
+# extra bundled entry for the network demo inside uikit-prod (page needs its own bundle + html)
+mkdir -p "$ROOT/examples/ts-uikit-prod"
+cp "$OUT/net-demo.min.js" "$ROOT/examples/ts-uikit-prod/net-demo.js"
+node -e '
+  const fs = require("fs");
+  let h = fs.readFileSync(process.argv[1], "utf8");
+  h = h.replace(/<script type="importmap">[\s\S]*?<\/script>\s*/g, "");
+  h = h.replace(/<script type="module" src="[^"]*"><\/script>/g, "<script type=\"module\" src=\"./net-demo.js\"></script>");
+  fs.writeFileSync(process.argv[2], h);
+' "$HERE/net-demo.html" "$ROOT/examples/ts-uikit-prod/net-demo.html"
+echo "  examples/ts-uikit-prod (net-demo bundled)" 
 
 echo
 echo "prod bundles:"

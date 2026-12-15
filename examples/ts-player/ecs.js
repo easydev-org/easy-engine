@@ -82,6 +82,7 @@ export function text(content, o = {}) {
         alpha: o.alpha ?? 1,
         z: o.z ?? 0,
         bold: o.bold,
+        align: o.align,
     };
 }
 //# sourceMappingURL=ecs.js.map

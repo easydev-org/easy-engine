@@ -1220,6 +1220,14 @@ at it, and asserts the client receives initial state, sends a `play`, and the au
 (score/board) is applied. i18n gained RTL support (`direction`/`isRTL`, configurable rtl locales) and an
 Arabic table; unit tests cover Arabic translate/interpolate and rtl/ltr direction.
 
+### RTL rendering + network on minified bundle
+`Text.align` (through ecs/render/ui-kit) makes canvas text direction-aware. The UI-kit demo's language
+toggle cycles en -> zh -> **ar**, and for RTL locales the title is right-aligned (anchorX 1, align 'right')
+at the right edge. e2e asserts the Arabic title renders, `direction==='rtl'`, and it is right-aligned at the
+right edge — so RTL is exercised in a real render, not just unit-tested. The network round-trip also runs
+against the **minified** `ts-uikit-prod/net-demo` bundle (bundled by bundle.sh): client connects, sends a
+move, and applies authoritative state — proving the minified build speaks the same protocol.
+
 ### CI triggers: push AND pull_request (perf-trend independence verified on a PR)
 The workflow runs on both `push` (main) and `pull_request` (and `workflow_dispatch`). The full pipeline —
 typecheck, 128 unit tests, e2e (net/RTL/touch/keyboard/a11y/editor/import-export), source-map validity, and

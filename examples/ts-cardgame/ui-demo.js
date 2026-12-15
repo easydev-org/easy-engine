@@ -27,20 +27,30 @@ class UiDemo {
                 hover: '悬停强度：{v}', loop: '循环动画', quality: '画质', name: '玩家名',
                 showToast: '显示提示', openModal: '打开弹窗', live: '实时数值', preview: '预览条',
                 lang: '语言：中文' },
+            ar: { title: 'محرك easy — واجهة', click: 'اضغط', disabled: 'معطّل', hp: 'أشرطة الصحة',
+                hover: 'شدة التمرير: {v}', loop: 'تكرار الحركة', quality: 'الجودة', name: 'اسم اللاعب',
+                showToast: 'أظهر تنبيهًا', openModal: 'افتح النافذة', live: 'القيم الحية', preview: 'شريط المعاينة',
+                lang: 'اللغة: ع' },
         },
+        rtl: ['ar', 'he', 'fa', 'ur'],
     });
     init() {
         this.ui = new Ui(this.game.world, this.game.input, DefaultTheme, 100);
         this.ui.setScreen(W, H);
     }
-    toggleLocale() { this.i18n.setLocale(this.i18n.locale === 'en' ? 'zh' : 'en'); }
+    toggleLocale() {
+        const order = ['en', 'zh', 'ar'];
+        const next = order[(order.indexOf(this.i18n.locale) + 1) % order.length];
+        this.i18n.setLocale(next);
+    }
     get values() { return { hover: this.hover, loop: this.loop, quality: this.quality }; }
     focusWidget(id) { this.ui.focus(id); }
     update(dt) {
         const ui = this.ui;
         ui.begin();
         const t = (k, p) => this.i18n.t(k, p);
-        ui.text(32, 30, t('title'), { size: 24, bold: true, anchorX: 0, anchorY: 0.5 });
+        const rtl = this.i18n.isRTL;
+        ui.text(rtl ? W - 32 : 32, 30, t('title'), { size: 24, bold: true, anchorX: rtl ? 1 : 0, anchorY: 0.5, align: rtl ? 'right' : 'left' });
         if (ui.button(W - 120, 18, 100, 30, t('lang')))
             this.toggleLocale();
         // panel
@@ -111,6 +121,11 @@ async function main() {
     game.start({ update: (dt) => d.update(dt), hitTest: () => undefined });
     Object.defineProperty(d, 'locale', { get() { return d.i18n.locale; } });
     d.titleText = () => d.i18n.t('title');
+    Object.defineProperty(d, 'direction', { get() { return d.i18n.direction; } });
+    d.titleInfo = () => {
+        const t = [...d.game.world.iterate()].find((e) => e.text && e.text.content === d.i18n.t('title'));
+        return t ? { x: t.transform.pos.x, anchorX: t.text.anchorX, align: t.text.align, content: t.text.content } : null;
+    };
     window.__uidemo = d;
 }
 main().catch(e => { console.error(e); document.body.innerHTML = `<pre style="color:#f66;padding:20px">${e}</pre>`; });

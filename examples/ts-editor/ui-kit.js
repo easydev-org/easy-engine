@@ -104,7 +104,7 @@ export class Ui {
         e.text = text(str, {
             size: o.size ?? 14, color: o.color ?? this.theme.text,
             anchorX: o.anchorX ?? 0, anchorY: o.anchorY ?? 0.5,
-            alpha: o.alpha ?? 1, z: this.zOf(), bold: o.bold,
+            alpha: o.alpha ?? 1, z: this.zOf(), bold: o.bold, align: o.align,
         });
         return e;
     }

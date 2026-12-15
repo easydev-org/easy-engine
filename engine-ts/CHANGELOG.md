@@ -38,6 +38,15 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### RTL rendering in a demo + network round-trip on a minified bundle
+- Text gained an `align` field (plumbed through ecs/render/ui-kit). The UI-kit demo now has an Arabic
+  locale in its toggle (en -> zh -> ar) that renders **direction-aware**: RTL titles are right-aligned
+  (anchorX 1, align 'right') at the right edge. e2e asserts Arabic script renders, `direction==='rtl'`,
+  and the title is right-aligned at the right edge.
+- The network round-trip also runs against the **minified** bundle: `ts-uikit-prod/net-demo` (bundled by
+  bundle.sh) connects to an in-process ws server, sends a move, and applies authoritative state
+  (score/board) — proving the minified build speaks the same protocol.
+
 ### Network round-trip + RTL i18n
 - `net.ts`: `NetClient` — server-authoritative WebSocket client (connect, send moves, apply `{type:'state'}`
   into a handler); injectable WS factory for tests/Node. `net-demo` page connects and drives it.

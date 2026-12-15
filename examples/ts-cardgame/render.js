@@ -111,6 +111,8 @@ export class Renderer {
             t.style.fontSize = e.text.size;
             t.style.fill = e.text.color;
             t.style.fontWeight = e.text.bold ? '700' : '400';
+            if (e.text.align)
+                t.style.align = e.text.align;
             t.anchor.set(e.text.anchorX, e.text.anchorY);
             t.visible = e.text.content.length > 0;
         }
