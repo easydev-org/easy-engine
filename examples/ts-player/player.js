@@ -24,11 +24,11 @@ async function main() {
     const i18n = new I18n({
         base: 'en', initial: 'en', storageKey: 'easy-engine:locale',
         tables: {
-            en: { saved: 'Saved slot "{slot}"', rebound: 'Rebound {action} to {keys}', restored: 'Restored saved slot "{slot}"', loaded: 'Loaded {n} entities from {src}', help: 'drag to move · arrows/WASD move the hero', lang: 'Lang', loadFailed: 'Failed to load {src}: {err}' },
-            zh: { saved: '已保存存档 "{slot}"', rebound: '已将 {action} 重新绑定到 {keys}', restored: '已恢复存档 "{slot}"', loaded: '已加载 {n} 个实体（来自 {src}）', help: '拖动移动 · 方向键/WASD 移动英雄', lang: '语言', loadFailed: '加载 {src} 失败：{err}' },
-            ar: { saved: 'تم حفظ "{slot}"', rebound: 'تمت إعادة ربط {action} بـ {keys}', restored: 'تمت استعادة الحفظ "{slot}"', loaded: 'تم تحميل {n} كائنًا من {src}', help: 'اسحب للتحريك · الأسهم/WASD لتحريك البطل', lang: 'اللغة', loadFailed: 'تعذر تحميل {src}: {err}' },
-            ja: { saved: 'セーブ "{slot}" を保存しました', rebound: '{action} を {keys} に再割り当て', restored: 'セーブ "{slot}" を復元しました', loaded: '{src} から {n} 個のエンティティを読み込みました', help: 'ドラッグで移動 · 矢印キー/WASD でヒーロー移動', lang: '言語', loadFailed: '{src} の読み込みに失敗しました: {err}' },
-            de: { saved: 'Spielstand "{slot}" gespeichert', rebound: '{action} auf {keys} umbelegt', restored: 'Spielstand "{slot}" wiederhergestellt', loaded: '{n} Entitäten aus {src} geladen', help: 'Ziehen zum Bewegen · Pfeile/WASD bewegt den Helden', lang: 'Sprache', loadFailed: '{src} konnte nicht geladen werden: {err}' },
+            en: { saved: 'Saved slot "{slot}"', rebound: 'Rebound {action} to {keys}', restored: 'Restored saved slot "{slot}"', loaded: 'Loaded {n} entities from {src}', help: 'drag to move · arrows/WASD move the hero', lang: 'Lang', loadFailed: 'Failed to load {src}: {err}', statusLoaded: 'Scene loaded: {n} entities. {sel}', statusSel: 'Selected {name}.', statusNone: 'Nothing selected.' },
+            zh: { saved: '已保存存档 "{slot}"', rebound: '已将 {action} 重新绑定到 {keys}', restored: '已恢复存档 "{slot}"', loaded: '已加载 {n} 个实体（来自 {src}）', help: '拖动移动 · 方向键/WASD 移动英雄', lang: '语言', loadFailed: '加载 {src} 失败：{err}', statusLoaded: '场景已加载：{n} 个实体。{sel}', statusSel: '已选择 {name}。', statusNone: '未选择。' },
+            ar: { saved: 'تم حفظ "{slot}"', rebound: 'تمت إعادة ربط {action} بـ {keys}', restored: 'تمت استعادة الحفظ "{slot}"', loaded: 'تم تحميل {n} كائنًا من {src}', help: 'اسحب للتحريك · الأسهم/WASD لتحريك البطل', lang: 'اللغة', loadFailed: 'تعذر تحميل {src}: {err}', statusLoaded: 'تم تحميل المشهد: {n} كائنًا. {sel}', statusSel: 'تم تحديد {name}.', statusNone: 'لا شيء محدد.' },
+            ja: { saved: 'セーブ "{slot}" を保存しました', rebound: '{action} を {keys} に再割り当て', restored: 'セーブ "{slot}" を復元しました', loaded: '{src} から {n} 個のエンティティを読み込みました', help: 'ドラッグで移動 · 矢印キー/WASD でヒーロー移動', lang: '言語', loadFailed: '{src} の読み込みに失敗しました: {err}', statusLoaded: 'シーン読み込み済み: エンティティ {n} 個。{sel}', statusSel: '{name} を選択。', statusNone: '未選択。' },
+            de: { saved: 'Spielstand "{slot}" gespeichert', rebound: '{action} auf {keys} umbelegt', restored: 'Spielstand "{slot}" wiederhergestellt', loaded: '{n} Entitäten aus {src} geladen', help: 'Ziehen zum Bewegen · Pfeile/WASD bewegt den Helden', lang: 'Sprache', loadFailed: '{src} konnte nicht geladen werden: {err}', statusLoaded: 'Szene geladen: {n} Entitäten. {sel}', statusSel: '{name} ausgewählt.', statusNone: 'Nichts ausgewählt.' },
         },
         rtl: ['ar'],
     });
@@ -76,6 +76,23 @@ async function main() {
     confirm.setAttribute('aria-atomic', 'true');
     confirm.style.cssText = 'position:fixed;left:10px;top:8px;font:12px system-ui;color:#7ee787;pointer-events:none;z-index:5';
     document.body.appendChild(confirm);
+    // accessibility: polite live region summarising scene/selection for screen readers
+    const status = document.createElement('div');
+    status.id = 'player-status';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
+    status.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+    document.body.appendChild(status);
+    let lastStatus = '';
+    const announce = () => {
+        const selText = sel ? i18n.t('statusSel', { name: sel.name ?? '?' }) : i18n.t('statusNone');
+        const text = i18n.t('statusLoaded', { n: game.world.count(), sel: selText });
+        if (text !== lastStatus) {
+            status.textContent = text;
+            lastStatus = text;
+        }
+    };
     let confirmTimer = 0;
     const showConfirm = (text) => {
         confirm.textContent = text;
@@ -91,6 +108,7 @@ async function main() {
     game.start({
         hitTest: (x, y) => game.hitTestPoint(x, y),
         update: (dt) => {
+            announce();
             // keyboard-driven hero movement via action names (remappable)
             const h = hero();
             if (h) {
@@ -134,6 +152,7 @@ async function main() {
         // persistence
         save() { const r = savemgr.save(SLOT, game.world, { excludeTag: 'ui', state: { savedBy: 'player' } }); showConfirm(i18n.t('saved', { slot: SLOT })); return r.savedAt; },
         get confirmText() { return confirm.textContent || ''; },
+        statusText() { return status.textContent || ''; },
         hasSave() { return savemgr.has(SLOT); },
         clearSave() { savemgr.clear(SLOT); },
         // input remapping

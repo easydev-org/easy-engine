@@ -38,6 +38,14 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Screen-reader status regions for player + UI-kit widgets
+- Extends canvas screen-reader coverage to the remaining demos: the scene player has a polite aria-live
+  region (`#player-status`) announcing scene-loaded / entity count / current selection (localized), updated
+  when the selection changes; the UI-kit demo has one (`#uidemo-status`) announcing slider/checkbox/dropdown
+  values (localized), updated on widget changes. e2e `[aria status player+uikit]` asserts the region
+  role/aria-live and that the text updates on a real action (player entity select; uikit slider change), on
+  the dev pages AND [player-prod]/[uikit-prod] minified bundles. All four demos now announce canvas state.
+
 ### Screen-reader status region for canvas content
 - Canvas-drawn demos now expose a polite aria-live region summarising their state: the card game
   announces turn / your HP / enemy HP / hand / board size (`#cardgame-status`), updated when state changes;

@@ -1300,7 +1300,11 @@ the card game announces turn/HP/hand/board (`#cardgame-status`) and the editor a
 count (`#editor-status`), both localized and updated when state changes. e2e `[aria canvas status]` asserts
 the region role/aria-live and that its text updates on a real action (card play, editor select), on the dev
 pages and the cardgame/editor minified bundles — giving screen-reader users a text representation of
-canvas-only content.
+canvas-only content. The scene player and UI-kit demo get the same treatment: `#player-status` announces
+scene-loaded / entity count / selection (updated on select), and `#uidemo-status` announces
+slider/checkbox/dropdown values (updated on changes). e2e `[aria status player+uikit]` asserts the region
+role/aria-live and that the text updates on a real action, on the dev pages and the player/uikit minified
+bundles. All four demos now announce canvas state.
 - 153 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 

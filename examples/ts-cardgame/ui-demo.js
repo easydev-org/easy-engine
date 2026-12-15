@@ -15,6 +15,9 @@ class UiDemo {
     toastLife = 0;
     modalOpen = false;
     modalResult = '';
+    /** polite aria-live region announcing widget value changes for screen readers */
+    statusEl;
+    lastStatus = '';
     i18n = new I18n({
         base: 'en',
         initial: 'en',
@@ -23,23 +26,23 @@ class UiDemo {
             en: { title: 'easy-engine · UI kit', click: 'Click me', disabled: 'Disabled', hp: 'HP bars',
                 hover: 'Hover intensity: {v}', loop: 'Loop animation', quality: 'Quality', name: 'Player name',
                 showToast: 'Show toast', openModal: 'Open modal', live: 'Live values', preview: 'preview bar',
-                hoverRow: 'Hover', loopRow: 'Loop', qualityRow: 'Quality', nameRow: 'Name', modalRow: 'Modal', toast: 'Hello from the toast!', modalTitle: 'Confirm', modalBody: 'This is a modal dialog on the engine.', cancel: 'Cancel', ok: 'OK', clicked: 'Button clicked!', optLow: 'Low', optMed: 'Medium', optHigh: 'High', optUltra: 'Ultra', lang: 'Lang: EN' },
+                hoverRow: 'Hover', loopRow: 'Loop', qualityRow: 'Quality', nameRow: 'Name', modalRow: 'Modal', toast: 'Hello from the toast!', modalTitle: 'Confirm', modalBody: 'This is a modal dialog on the engine.', cancel: 'Cancel', ok: 'OK', clicked: 'Button clicked!', optLow: 'Low', optMed: 'Medium', optHigh: 'High', optUltra: 'Ultra', lang: 'Lang: EN', statusHover: 'Hover {v}', statusLoop: 'Loop {v}', statusQuality: 'Quality {v}' },
             zh: { title: 'easy-engine · 界面套件', click: '点我', disabled: '已禁用', hp: '血条',
                 hover: '悬停强度：{v}', loop: '循环动画', quality: '画质', name: '玩家名',
                 showToast: '显示提示', openModal: '打开弹窗', live: '实时数值', preview: '预览条',
-                hoverRow: '悬停', loopRow: '循环', qualityRow: '画质', nameRow: '名称', modalRow: '弹窗', toast: '来自提示的消息！', modalTitle: '确认', modalBody: '这是引擎上的模态对话框。', cancel: '取消', ok: '确定', clicked: '按钮已点击！', optLow: '低', optMed: '中', optHigh: '高', optUltra: '极高', lang: '语言：中文' },
+                hoverRow: '悬停', loopRow: '循环', qualityRow: '画质', nameRow: '名称', modalRow: '弹窗', toast: '来自提示的消息！', modalTitle: '确认', modalBody: '这是引擎上的模态对话框。', cancel: '取消', ok: '确定', clicked: '按钮已点击！', optLow: '低', optMed: '中', optHigh: '高', optUltra: '极高', lang: '语言：中文', statusHover: '悬停 {v}', statusLoop: '循环 {v}', statusQuality: '画质 {v}' },
             ar: { title: 'محرك easy — واجهة', click: 'اضغط', disabled: 'معطّل', hp: 'أشرطة الصحة',
                 hover: 'شدة التمرير: {v}', loop: 'تكرار الحركة', quality: 'الجودة', name: 'اسم اللاعب',
                 showToast: 'أظهر تنبيهًا', openModal: 'افتح النافذة', live: 'القيم الحية', preview: 'شريط المعاينة',
-                hoverRow: 'التمرير', loopRow: 'التكرار', qualityRow: 'الجودة', nameRow: 'الاسم', modalRow: 'النافذة', toast: 'مرحبًا من التنبيه!', modalTitle: 'تأكيد', modalBody: 'هذه نافذة حوارية على المحرك.', cancel: 'إلغاء', ok: 'موافق', clicked: 'تم النقر على الزر!', optLow: 'منخفض', optMed: 'متوسط', optHigh: 'عالٍ', optUltra: 'فائق', lang: 'اللغة: ع' },
+                hoverRow: 'التمرير', loopRow: 'التكرار', qualityRow: 'الجودة', nameRow: 'الاسم', modalRow: 'النافذة', toast: 'مرحبًا من التنبيه!', modalTitle: 'تأكيد', modalBody: 'هذه نافذة حوارية على المحرك.', cancel: 'إلغاء', ok: 'موافق', clicked: 'تم النقر على الزر!', optLow: 'منخفض', optMed: 'متوسط', optHigh: 'عالٍ', optUltra: 'فائق', lang: 'اللغة: ع', statusHover: 'التمرير {v}', statusLoop: 'التكرار {v}', statusQuality: 'الجودة {v}' },
             ja: { title: 'easy-engine ・ UI キット', click: 'クリック', disabled: '無効', hp: 'HP バー',
                 hover: 'ホバー強度: {v}', loop: 'ループ再生', quality: '品質', name: 'プレイヤー名',
                 showToast: 'トースト表示', openModal: 'モーダルを開く', live: 'ライブ値', preview: 'プレビューバー',
-                hoverRow: 'ホバー', loopRow: 'ループ', qualityRow: '品質', nameRow: '名前', modalRow: 'モーダル', toast: 'トーストからのメッセージ！', modalTitle: '確認', modalBody: 'これはエンジン上のモーダルダイアログです。', cancel: 'キャンセル', ok: 'OK', clicked: 'ボタンがクリックされました！', optLow: '低', optMed: '中', optHigh: '高', optUltra: '最高', lang: '言語: 日本語' },
+                hoverRow: 'ホバー', loopRow: 'ループ', qualityRow: '品質', nameRow: '名前', modalRow: 'モーダル', toast: 'トーストからのメッセージ！', modalTitle: '確認', modalBody: 'これはエンジン上のモーダルダイアログです。', cancel: 'キャンセル', ok: 'OK', clicked: 'ボタンがクリックされました！', optLow: '低', optMed: '中', optHigh: '高', optUltra: '最高', lang: '言語: 日本語', statusHover: 'ホバー {v}', statusLoop: 'ループ {v}', statusQuality: '品質 {v}' },
             de: { title: 'easy-engine · UI-Bausatz', click: 'Klick mich', disabled: 'Deaktiviert', hp: 'HP-Leisten',
                 hover: 'Hover-Intensität: {v}', loop: 'Schleife animieren', quality: 'Qualität', name: 'Spielername',
                 showToast: 'Toast anzeigen', openModal: 'Dialog öffnen', live: 'Live-Werte', preview: 'Vorschauleiste',
-                hoverRow: 'Hover', loopRow: 'Schleife', qualityRow: 'Qualität', nameRow: 'Name', modalRow: 'Dialog', toast: 'Hallo vom Toast!', modalTitle: 'Bestätigen', modalBody: 'Dies ist ein modaler Dialog auf der Engine.', cancel: 'Abbrechen', ok: 'OK', clicked: 'Button geklickt!', optLow: 'Niedrig', optMed: 'Mittel', optHigh: 'Hoch', optUltra: 'Ultra', lang: 'Sprache: DE' },
+                hoverRow: 'Hover', loopRow: 'Schleife', qualityRow: 'Qualität', nameRow: 'Name', modalRow: 'Dialog', toast: 'Hallo vom Toast!', modalTitle: 'Bestätigen', modalBody: 'Dies ist ein modaler Dialog auf der Engine.', cancel: 'Abbrechen', ok: 'OK', clicked: 'Button geklickt!', optLow: 'Niedrig', optMed: 'Mittel', optHigh: 'Hoch', optUltra: 'Ultra', lang: 'Sprache: DE', statusHover: 'Hover {v}', statusLoop: 'Schleife {v}', statusQuality: 'Qualität {v}' },
         },
         rtl: ['ar', 'he', 'fa', 'ur'],
     });
@@ -54,7 +57,20 @@ class UiDemo {
     }
     get values() { return { hover: this.hover, loop: this.loop, quality: this.quality }; }
     focusWidget(id) { this.ui.focus(id); }
+    /** Push slider/checkbox/dropdown values to the aria-live region when they change. */
+    announce() {
+        if (!this.statusEl)
+            return;
+        const t = (k, p) => this.i18n.t(k, p);
+        const quality = [t('optLow'), t('optMed'), t('optHigh'), t('optUltra')][this.quality] ?? '';
+        const text = `${t('statusHover', { v: this.hover.toFixed(2) })}; ${t('statusLoop', { v: String(this.loop) })}; ${t('statusQuality', { v: quality })}`;
+        if (text !== this.lastStatus) {
+            this.statusEl.textContent = text;
+            this.lastStatus = text;
+        }
+    }
     update(dt) {
+        this.announce();
         const ui = this.ui;
         ui.begin();
         const t = (k, p) => this.i18n.t(k, p);
@@ -127,7 +143,16 @@ async function main() {
     const d = new UiDemo();
     d.game = game;
     d.init();
+    const sr = document.createElement('div');
+    sr.id = 'uidemo-status';
+    sr.setAttribute('role', 'status');
+    sr.setAttribute('aria-live', 'polite');
+    sr.setAttribute('aria-atomic', 'true');
+    sr.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+    document.body.appendChild(sr);
+    d.statusEl = sr;
     game.start({ update: (dt) => d.update(dt), hitTest: () => undefined });
+    d.statusText = () => d.statusEl ? (d.statusEl.textContent || '') : '';
     Object.defineProperty(d, 'locale', { get() { return d.i18n.locale; } });
     d.setLocale = (l) => d.i18n.setLocale(l);
     d.titleText = () => d.i18n.t('title');

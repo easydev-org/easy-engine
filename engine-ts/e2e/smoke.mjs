@@ -823,6 +823,42 @@ async function main() {
       await ed.page.close();
     }
 
+    // ---- screen-reader status region for player + UI-kit widgets ----
+    {
+      console.log('\n[aria status player+uikit]');
+      // player: status summarises scene/selection and updates when an entity is selected
+      const pl = await loadDemo(browser, base, 'ts-player/player.html', '__player');
+      await pl.page.waitForFunction(() => window.__player && window.__player.statusText, null, { timeout: 8000 });
+      await pl.page.waitForTimeout(150);
+      const pr = await pl.page.evaluate(() => { const el = document.getElementById('player-status'); return el ? { role: el.getAttribute('role'), live: el.getAttribute('aria-live'), text: window.__player.statusText() } : null; });
+      ok(pr && pr.role === 'status' && pr.live === 'polite' && /Scene loaded|Nothing|loaded/.test(pr.text), `player status region present + summarises scene (${JSON.stringify((pr && pr.text || '').slice(0, 44))})`);
+      const pBefore = await pl.page.evaluate(() => window.__player.statusText());
+      // select by clicking on the hero (real pointer)
+      const box = await pl.page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); return { cw: c.width, ch: c.height, left: c.left, top: c.top }; });
+      const hero = await pl.page.evaluate(() => { const e = [...window.__player.game.world.iterate()].find((x) => x.name === 'hero'); return { x: e.transform.pos.x, y: e.transform.pos.y }; });
+      const sx = box.left + (hero.x / 800) * box.cw, sy = box.top + (hero.y / 600) * box.ch;
+      await pl.page.mouse.move(sx, sy); await pl.page.mouse.down(); await pl.page.waitForTimeout(60); await pl.page.mouse.up(); await pl.page.waitForTimeout(150);
+      const pAfter = await pl.page.evaluate(() => window.__player.statusText());
+      ok(pAfter !== pBefore && /Selected|已选择|选定|ausgewählt/.test(pAfter), `player status updates on selection (${JSON.stringify(pAfter.slice(0, 48))})`);
+      ok(pl.errors.length === 0, `player no console errors (${pl.errors.length})`);
+      await pl.page.close();
+
+      // uikit: status announces slider/checkbox/dropdown values, updating on a slider change
+      const uk = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
+      await uk.page.waitForFunction(() => window.__uidemo && window.__uidemo.statusText, null, { timeout: 8000 });
+      await uk.page.waitForTimeout(120);
+      const ur = await uk.page.evaluate(() => { const el = document.getElementById('uidemo-status'); return el ? { role: el.getAttribute('role'), live: el.getAttribute('aria-live'), text: window.__uidemo.statusText() } : null; });
+      ok(ur && ur.role === 'status' && ur.live === 'polite' && /Hover|悬停/.test(ur.text), `uikit status region present + summarises widget values (${JSON.stringify((ur && ur.text || '').slice(0, 44))})`);
+      const uBefore = await uk.page.evaluate(() => window.__uidemo.statusText());
+      await uk.page.evaluate(() => window.__uidemo.focusWidget('hover'));
+      await uk.page.click('canvas');
+      await uk.page.keyboard.press('ArrowRight'); await uk.page.waitForTimeout(120);
+      const uAfter = await uk.page.evaluate(() => window.__uidemo.statusText());
+      ok(uAfter !== uBefore, `uikit status updates on a slider change (${JSON.stringify(uAfter.slice(0, 44))})`);
+      ok(uk.errors.length === 0, `uikit no console errors (${uk.errors.length})`);
+      await uk.page.close();
+    }
+
     // ---- ARIA / screen-reader attributes on DOM overlays ----
     {
       console.log('\n[aria overlays]');
@@ -1059,6 +1095,24 @@ async function main() {
           ok(errors.length === 0, `[uikit-prod] net no console/page errors (${errors.length})`);
           await page.close();
         } finally { wss.close(); }
+      }
+
+      // screen-reader status on minified bundles: player-prod + uikit-prod
+      {
+        const { page } = await loadDemo(browser, base, 'ts-player-prod/index.html', '__player');
+        await page.waitForFunction(() => window.__player && window.__player.statusText, null, { timeout: 8000 });
+        await page.waitForTimeout(120);
+        const st = await page.evaluate(() => { const el = document.getElementById('player-status'); return { role: el ? el.getAttribute('role') : null, text: window.__player.statusText() }; });
+        ok(st.role === 'status' && st.text.length > 0, `[player-prod] canvas status region on the minified bundle (${JSON.stringify(st.text.slice(0, 36))})`);
+        await page.close();
+      }
+      {
+        const { page } = await loadDemo(browser, base, 'ts-uikit-prod/index.html', '__uidemo');
+        await page.waitForFunction(() => window.__uidemo && window.__uidemo.statusText, null, { timeout: 8000 });
+        await page.waitForTimeout(120);
+        const st2 = await page.evaluate(() => { const el = document.getElementById('uidemo-status'); return { role: el ? el.getAttribute('role') : null, text: window.__uidemo.statusText() }; });
+        ok(st2.role === 'status' && st2.text.length > 0, `[uikit-prod] canvas status region on the minified bundle (${JSON.stringify(st2.text.slice(0, 36))})`);
+        await page.close();
       }
 
       // screen-reader status region on minified bundles: cardgame-prod + editor-prod
