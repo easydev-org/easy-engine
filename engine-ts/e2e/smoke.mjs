@@ -545,6 +545,8 @@ async function main() {
         `editor modal strings localize to zh (copy ${edModal.copy}, close ${edModal.close}, import ${edModal.importTitle}, del ${edModal.del})`);
       ok(edModal.radius === '圆角' && edModal.alpha === '透明度' && edModal.size === '字号' && edModal.textZ === '文字层级',
         `editor inspector labels localize to zh (radius ${edModal.radius}, alpha ${edModal.alpha}, size ${edModal.size}, textZ ${edModal.textZ})`);
+      ok(edModal.neu === '新建' && edModal.lang === '语言' && edModal.presets === '内容预设',
+        `editor New/Lang/presets labels localize to zh (neu ${edModal.neu}, lang ${edModal.lang}, presets ${edModal.presets})`);
       ok(ed.errors.length === 0, `editor no console/page errors (${ed.errors.length})`);
       await ed.page.close();
 
@@ -568,6 +570,9 @@ async function main() {
       await pl.page.evaluate(() => window.__player.rebind('right', ['l']));
       const rebindZh = await pl.page.evaluate(() => window.__player.confirmText);
       ok(/重新绑定/.test(rebindZh) && /right/.test(rebindZh), `player rebind confirmation localizes to zh (${JSON.stringify(rebindZh)})`);
+      await pl.page.evaluate(() => window.__player.setLocale('ja'));
+      const plLang = await pl.page.evaluate(() => document.getElementById('lang') && document.getElementById('lang').textContent);
+      ok(plLang === '言語', `player Lang button label localizes to ja (${JSON.stringify(plLang)})`);
       await pl.page.evaluate(() => window.__player.clearSave());
       ok(pl.errors.length === 0, `player no console/page errors (${pl.errors.length})`);
       await pl.page.close();
@@ -905,6 +910,7 @@ async function main() {
         ok(edZh.select === '选择' && edZh.export === '导出', `[editor-prod] toolbar localizes on the minified bundle (${edZh.select}/${edZh.export})`);
         ok(edZh.copy === '复制' && edZh.close === '关闭' && /导入/.test(edZh.importTitle), `[editor-prod] modal strings localize on the minified bundle (${edZh.copy}/${edZh.close})`);
         ok(edZh.radius === '圆角' && edZh.alpha === '透明度', `[editor-prod] inspector labels localize on the minified bundle (${edZh.radius}/${edZh.alpha})`);
+        ok(edZh.neu === '新建' && edZh.lang === '语言' && edZh.presets === '内容预设', `[editor-prod] New/Lang/presets labels localize on the minified bundle (${edZh.neu}/${edZh.lang}/${edZh.presets})`);
         ok(errors.length === 0, `[editor-prod] no console/page errors (${errors.length})`);
         await page.close();
       }

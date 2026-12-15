@@ -25,13 +25,25 @@ async function main() {
 
   const savemgr = new SaveManager(defaultStorage());
 
+  const i18n = new I18n({
+    base: 'en', initial: 'en',
+    tables: {
+      en: { saved: 'Saved slot "{slot}"', rebound: 'Rebound {action} to {keys}', restored: 'Restored saved slot "{slot}"', loaded: 'Loaded {n} entities from {src}', help: 'drag to move · arrows/WASD move the hero', lang: 'Lang', loadFailed: 'Failed to load {src}: {err}' },
+      zh: { saved: '已保存存档 "{slot}"', rebound: '已将 {action} 重新绑定到 {keys}', restored: '已恢复存档 "{slot}"', loaded: '已加载 {n} 个实体（来自 {src}）', help: '拖动移动 · 方向键/WASD 移动英雄', lang: '语言', loadFailed: '加载 {src} 失败：{err}' },
+      ar: { saved: 'تم حفظ "{slot}"', rebound: 'تمت إعادة ربط {action} بـ {keys}', restored: 'تمت استعادة الحفظ "{slot}"', loaded: 'تم تحميل {n} كائنًا من {src}', help: 'اسحب للتحريك · الأسهم/WASD لتحريك البطل', lang: 'اللغة', loadFailed: 'تعذر تحميل {src}: {err}' },
+      ja: { saved: 'セーブ "{slot}" を保存しました', rebound: '{action} を {keys} に再割り当て', restored: 'セーブ "{slot}" を復元しました', loaded: '{src} から {n} 個のエンティティを読み込みました', help: 'ドラッグで移動 · 矢印キー/WASD でヒーロー移動', lang: '言語', loadFailed: '{src} の読み込みに失敗しました: {err}' },
+      de: { saved: 'Spielstand "{slot}" gespeichert', rebound: '{action} auf {keys} umbelegt', restored: 'Spielstand "{slot}" wiederhergestellt', loaded: '{n} Entitäten aus {src} geladen', help: 'Ziehen zum Bewegen · Pfeile/WASD bewegt den Helden', lang: 'Sprache', loadFailed: '{src} konnte nicht geladen werden: {err}' },
+    },
+    rtl: ['ar'],
+  });
+
   // scene from ?scene= or scene.json
   const param = new URLSearchParams(location.search).get('scene') || 'scene.json';
   let scene: SceneJSON;
   try {
     scene = await (await fetch(param)).json();
   } catch (err) {
-    document.getElementById('stage')!.innerHTML = `<pre style="color:#f66;padding:20px">Failed to load ${param}: ${err}</pre>`;
+    document.getElementById('stage')!.innerHTML = `<pre style="color:#f66;padding:20px">${i18n.t('loadFailed', { src: param, err: String(err) })}</pre>`;
     return;
   }
   // restore a previously saved slot (persistence), else load the fetched scene
@@ -43,26 +55,17 @@ async function main() {
   const hero = () => [...game.world.iterate()].find((e) => e.name === 'hero');
 
   const label = document.getElementById('hint')!;
-  const i18n = new I18n({
-    base: 'en', initial: 'en',
-    tables: {
-      en: { saved: 'Saved slot "{slot}"', rebound: 'Rebound {action} to {keys}', restored: 'Restored saved slot "{slot}"', loaded: 'Loaded {n} entities from {src}', help: 'drag to move · arrows/WASD move the hero' },
-      zh: { saved: '已保存存档 "{slot}"', rebound: '已将 {action} 重新绑定到 {keys}', restored: '已恢复存档 "{slot}"', loaded: '已加载 {n} 个实体（来自 {src}）', help: '拖动移动 · 方向键/WASD 移动英雄' },
-      ar: { saved: 'تم حفظ "{slot}"', rebound: 'تمت إعادة ربط {action} بـ {keys}', restored: 'تمت استعادة الحفظ "{slot}"', loaded: 'تم تحميل {n} كائنًا من {src}', help: 'اسحب للتحريك · الأسهم/WASD لتحريك البطل' },
-      ja: { saved: 'セーブ "{slot}" を保存しました', rebound: '{action} を {keys} に再割り当て', restored: 'セーブ "{slot}" を復元しました', loaded: '{src} から {n} 個のエンティティを読み込みました', help: 'ドラッグで移動 · 矢印キー/WASD でヒーロー移動' },
-      de: { saved: 'Spielstand "{slot}" gespeichert', rebound: '{action} auf {keys} umbelegt', restored: 'Spielstand "{slot}" wiederhergestellt', loaded: '{n} Entitäten aus {src} geladen', help: 'Ziehen zum Bewegen · Pfeile/WASD bewegt den Helden' },
-    },
-    rtl: ['ar'],
-  });
+  let langBtn: HTMLButtonElement | undefined;
   const renderHint = () => {
     const body = restored ? i18n.t('restored', { slot: SLOT }) : i18n.t('loaded', { n: game.world.count(), src: param });
     label.textContent = body + ' — ' + i18n.t('help');
     label.style.direction = i18n.direction;
+    if (langBtn) langBtn.textContent = i18n.t('lang');
   };
   renderHint();
   // a small locale toggle (DOM button) cycling en -> zh -> ar -> ja -> de
-  const langBtn = document.createElement('button');
-  langBtn.id = 'lang'; langBtn.textContent = 'Lang';
+  langBtn = document.createElement('button');
+  langBtn.id = 'lang'; langBtn.textContent = i18n.t('lang');
   langBtn.style.cssText = 'position:fixed;right:10px;bottom:8px;font:12px system-ui;padding:4px 8px;background:#1f6feb;color:#fff;border:0;border-radius:6px;cursor:pointer;z-index:5';
   const order = ['en', 'zh', 'ar', 'ja', 'de'];
   langBtn.addEventListener('click', () => { i18n.setLocale(order[(order.indexOf(i18n.locale) + 1) % order.length]!); renderHint(); });

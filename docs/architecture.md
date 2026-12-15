@@ -1279,6 +1279,10 @@ The editor inspector's remaining numeric labels (Radius/Alpha/Size/Text Z) are l
 on the dev page and `[editor-prod]`. NetClient backoff gains optional **jitter** (`jitter` fraction +
 injectable `rng`) to de-synchronise reconnecting clients, with 0 = exact exponential (unchanged); +4 unit
 tests cover jitter=0 exactness, the reduction bound, non-negativity/boundedness, and cap compliance.
+The last residual hardcoded editor/player strings are now localized: the editor New button, the restored
+Lang toolbar button, and the Content-presets label, plus the player Lang button label and the scene-load
+failure message (i18n hoisted above the fetch). An audit finds no residual hardcoded English chrome in
+editor/player; e2e asserts zh 新建/语言/内容预设 on dev + [editor-prod] and the player Lang button → ja 言語.
 - 148 unit tests.
 - 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
 

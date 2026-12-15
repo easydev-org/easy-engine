@@ -38,6 +38,15 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Wire the last residual editor/player strings
+- Remaining hardcoded English UI chrome is now localized: the editor's **New** button (was a literal), the
+  **Lang** toolbar button (which had been lost in an earlier edit and is restored via `this.t('lang')`), and
+  the **Content presets** label above the preset buttons. The player's **Lang** button label and the
+  scene-load-failure message are localized too (`loadFailed {src}/{err}`), with the i18n instance hoisted
+  above the fetch so the error path can translate. An audit confirms no residual hardcoded English chrome
+  remains in editor/player. e2e asserts zh 新建/语言/内容预设 on dev + [editor-prod] and the player Lang
+  button → ja 言語.
+
 ### Inspector labels localized + NetClient backoff jitter
 - The editor inspector's numeric field labels (Radius / Alpha / Size / Text Z) are now localized
   (en/zh/ar/ja/de) alongside the previously localized modal/toast/inspector strings. e2e asserts they

@@ -176,9 +176,12 @@ class Editor {
             this.importText = '';
         }
         bx += 66;
-        if (this.ui.button(bx, tbY, 56, 28, 'New', { fill: 0x7d3f3f })) {
+        if (this.ui.button(bx, tbY, 56, 28, this.t('neu'), { fill: 0x7d3f3f })) {
             this.newScene();
         }
+        bx += 62;
+        if (this.ui.button(bx, tbY, 64, 28, this.t('lang'), { fill: 0x35507a }))
+            this.cycleLocale();
         // ---- palette (left strip) ----
         const palY = toolbarH + 12;
         for (let i = 0; i < PALETTE.length; i++) {
@@ -331,7 +334,9 @@ class Editor {
             y = this.numField(px, y, this.t('size'), () => e.text.size, v => { e.text.size = Math.max(6, v); }, 1);
             y = this.numField(px, y, this.t('textZ'), () => e.text.z, v => { e.text.z = Math.round(v); }, 1);
             this.ui.text(px + 16, y, this.t('content'), { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
-            y += 20;
+            y += 18;
+            this.ui.text(px + 16, y, this.t('presets'), { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
+            y += 18;
             // simple text edit via prompt-free cycling through presets (demo editor)
             const presets = ['Label', 'Hello', 'Card', 'Score', '★'];
             for (const s of presets) {
@@ -434,7 +439,7 @@ async function main() {
         setLocale(l) { return ed.i18n.setLocale(l); },
         cycleLocale() { ed.cycleLocale(); return ed.i18n.locale; },
         /** localized toolbar strings currently in effect */
-        labels() { const t = (k) => ed.i18n.t(k); return { select: t('select'), undo: t('undo'), export: t('export'), inspector: t('inspector'), copy: t('copy'), close: t('close'), importTitle: t('importTitle'), newScene: t('newScene'), del: t('del'), radius: t('radius'), alpha: t('alpha'), size: t('size'), textZ: t('textZ') }; },
+        labels() { const t = (k) => ed.i18n.t(k); return { select: t('select'), undo: t('undo'), export: t('export'), inspector: t('inspector'), copy: t('copy'), close: t('close'), importTitle: t('importTitle'), newScene: t('newScene'), del: t('del'), radius: t('radius'), alpha: t('alpha'), size: t('size'), textZ: t('textZ'), neu: t('neu'), lang: t('lang'), presets: t('presets') }; },
         get sel() { return ed.selected?.name; },
         get count() { return game.world.count(); },
         /** count of game entities (UI widgets excluded) */
