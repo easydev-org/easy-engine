@@ -89,6 +89,35 @@ Rule: **dependencies point down to `engine-core` only.** Renderers are *intercha
 over the same core — this is why web (three.js) and native (wgpu) can differ without touching game
 logic.
 
+## 2a. The chosen split: **Rust core + lightweight JS render library** (path B)
+
+Decision (settled): the **engine is Rust**; the **renderer is a mature JS library** the Rust
+core calls. Do not confuse "the render layer is a JS library" with "the engine is JS" — it is not.
+
+Three layers, who owns what:
+
+| Layer | Owner | Language |
+|---|---|---|
+| Simulation (logic, physics, ECS, scene, scheduling) | engine | **Rust → wasm** |
+| Render (turn draw calls into GPU calls) | a **library** (PixiJS/OGL/…) | JS (+ its own WebGL/WebGPU) |
+| Editor UI (panels, drag, inspector) | editor | wasm + DOM |
+
+Why path B over "all-Rust wgpu in the browser": the browser's wasm binary for an all-Rust engine
+is multi-MB with ~1s first frame (measured: Rust+wgpu 1–6 MB, ~1s; three.js-class JS 160–240 KB,
+80–160 ms). For "edit from a phone" (slow links, weak devices) the JS-library path wins on
+size and first frame. Precedent: a 2026 Rust game ships three.js in the browser and wgpu natively,
+over one shared Rust core — exactly this shape.
+
+**The boundary is proven, not assumed.** `examples/min-web/` is a working end-to-end proof:
+the Rust core (wasm) computes positions and calls `drawSprite(x, y, tint)` on a JS renderer via
+wasm-bindgen; 60 steps produce 60 render calls with the position reaching exactly 60.000.
+Run it: `cargo build --release --target wasm32-unknown-unknown && wasm-bindgen --target nodejs
+--out-dir pkg … && node run.js` → PASS. Swapping the mock renderer for PixiJS/OGL does not touch
+the Rust side; it only changes which JS `drawSprite` exists.
+
+Native hosts (phase 2) use **wgpu** instead — the Rust core is unchanged; only the render adapter
+differs. This is the whole point of keeping the renderer a swappable adapter (§3a).
+
 ## 3a. GPU: reuse a mature library — and *which* one depends on the target
 
 **Short answer:** yes, do not write a renderer from scratch. But the right "mature library" is
@@ -224,8 +253,10 @@ one simulated second) so releases can't silently rot.
 ## 7. Decisions & open questions
 
 **Decided (see 3a/3b):**
-- Web GPU = **three.js (WebGL2 first)**; native = **wgpu** (phase 2). Do not share one renderer in
-  phase 1. Phase 1 is web + wasm only.
+- Renderer = **a lightweight JS library** the Rust core calls (**path B**, see 2a). Web phase 1
+  uses a JS lib (PixiJS for 2D / OGL for 3D — pick after the 2D-vs-3D call); native phase 2 uses
+  **wgpu**. The Rust core is identical across both; the renderer is a swappable adapter.
+- Engine = **Rust** throughout. The JS library is only the *render* layer, never game logic.
 - Modeling/interchange = **glTF 2.0 `.glb`** for 3D; sprite atlas for 2D.
 - Engine core = **Rust, no_std, deterministic**, shared across all targets.
 
