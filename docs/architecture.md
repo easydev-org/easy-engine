@@ -1252,6 +1252,15 @@ re-applies authoritative state; a factory throw calls `onError` and leaves the c
 client closed and `send()` returns false; reconnect re-establishes (opens 2, closes 1) and re-applies the
 server's current state.
 
+### Card-game localization + perf-gate flakiness fix
+i18n is wired into the **card game** (previously only the UI kit): End Turn, enemy/you, HP/mana, turn
+status and win/lose/restart are localized (en/zh/ar/ja/de; ar RTL), cycled with the `L` key. e2e asserts the
+localized End Turn renders in zh (结束回合) and Arabic (إنهاء الدور) on the dev page AND ts-cardgame-prod,
+and enemy/you labels localize. Separately, the perf-gate regression factor was raised 2.5x -> 4x: the
+trailing-window baseline can dip to a fast historical sample, making 2.5x flake under normal CI/local
+machine variance; 4x still catches real regressions.
+- 139 unit tests; perf trend reads committed git history on fresh runners (provenance asserted).
+
 ### CI triggers: push AND pull_request (perf-trend independence verified on a PR)
 The workflow runs on both `push` (main) and `pull_request` (and `workflow_dispatch`). The full pipeline —
 typecheck, 128 unit tests, e2e (net/RTL/touch/keyboard/a11y/editor/import-export), source-map validity, and

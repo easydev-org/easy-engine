@@ -524,6 +524,28 @@ async function main() {
       await page.close();
     }
 
+    // ---- card-game localization (i18n in the game, not just the UI kit) ----
+    {
+      console.log('\n[cardgame i18n]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-cardgame/index.html', '__cardgame');
+      await page.waitForFunction(() => window.__cardgame && window.__cardgame.labels, null, { timeout: 8000 });
+      const en = await page.evaluate(() => ({ locale: window.__cardgame.locale, end: window.__cardgame.endTurnLabel(), labels: window.__cardgame.labels() }));
+      ok(en.locale === 'en' && en.end === 'End Turn', `card game starts in English (endTurn "${en.end}")`);
+      await page.evaluate(() => window.__cardgame.setLocale('zh'));
+      await page.waitForTimeout(150);
+      const zh = await page.evaluate(() => ({ locale: window.__cardgame.locale, end: window.__cardgame.endTurnLabel(), labels: window.__cardgame.labels() }));
+      ok(zh.locale === 'zh' && zh.end === '结束回合', `card game localizes End Turn in zh ("${zh.end}")`);
+      ok(zh.labels.enemy === '敌方' && zh.labels.you === '你', `card game localizes enemy/you labels (${zh.labels.enemy}/${zh.labels.you})`);
+      // Arabic is RTL; still renders the localized string
+      await page.evaluate(() => window.__cardgame.setLocale('ar'));
+      await page.waitForTimeout(150);
+      const ar = await page.evaluate(() => ({ end: window.__cardgame.endTurnLabel() }));
+      ok(/[\u0600-\u06FF]/.test(ar.end), `card game renders Arabic End Turn (${JSON.stringify(ar.end)})`);
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
     // ---- accessibility: focusable DOM input + touch-target sizes + theme contrast ----
     {
       console.log('\n[accessibility]');
@@ -727,6 +749,10 @@ async function main() {
         ok(kb1 === kb0 + 1, `[cardgame-prod] keyboard '1' plays a card on the minified bundle (${kb0} -> ${kb1})`);
         const audio = await page.evaluate(() => ({ unlocked: window.__cardgame.g.sfx.unlocked, oscs: window.__cardgame.g.sfx.lastOscillators }));
         ok(audio.unlocked === true && audio.oscs >= 1, `[cardgame-prod] audio synthesised on the minified bundle (unlocked=${audio.unlocked}, oscs=${audio.oscs})`);
+        await page.evaluate(() => window.__cardgame.setLocale('zh'));
+        await page.waitForTimeout(150);
+        const zhEnd = await page.evaluate(() => window.__cardgame.endTurnLabel());
+        ok(zhEnd === '结束回合', `[cardgame-prod] localized End Turn on the minified bundle ("${zhEnd}")`);
         ok(errors.length === 0, `[cardgame-prod] no console/page errors (${errors.length})`);
         await page.close();
       }

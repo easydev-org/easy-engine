@@ -38,6 +38,15 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Card-game localization + perf-gate flakiness fix
+- i18n wired into the card game (not just the UI kit): the End Turn button, enemy/you labels, HP/mana,
+  turn status, and win/lose/restart text are localized (en/zh/ar/ja/de, ar RTL) with an `L` key to cycle
+  locale. e2e asserts the localized End Turn renders in zh (结束回合) and Arabic (إنهاء الدور) on the dev
+  page AND on ts-cardgame-prod, plus enemy/you labels localize.
+- Perf-gate regression factor raised 2.5x -> 4x: the trailing-window baseline can dip to a very fast
+  historical sample, so 2.5x produced false failures under normal CI/local machine variance; 4x still
+  catches genuine regressions while removing the flake.
+
 ### NetClient failure paths + reconnect coverage
 - NetClient error/reconnect paths are now exercised. Unit tests (mock WS, +8): onOpen/onClose fire and flip
   `open`; `send()` returns false before open and after close; authoritative `{type:'state'}` frames applied

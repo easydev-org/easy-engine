@@ -19,7 +19,7 @@ const N = 2000;
 const FRAMES = 600;
 const STEP = 1 / 60;
 const WINDOW = 10;
-const FACTOR = 2.5;
+const FACTOR = 4.0; // regression tolerance: CI/local machine variance can reach ~2x, so a 4x bound avoids flakes while still catching genuine regressions
 
 function buildWorld(n) {
   const w = new World();

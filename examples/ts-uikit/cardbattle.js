@@ -4,6 +4,7 @@
 import { Game, Ease } from './index.js';
 import { sprite, text } from './ecs.js';
 import { Sfx } from './audio.js';
+import { I18n } from './i18n.js';
 const W = 640, H = 480;
 const HERO_R = 34;
 // ---------- card model (shared, unit-tested rules in cardrules.ts) ----------
@@ -12,6 +13,22 @@ import { freshDeck, shuffle } from './cardrules.js';
 class CardGame {
     game;
     sfx = new Sfx();
+    i18n = new I18n({
+        base: 'en',
+        initial: 'en',
+        tables: {
+            en: { enemy: 'Enemy', you: 'You', hp: 'HP {v}', mana: 'Mana {a}/{b}', endTurn: 'End Turn', enemyTurn: 'Enemy…', win: 'YOU WIN', lose: 'YOU LOSE', restart: '(click to restart)', lang: 'Lang' },
+            zh: { enemy: '敌方', you: '你', hp: '生命 {v}', mana: '法力 {a}/{b}', endTurn: '结束回合', enemyTurn: '敌方…', win: '你赢了', lose: '你输了', restart: '（点击重新开始）', lang: '语言' },
+            ar: { enemy: 'العدو', you: 'أنت', hp: 'الصحة {v}', mana: 'المانا {a}/{b}', endTurn: 'إنهاء الدور', enemyTurn: 'العدو…', win: 'فزت', lose: 'خسرت', restart: '(انقر لإعادة البدء)', lang: 'اللغة' },
+            ja: { enemy: '敵', you: 'あなた', hp: 'HP {v}', mana: 'マナ {a}/{b}', endTurn: 'ターン終了', enemyTurn: '敵…', win: '勝利', lose: '敗北', restart: '（クリックで再開始）', lang: '言語' },
+            de: { enemy: 'Gegner', you: 'Du', hp: 'LP {v}', mana: 'Mana {a}/{b}', endTurn: 'Zug beenden', enemyTurn: 'Gegner…', win: 'GEWONNEN', lose: 'VERLOREN', restart: '(klicken zum Neustart)', lang: 'Sprache' },
+        },
+        rtl: ['ar'],
+    });
+    /** translate helper bound to the game's i18n */
+    t(k, p) { return this.i18n.t(k, p); }
+    /** cycle en -> zh -> ar -> ja -> de -> en */
+    cycleLocale() { const o = ['en', 'zh', 'ar', 'ja', 'de']; this.i18n.setLocale(o[(o.indexOf(this.i18n.locale) + 1) % o.length]); }
     player;
     enemy;
     turn = 'player';
@@ -341,15 +358,15 @@ class CardGame {
         const h = this.enemyHeroPos();
         this.plate(h.x, h.y, HERO_R * 2, HERO_R * 2, 0x5a2222, 60, HERO_R);
         this.label(h.x, h.y, String(this.enemy.hp), 26, 0xffffff, 70, 1, true);
-        this.label(h.x, h.y + HERO_R + 14, 'Enemy', 12, 0xffb0b0, 70);
-        this.label(h.x + HERO_R + 12, h.y - 6, `HP ${this.enemy.hp}`, 13, 0xffc0c0, 70);
-        this.label(h.x + HERO_R + 12, h.y + 10, `Mana ${this.enemy.mana}/${this.enemy.maxmana}`, 13, 0x8ab4ff, 70);
+        this.label(h.x, h.y + HERO_R + 14, this.t('enemy'), 12, 0xffb0b0, 70);
+        this.label(h.x + HERO_R + 12, h.y - 6, this.t('hp', { v: this.enemy.hp }), 13, 0xffc0c0, 70);
+        this.label(h.x + HERO_R + 12, h.y + 10, this.t('mana', { a: this.enemy.mana, b: this.enemy.maxmana }), 13, 0x8ab4ff, 70);
         const p = this.playerHeroPos();
         this.plate(p.x, p.y, HERO_R * 2, HERO_R * 2, 0x1d4a2a, 60, HERO_R);
         this.label(p.x, p.y, String(this.player.hp), 26, 0xffffff, 70, 1, true);
-        this.label(p.x, p.y + HERO_R + 14, 'You', 12, 0xa8ffbf, 70);
-        this.label(p.x + HERO_R + 12, p.y - 6, `HP ${this.player.hp}`, 13, 0x9affb0, 70);
-        this.label(p.x + HERO_R + 12, p.y + 10, `Mana ${this.player.mana}/${this.player.maxmana}`, 13, 0x8ab4ff, 70);
+        this.label(p.x, p.y + HERO_R + 14, this.t('you'), 12, 0xa8ffbf, 70);
+        this.label(p.x + HERO_R + 12, p.y - 6, this.t('hp', { v: this.player.hp }), 13, 0x9affb0, 70);
+        this.label(p.x + HERO_R + 12, p.y + 10, this.t('mana', { a: this.player.mana, b: this.player.maxmana }), 13, 0x8ab4ff, 70);
         const hover = this.drag ? this.enemyTargetAt(this.game.input.pointer.x, this.game.input.pointer.y) : undefined;
         // enemy minions
         const en = this.enemy.board.length;
@@ -422,7 +439,7 @@ class CardGame {
         // end turn button
         const bt = this.turn === 'player';
         this.plate(W - 64, H - 24, 116, 44, bt ? 0x1f6feb : 0x25303d, 70, 10, 1);
-        this.label(W - 64, H - 24, bt ? 'End Turn' : 'Enemy...', 14, 0xffffff, 71);
+        this.label(W - 64, H - 24, bt ? this.t('endTurn') : this.t('enemyTurn'), 14, 0xffffff, 71);
         // drag ghost + arrow
         if (this.drag) {
             const gx = this.game.input.pointer.x, gy = this.game.input.pointer.y;
@@ -466,8 +483,8 @@ class CardGame {
         }
         if (this.over) {
             this.plate(W / 2, H / 2, 300, 120, 0x000000, 300, 16, 0.7);
-            this.label(W / 2, H / 2 - 20, this.over === 'win' ? 'YOU WIN' : 'YOU LOSE', 44, this.over === 'win' ? 0x7ee787 : 0xff7b72, 301, 1, true);
-            this.label(W / 2, H / 2 + 24, '(click to restart)', 14, 0xcccccc, 301);
+            this.label(W / 2, H / 2 - 20, this.over === 'win' ? this.t('win') : this.t('lose'), 44, this.over === 'win' ? 0x7ee787 : 0xff7b72, 301, 1, true);
+            this.label(W / 2, H / 2 + 24, this.t('restart'), 14, 0xcccccc, 301);
         }
     }
     // ----- keyboard operability (canvas controls are focusable via the canvas element) -----
@@ -477,6 +494,11 @@ class CardGame {
             return;
         this.keydownBound = true;
         addEventListener('keydown', (e) => {
+            if (e.key === 'l' || e.key === 'L') {
+                this.cycleLocale();
+                e.preventDefault();
+                return;
+            }
             if (this.over) {
                 if (e.key === 'Enter' || e.key === ' ') {
                     this.newGame();
@@ -574,6 +596,13 @@ async function main() {
         hitTest: (x, y) => game.hitTestPoint(x, y),
     });
     window.__cardgame = {
+        get locale() { return g.i18n.locale; },
+        setLocale(l) { return g.i18n.setLocale(l); },
+        cycleLocale() { g.cycleLocale(); return g.i18n.locale; },
+        /** localized UI strings currently in effect (for e2e assertions) */
+        labels() { return { endTurn: g.i18n.t('endTurn'), enemy: g.i18n.t('enemy'), you: g.i18n.t('you'), hp: g.i18n.t('hp', { v: 30 }), mana: g.i18n.t('mana', { a: 1, b: 2 }) }; },
+        /** the End Turn button label actually rendered this frame (find the text entity at the button pos) */
+        endTurnLabel() { const e = [...game.world.iterate()].find((x) => x.text && Math.abs(x.transform.pos.x - (W - 64)) < 2 && Math.abs(x.transform.pos.y - (H - 24)) < 2); return e ? e.text.content : ''; },
         get state() { return { turn: g.turn, over: g.over, php: g.player.hp, ehp: g.enemy.hp, pmana: g.player.mana, hand: g.player.hand.map(c => c.name), pboard: g.player.board.length, eboard: g.enemy.board.length }; },
         endTurnButtonRect: () => g.endTurnButtonRect(),
         handCardRects: () => g.handCardRects(),
