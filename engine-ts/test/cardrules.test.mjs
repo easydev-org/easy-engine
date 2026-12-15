@@ -92,12 +92,15 @@ test('exhausted minion cannot attack', () => {
   assert.equal(attack(a, f, m, { type: 'hero' }), false);
 });
 
-test('enemyTurn gains mana and draws', () => {
-  const ai = makeSide(); ai.mana = 0; ai.maxmana = 0; ai.hand = []; ai.board = [];
+test('enemyTurn gains mana and acts', () => {
+  const ai = makeSide(); ai.mana = 0; ai.maxmana = 0; ai.hand = []; ai.board = []; ai.deck = freshDeck();
   const player = makeSide(); player.board = [];
   enemyTurn(ai, player, 0);
+  // maxmana deterministically +1; mana is spent by any minion it plays, so it is <= the new max
   assert.equal(ai.maxmana, 1);
-  assert.equal(ai.mana, 1);
+  assert.ok(ai.mana <= 1, 'mana at most the new max');
+  // it drew at least one card (into hand or board)
+  assert.ok(ai.hand.length + ai.board.length >= 1, 'drew/played a card');
 });
 
 test('winner detects win and lose', () => {

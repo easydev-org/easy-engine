@@ -9,9 +9,12 @@
     "watch": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.mjs\"",
-    "ci": "tsc --noEmit && tsc && node --test \"test/*.test.mjs\""
+    "ci": "tsc --noEmit && tsc && node --test \"test/*.test.mjs\"",
+    "e2e": "node e2e/smoke.mjs",
+    "ci:full": "tsc --noEmit && tsc && node --test \"test/*.test.mjs\" && ./build-demos.sh && node e2e/smoke.mjs"
   },
   "devDependencies": {
+    "playwright": "^1.66.0",
     "typescript": "^5.9.0"
   },
   "dependencies": {

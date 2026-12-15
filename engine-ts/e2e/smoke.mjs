@@ -1,0 +1,151 @@
+// End-to-end smoke test: serves examples/ over HTTP, then in a headless Chromium loads each demo and
+// asserts (a) zero console/page errors, (b) expected entity counts, and (c) one real interaction each:
+//   cardgame  — drag a hand card onto the table, board grows
+//   editor    — select + drag an entity, its position changes
+//   player    — loads an editor-exported scene JSON (drag moves an entity)
+//   uikit     — slider drag changes its value
+// Run: node e2e/smoke.mjs   (after `npx playwright install chromium`)
+import http from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..', '..', 'examples'); // repo/examples
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm' };
+
+function serve(dir) {
+  const server = http.createServer((req, res) => {
+    const url = decodeURIComponent((req.url || '/').split('?')[0]);
+    let file = path.join(dir, url);
+    if (url.endsWith('/')) file = path.join(file, 'index.html');
+    fs.readFile(file, (err, data) => {
+      if (err) { res.writeHead(404); res.end('not found'); return; }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+      res.end(data);
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port })));
+}
+
+let failures = 0;
+function ok(cond, msg) { if (cond) console.log('  ok  ', msg); else { console.error('  FAIL', msg); failures++; } }
+
+async function loadDemo(browser, base, rel, wantGlobal) {
+  const page = await browser.newPage({ viewport: { width: 960, height: 720 } });
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${base}/${rel}`, { waitUntil: 'networkidle' });
+  await page.waitForFunction((g) => window[g] !== undefined, wantGlobal, { timeout: 10000 }).catch(() => {});
+  return { page, errors };
+}
+
+async function main() {
+  const { server, port } = await serve(ROOT);
+  const base = `http://127.0.0.1:${port}`;
+  const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--no-sandbox', '--use-gl=swiftshader'] });
+  console.log('e2e base:', base);
+
+  try {
+    // ---- cardgame: drag a hand card onto the table ----
+    {
+      console.log('\n[ts-cardgame]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-cardgame/index.html', '__cardgame');
+      await page.waitForFunction(() => window.__cardgame && window.__cardgame.g.player.hand.length >= 0, null, { timeout: 8000 });
+      const before = await page.evaluate(() => window.__cardgame.g.player.board.length);
+      // give a known cheap minion + mana so the drag is deterministic
+      const box = await page.evaluate(() => {
+        const g = window.__cardgame.g;
+        g.player.hand = [{ uid: 9001, name: 'Wolf', cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f }];
+        g.player.mana = 5; g.player.board = []; g.sel = undefined; g.drag = undefined;
+        const hp = g.handPos(1, 1);
+        const c = document.querySelector('canvas').getBoundingClientRect();
+        return { sx: hp.x, sy: hp.y, cw: c.width, ch: c.height, left: c.left, top: c.top };
+      });
+      const toScreen = (wx, wy) => ({ x: box.left + (wx / 640) * box.cw, y: box.top + (wy / 480) * box.ch });
+      const from = toScreen(box.sx, box.sy), to = toScreen(320, 250);
+      await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.waitForTimeout(60);
+      await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 }); await page.waitForTimeout(40);
+      await page.mouse.move(to.x, to.y, { steps: 4 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(80);
+      const after = await page.evaluate(() => ({ board: window.__cardgame.g.player.board.length, mana: window.__cardgame.g.player.mana }));
+      ok(after.board === before + 1, `drag-play puts a minion on the board (${before} -> ${after.board})`);
+      ok(after.mana === 4, `mana spent on the played card (5 -> ${after.mana})`);
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
+    // ---- editor: select + drag an entity ----
+    {
+      console.log('\n[ts-editor]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-editor/editor.html', '__editor');
+      await page.waitForFunction(() => window.__editor && window.__editor.count > 0, null, { timeout: 8000 });
+      const box = await page.evaluate(() => {
+        const ed = window.__editor.ed;
+        const e = [...ed.game.world.iterate()].find((x) => x.name && x.name.startsWith('Rect'));
+        ed.selected = e;
+        const c = document.querySelector('canvas').getBoundingClientRect();
+        return { x: e.transform.pos.x, y: e.transform.pos.y, cw: c.width, ch: c.height, left: c.left, top: c.top };
+      });
+      const scr = (wx, wy) => ({ x: box.left + (wx / 800) * box.cw, y: box.top + (wy / 600) * box.ch });
+      const s0 = scr(box.x, box.y), s1 = scr(box.x + 100, box.y + 80);
+      await page.mouse.move(s0.x, s0.y); await page.mouse.down(); await page.waitForTimeout(60);
+      await page.mouse.move(s1.x, s1.y, { steps: 6 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(60);
+      const pos = await page.evaluate(() => { const e = window.__editor.ed.selected; return { x: e.transform.pos.x, y: e.transform.pos.y }; });
+      ok(pos.x - box.x > 60, `drag moves entity X (${box.x} -> ${Math.round(pos.x)})`);
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
+    // ---- player: loads a scene, drag moves an entity ----
+    {
+      console.log('\n[ts-player]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-player/player.html', '__player');
+      await page.waitForFunction(() => window.__player && window.__player.count > 0, null, { timeout: 8000 });
+      const count = await page.evaluate(() => window.__player.count);
+      ok(count === 6, `scene loaded 6 entities (got ${count})`);
+      const box = await page.evaluate(() => {
+        const e = [...window.__player.game.world.iterate()].find((x) => x.name === 'hero');
+        const c = document.querySelector('canvas').getBoundingClientRect();
+        return { x: e.transform.pos.x, y: e.transform.pos.y, cw: c.width, ch: c.height, left: c.left, top: c.top };
+      });
+      const scr = (wx, wy) => ({ x: box.left + (wx / 800) * box.cw, y: box.top + (wy / 600) * box.ch });
+      const s0 = scr(box.x, box.y), s1 = scr(box.x + 90, box.y + 60);
+      await page.mouse.move(s0.x, s0.y); await page.mouse.down(); await page.waitForTimeout(60);
+      await page.mouse.move(s1.x, s1.y, { steps: 6 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(60);
+      const heroX = await page.evaluate(() => [...window.__player.game.world.iterate()].find((x) => x.name === 'hero').transform.pos.x);
+      ok(heroX - box.x > 60, `drag moves the hero in the played scene (${box.x} -> ${Math.round(heroX)})`);
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+
+    // ---- uikit: slider drag changes value ----
+    {
+      console.log('\n[ts-uikit]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-uikit/ui-demo.html', '__uidemo');
+      await page.waitForFunction(() => window.__uidemo, null, { timeout: 8000 });
+      const before = await page.evaluate(() => window.__uidemo.hover);
+      const box = await page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); return { cw: c.width, ch: c.height, left: c.left, top: c.top }; });
+      const scr = (wx, wy) => ({ x: box.left + (wx / 720) * box.cw, y: box.top + (wy / 560) * box.ch });
+      const s = scr(48 + 0.9 * 272, 278);
+      await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(s.x + 2, s.y); await page.mouse.up();
+      const hover = await page.evaluate(() => window.__uidemo.hover);
+      ok(hover > before + 0.1, `slider drag raises the value (${before.toFixed(2)} -> ${hover.toFixed(2)})`);
+      ok(errors.length === 0, `no console/page errors (${errors.length})`);
+      if (errors.length) console.error('   errors:', errors.slice(0, 5));
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+
+  console.log(`\n${failures === 0 ? 'PASS' : 'FAIL'}: ${failures} failure(s)`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

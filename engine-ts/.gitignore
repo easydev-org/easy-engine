@@ -2,3 +2,5 @@ node_modules/
 dist/
 demo/
 test/**/*.js
+test-results/
+playwright-report/
