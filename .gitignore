@@ -1,3 +1,4 @@
 /target
 **/target/
-examples/min-web/pkg/
+core.*
+/examples/min-web/pkg/
