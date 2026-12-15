@@ -132,7 +132,7 @@ fn make_lua() -> Lua {
                 sp.texture = tex; sp.w = w_ as f32; sp.h = h_ as f32;
             } else {
                 w.attach_sprite(e, Sprite { texture: tex, tint: 0xffffff, w: w_ as f32, h: h_ as f32,
-                    frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0 });
+                    frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0 });
             }
         });
         Ok(())
@@ -145,9 +145,21 @@ fn make_lua() -> Lua {
         with_world(|w| { if let Some(sp) = w.sprite_mut(e) { sp.z = z; } });
         Ok(())
     }).unwrap());
+    let _ = lua.globals().set("set_alpha", lua.create_function(|_, (e, a): (u32, f64)| {
+        with_world(|w| { if let Some(sp) = w.sprite_mut(e) { sp.alpha = a as f32; } });
+        Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("set_radius", lua.create_function(|_, (e, r): (u32, f64)| {
+        with_world(|w| { if let Some(sp) = w.sprite_mut(e) { sp.radius = r as f32; } });
+        Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("set_text_alpha", lua.create_function(|_, (e, a): (u32, f64)| {
+        with_world(|w| { if let Some(t) = w.text_mut(e) { t.alpha = a as f32; } });
+        Ok(())
+    }).unwrap());
     let _ = lua.globals().set("text_new", lua.create_function(|_, (e, s, size, color): (u32, String, f64, u32)| {
         with_world(|w| {
-            w.attach_text(e, Text { content: s, size: size as f32, color, anchor_x: 0.5, anchor_y: 0.5, z: 50 });
+            w.attach_text(e, Text { content: s, size: size as f32, color, anchor_x: 0.5, anchor_y: 0.5, z: 50, alpha: 1.0 });
         });
         Ok(())
     }).unwrap());
@@ -163,7 +175,7 @@ fn make_lua() -> Lua {
                     t.anchor_x = ax as f32; t.anchor_y = ay as f32;
                 }
             } else {
-                w.attach_text(e, Text { content: str, size: size as f32, color, anchor_x: ax as f32, anchor_y: ay as f32, z });
+                w.attach_text(e, Text { content: str, size: size as f32, color, anchor_x: ax as f32, anchor_y: ay as f32, z, alpha: 1.0 });
             }
         });
         Ok(())
@@ -412,7 +424,9 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
             let frames = s.get("frames").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(mframes);
             let fps = s.get("fps").and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(mfps);
             let z = s.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0, frames, fps, frame_time: 0.0, z }));
+            let alpha = s.get("alpha").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+            let radius = s.get("radius").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0, frames, fps, frame_time: 0.0, z, alpha, radius }));
         }
         if let Some(tx) = comps.get("Text").and_then(|v| v.as_object()) {
             let content = tx.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -421,7 +435,7 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
             let ax = tx.get("anchor_x").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
             let ay = tx.get("anchor_y").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
             let tz = tx.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            with_world(|w| w.attach_text(e, Text { content, size, color, anchor_x: ax, anchor_y: ay, z: tz }));
+            with_world(|w| w.attach_text(e, Text { content, size, color, anchor_x: ax, anchor_y: ay, z: tz, alpha: 1.0 }));
         }
         if let Some(b) = comps.get("Body").and_then(|v| v.as_object()) {
             let radius = b.get("radius").and_then(|v| v.as_f64()).unwrap_or(16.0) as f32;
@@ -893,3 +907,10 @@ pub extern "C" fn read_data(kp: *const u8, kl: usize) -> usize {
     let val = with_world(|w| String::from(w.data_get(k)));
     unsafe { TEXBUF.clear(); TEXBUF.extend_from_slice(val.as_bytes()); TEXBUF.len() }
 }
+
+#[no_mangle]
+pub extern "C" fn body_alpha(i: usize) -> f32 { with_world(|w| w.sprite(i as u32).map(|s| s.alpha)).unwrap_or(1.0) }
+#[no_mangle]
+pub extern "C" fn body_radius(i: usize) -> f32 { with_world(|w| w.sprite(i as u32).map(|s| s.radius)).unwrap_or(0.0) }
+#[no_mangle]
+pub extern "C" fn text_alpha(i: usize) -> f32 { with_world(|w| w.text(i as u32).map(|t| t.alpha)).unwrap_or(1.0) }

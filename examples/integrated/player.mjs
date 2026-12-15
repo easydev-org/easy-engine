@@ -165,7 +165,21 @@ function frame(now) {
     }
     const w = ex.body_w(i), h = ex.body_h(i);
     if (d.isSprite) { d.disp.width = w; d.disp.height = h; d.disp.visible = w > 0.5; }
-    else { d.disp.clear(); if (w > 0.5) d.disp.rect(-w/2, -h/2, w, h).fill(ex.body_tint(i) >>> 0); }
+    else {
+      d.disp.clear();
+      if (w > 0.5) {
+        const tint = ex.body_tint(i) >>> 0;
+        const rad = ex.body_radius ? Number(ex.body_radius(i)) : 0;
+        if (rad > 0 && Math.abs(w - h) < 1.5 && rad >= w/2 - 0.5) {
+          d.disp.circle(0, 0, w/2).fill({ color: tint, alpha: 1 });
+        } else if (rad > 0) {
+          d.disp.roundRect(-w/2, -h/2, w, h, rad).fill({ color: tint, alpha: 1 });
+        } else {
+          d.disp.rect(-w/2, -h/2, w, h).fill({ color: tint, alpha: 1 });
+        }
+      }
+    }
+    if (ex.body_alpha) d.disp.alpha = Number(ex.body_alpha(i));
     d.disp.x = ex.body_x(i) - (ex.camera_x?ex.camera_x():0); d.disp.y = ex.body_y(i) - (ex.camera_y?ex.camera_y():0);
     d.disp.zIndex = ex.body_z ? ex.body_z(i) : 0;
   }
@@ -194,6 +208,7 @@ function frame(now) {
     t.zIndex = ex.text_z ? ex.text_z(i) : 1;
     t.x = ex.body_x(i) - (ex.camera_x ? ex.camera_x() : 0);
     t.y = ex.body_y(i) - (ex.camera_y ? ex.camera_y() : 0);
+    t.alpha = ex.text_alpha ? Number(ex.text_alpha(i)) : 1;
     t.visible = true;
   }
   framesN++;
