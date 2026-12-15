@@ -1,0 +1,23 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: Add targets (wasm + bare metal; android needs NDK, checked separately)
+        run: rustup target add wasm32-unknown-unknown x86_64-unknown-none
+      - name: Host tests
+        run: cargo test --workspace
+      - name: Core builds for wasm32 (the wasm-native requirement)
+        run: cargo build -p engine-core --target wasm32-unknown-unknown
+      - name: Core builds for bare-metal no_std (proves platform-free core)
+        run: cargo build -p engine-core --target x86_64-unknown-none
