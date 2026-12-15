@@ -236,6 +236,26 @@ function setParent(childName, parentName) {
   setStatus(parentName ? childName + " -> parent " + parentName : childName + " unparented");
 }
 
+// Per-component property drawer for Body: toggle circle (radius) vs box (hw/hh).
+function bodyDrawer(name, fields) {
+  const isBox = (fields.hw || 0) > 0 || (fields.hh || 0) > 0;
+  const shapeSel = `<label class="fld"><span class="k">shape</span>
+    <select data-shape="${name}">
+      <option value="circle"${isBox ? '' : ' selected'}>circle</option>
+      <option value="box"${isBox ? ' selected' : ''}>box</option>
+    </select></label>`;
+  const num = (fk) => `<label class="fld"><span class="k">${fk}</span>` +
+    `<input data-comp="Body" data-field="${fk}" data-type="number" value="${fields[fk] ?? 0}"/></label>`;
+  const str = (fk) => `<label class="fld"><span class="k">${fk}</span>` +
+    `<input data-comp="Body" data-field="${fk}" data-type="string" value="${String(fields[fk] ?? '').replace(/"/g,'&quot;')}"/></label>`;
+  const bool = (fk) => `<label class="fld"><span class="k">${fk}</span>` +
+    `<select data-comp="Body" data-field="${fk}" data-type="boolean">` +
+    `<option value="false"${fields[fk] ? '' : ' selected'}>false</option>` +
+    `<option value="true"${fields[fk] ? ' selected' : ''}>true</option></select></label>`;
+  let shapeFields = isBox ? (num('hw') + num('hh')) : num('radius');
+  return shapeSel + ' ' + shapeFields + ' ' + str('tag') + ' ' + bool('dynamic') + ' ' + bool('solid');
+}
+
 function selectEntity(i) {
   selected = i;
   const panel = document.getElementById('inspector');
@@ -247,6 +267,7 @@ function selectEntity(i) {
   const all = ALL_COMPONENTS;
 
   const compHtml = Object.entries(j.components).map(([comp, fields]) => {
+    if (comp === 'Body') { return `<div class="comp"><div class="cname">Body<button class="mini del" data-del="Body" title="remove">✕</button></div><div class="cfields">${bodyDrawer(j.name, fields)}</div></div>`; }
     const rows = Object.entries(fields).map(([fk, fv]) => {
       const t = typeof fv;
       // Sprite.texture -> asset picker (dropdown of manifest ids)
@@ -292,6 +313,19 @@ function selectEntity(i) {
     </select></div>`;
   panel.innerHTML = `<div class="entname">#${j.id} ${j.name}<button class="mini entdel" data-entdel="${j.name}" title="delete entity">🗑</button></div>${parentRow}${compHtml}${addHtml}`;
 
+  panel.querySelectorAll('select[data-shape]').forEach(sel => {
+    sel.addEventListener('change', () => {
+      // toggle shape: circle -> radius field only (clear hw/hh); box -> hw/hh (clear radius)
+      pushHistory();
+      const e = sceneEntityByName(sel.dataset.shape);
+      if (!e) return;
+      e.components = e.components || {};
+      const b = e.components.Body = e.components.Body || {};
+      if (sel.value === 'box') { b.hw = b.hw || 24; b.hh = b.hh || 24; delete b.radius; }
+      else { b.radius = b.radius || 16; delete b.hw; delete b.hh; }
+      loadScene(); selectEntity(selected);
+    });
+  });
   panel.querySelectorAll('select[data-asset]').forEach(sel => {
     sel.addEventListener('change', () => {
       const [comp, field] = sel.dataset.asset.split('.');
@@ -304,6 +338,13 @@ function selectEntity(i) {
       let v = inp.value;
       if (type === 'number') v = parseFloat(v); else if (type === 'boolean') v = (v === 'true' || v === '1');
       setFieldByName(j.name, comp, field, v, type);
+    });
+  });
+  panel.querySelectorAll('select[data-comp="Body"]').forEach(sel => {
+    sel.addEventListener('change', () => {
+      const t = sel.dataset.type; let v = sel.value;
+      if (t === 'number') v = parseFloat(v); else if (t === 'boolean') v = (v === 'true');
+      setFieldByName(j.name, 'Body', sel.dataset.field, v, t);
     });
   });
   panel.querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', () => removeComponent(j.name, b.dataset.del)));

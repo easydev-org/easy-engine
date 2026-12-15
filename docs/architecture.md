@@ -806,3 +806,20 @@ manifest** with stable IDs, and scenes reference **asset IDs**.
 ### Verified (published dist + browser)
 Node: `asset_errors=0`; player `a_hero → hero`, coins `a_coin → coin` after load. Browser: the
 editor asset picker works and the published game renders correctly.
+
+## 28. Per-component property drawers
+
+The inspector is no longer a flat generic field list for every component — components can supply a
+custom UI. The **Body** component has a dedicated drawer:
+
+- a **shape** selector (circle vs box);
+- circle → a single `radius` field; box → `hw`/`hh` fields;
+- plus `tag`, `dynamic`, `solid` as proper controls (booleans are dropdowns).
+
+Switching shape rewrites `Body` structurally (`{radius}` ⇄ `{hw,hh}`) and reloads; every change goes
+through the same undo-aware structured edit path.
+
+### Verified (real headless Chrome)
+Select `wall1` (box body): `shape=box`, fields `hw,hh,tag`; switch to circle → fields `radius,tag`,
+scene `Body` becomes `{"radius":16,...,"tag":"wall"}` (hw/hh removed). Other components keep the
+generic editor; the Sprite drawer already uses the asset picker (§27).
