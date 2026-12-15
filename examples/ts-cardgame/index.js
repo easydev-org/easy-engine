@@ -5,4 +5,6 @@ export * from './input.js';
 export * from './ui.js';
 export * from './render.js';
 export * from './game.js';
+export * from './audio.js';
+export * from './scene.js';
 //# sourceMappingURL=index.js.map

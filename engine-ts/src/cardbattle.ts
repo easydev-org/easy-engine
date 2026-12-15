@@ -3,6 +3,7 @@
 // the same objects that hold state are the ones rendered.
 import { Game, Ease, type Entity } from './index.js';
 import { sprite, text } from './ecs.js';
+import { Sfx } from './audio.js';
 
 const W = 640, H = 480;
 const HERO_R = 34;
@@ -45,6 +46,7 @@ function shuffle<T>(a: T[]): T[] {
 // ---------- game ----------
 class CardGame {
   game!: Game;
+  readonly sfx = new Sfx();
   player!: Side; enemy!: Side;
   turn: 'player' | 'enemy' = 'player';
   over: 'win' | 'lose' | undefined;
@@ -104,10 +106,12 @@ class CardGame {
     if (this.player.board.length >= 7) return;
     this.removeHand(card);
     this.player.mana -= card.cost;
+    this.sfx.play('play');
     this.player.board.push({ uid: card.uid, name: card.name, atk: card.atk ?? 0, hp: card.hp ?? 0, color: card.color, exhausted: true, born: this.T });
   }
   castDamage(card: Card, tx: number, ty: number, target: { type: 'hero' } | { type: 'minion'; minion: Minion }) {
     this.removeHand(card); this.player.mana -= card.cost;
+    this.sfx.play('hit');
     const d = card.dmg ?? 0;
     if (target.type === 'hero') { this.enemy.hp -= d; this.pop(`-${d}`, this.enemyHeroPos().x, 44, 0xffd27a); }
     else {
@@ -117,12 +121,14 @@ class CardGame {
   }
   castHeal(card: Card) {
     this.removeHand(card); this.player.mana -= card.cost;
+    this.sfx.play('heal');
     this.player.hp = Math.min(30, this.player.hp + (card.heal ?? 0));
     this.pop(`+${card.heal ?? 0}`, this.playerHeroPos().x, this.playerHeroPos().y, 0x7ee787);
   }
   playerAttack(m: Minion, target: { type: "hero" } | { type: "minion"; idx: number; minion: Minion }) {
     if (m.exhausted) return;
     m.exhausted = true;
+    this.sfx.play('attack');
     if (target.type === 'hero') { this.enemy.hp -= m.atk; this.pop(`-${m.atk}`, this.enemyHeroPos().x, 44, 0xff6b6b); }
     else {
       const e = target.minion; e.hp -= m.atk; m.hp -= e.atk;
@@ -136,6 +142,7 @@ class CardGame {
   endTurn() {
     if (this.turn !== 'player') return;
     this.sel = undefined; this.turn = 'enemy';
+    this.sfx.play('turn');
     for (const m of this.player.board) m.exhausted = false;
     this.enemy.maxmana = Math.min(10, this.enemy.maxmana + 1); this.enemy.mana = this.enemy.maxmana;
     this.drawFrom(this.enemy, 1);
@@ -247,14 +254,40 @@ class CardGame {
     const e = this.plate((x0 + x1) / 2, (y0 + y1) / 2, len, thick, color, z, 2, alpha);
     e.transform.rot = Math.atan2(dy, dx);
   }
+  /** Dashed quadratic-curve arrow (bows upward) from origin to the pointer, with a winged head. */
   private drawArrow(x0: number, y0: number, x1: number, y1: number, color: number) {
     const dx = x1 - x0, dy = y1 - y0, dist = Math.hypot(dx, dy);
-    if (dist < 6) return;
-    const ux = dx / dist, uy = dy / dist;
-    for (let d = 0; d < dist - 22; d += 20) this.seg(x0 + ux * d, y0 + uy * d, x0 + ux * (d + 11), y0 + uy * (d + 11), color, 240, 5, 0.95);
-    const ang = Math.atan2(dy, dx), hx = x1 - ux * 2, hy = y1 - uy * 2;
-    this.seg(hx, hy, hx - 18 * Math.cos(ang - 0.45), hy - 18 * Math.sin(ang - 0.45), color, 241, 6, 1);
-    this.seg(hx, hy, hx - 18 * Math.cos(ang + 0.45), hy - 18 * Math.sin(ang + 0.45), color, 241, 6, 1);
+    if (dist < 8) return;
+    // control point: midpoint pushed perpendicular for a gentle bow
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    const bow = Math.min(70, dist * 0.28) * (dx >= 0 ? 1 : -1);
+    const cx = mx - (dy / dist) * bow;
+    const cy = my + (dx / dist) * bow;
+    const at = (t: number) => {
+      const it = 1 - t;
+      return { x: it * it * x0 + 2 * it * t * cx + t * t * x1, y: it * it * y0 + 2 * it * t * cy + t * t * y1 };
+    };
+    const N = 32;
+    // walk the curve, drawing dashes of fixed arc length
+    let travelled = 0, drawing = true, dashAcc = 0;
+    let prev = at(0);
+    const DASH = 10, GAP = 8;
+    for (let i = 1; i <= N; i++) {
+      const cur = at(i / N);
+      const segLen = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+      if (drawing) this.seg(prev.x, prev.y, cur.x, cur.y, color, 240, 5, 0.95);
+      dashAcc += segLen;
+      if (drawing && dashAcc >= DASH) { drawing = false; dashAcc = 0; }
+      else if (!drawing && dashAcc >= GAP) { drawing = true; dashAcc = 0; }
+      prev = cur;
+      travelled += segLen;
+      if (travelled > dist - 20) break; // leave room for the head
+    }
+    // arrowhead aligned to the curve's tangent near the tip
+    const tip = at(1), before = at(0.92);
+    const ang = Math.atan2(tip.y - before.y, tip.x - before.x);
+    this.seg(tip.x, tip.y, tip.x - 18 * Math.cos(ang - 0.45), tip.y - 18 * Math.sin(ang - 0.45), color, 241, 6, 1);
+    this.seg(tip.x, tip.y, tip.x - 18 * Math.cos(ang + 0.45), tip.y - 18 * Math.sin(ang + 0.45), color, 241, 6, 1);
   }
   private pops: { x: number; y: number; str: string; color: number; age: number }[] = [];
   private pop(str: string, x: number, y: number, color: number) { this.pops.push({ x, y, str, color, age: 0 }); }
@@ -373,8 +406,8 @@ class CardGame {
       // process the release after computing drag-moved (dragging cleared on endFrame)
     }
     if (!this.over) {
-      if (this.enemy.hp <= 0) this.over = 'win';
-      else if (this.player.hp <= 0) this.over = 'lose';
+      if (this.enemy.hp <= 0) { this.over = 'win'; this.sfx.play('win'); }
+      else if (this.player.hp <= 0) { this.over = 'lose'; this.sfx.play('lose'); }
     }
     this.draw(dt);
   }
@@ -387,14 +420,21 @@ async function main() {
   g.game = game;
   g.newGame();
 
-  // scale to fit window
-  const wrap = document.getElementById('wrap')!;
+  // scale to fit window (works for touch + mouse)
   game.mount(document.getElementById('stage')!);
   const fit = () => {
     const k = Math.min(innerWidth / W, innerHeight / H);
     document.getElementById('stage')!.style.transform = `scale(${k})`;
   };
-  addEventListener('resize', fit); fit();
+  addEventListener('resize', fit);
+  addEventListener('orientationchange', fit);
+  fit();
+
+  // unlock WebAudio on the first user gesture (mobile/Safari requirement)
+  const unlock = () => { g.sfx.unlock(); };
+  const canvas = game.app.canvas;
+  canvas.addEventListener('pointerdown', unlock, { once: true });
+  canvas.addEventListener('touchstart', unlock, { once: true, passive: true });
 
   game.start({
     update: (dt) => g.update(dt),

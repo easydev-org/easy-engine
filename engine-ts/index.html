@@ -2,18 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
 <title>easy-engine · Card Battle (TypeScript engine)</title>
 <style>
-  html,body{margin:0;height:100%;background:#0b0e11;color:#e6edf3;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  html,body{margin:0;height:100%;background:#0b0e11;color:#e6edf3;font:14px/1.4 system-ui,sans-serif;overflow:hidden;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;touch-action:none}
   #wrap{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
   #stage{position:relative;transform-origin:center center}
-  #stage canvas{display:block}
+  /* canvas must own the gestures so drag/tap works on touch and cannot be stolen by scroll */
+  #stage canvas{display:block;touch-action:none}
 </style>
-<script type="importmap">{ "imports": { "pixi.js": "./pixi.js" } }</script>
+<script type="importmap">{ "imports": { "pixi.js": "./pixi.mjs" } }</script>
 </head>
 <body>
   <div id="wrap"><div id="stage"></div></div>
-  <script type="module" src="./index.js"></script>
+  <script type="module" src="./cardbattle.js"></script>
 </body>
 </html>
