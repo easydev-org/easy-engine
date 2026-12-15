@@ -30,6 +30,7 @@
     "inset",
     "layoutRow",
     "lerp",
+    "median",
     "meetsAA",
     "meetsTouchTarget",
     "migrate",
@@ -41,6 +42,9 @@
     "sprite",
     "srgbToLinear",
     "text",
-    "v2"
+    "trailingWindow",
+    "trendBaseline",
+    "v2",
+    "withinRegression"
   ]
 }

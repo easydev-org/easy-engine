@@ -38,6 +38,13 @@ Rules:
 - **Frame-loop logic** extracted to `src/logic.ts` (`accumulatorSteps`/`advanceFrame`/`runStepLoop` with
   error isolation) and unit-tested.
 
+### Rolling performance trend gate
+- Perf tracking is now trend-based, not a single frozen number: `e2e/perf-gate.mjs` appends each run to
+  `perf/history.jsonl` and gates against the **trailing-window median** (last 10) x a 2.5 regression
+  factor, falling back to the seed `perf/budget.json` on the first run. `src/trend.ts` (median,
+  trailingWindow, trendBaseline, withinRegression) has 9 unit tests. Verified enforcement: injecting a
+  too-fast baseline history makes the gate FAIL; restored history PASSes.
+
 ### Canvas-control accessibility (keyboard + touch targets)
 - The card game (canvas-drawn controls) is now keyboard-operable and touch-sized: number keys 1-9 play
   the matching hand card, E/Space end the turn, Enter/Space restart when the game is over. The End Turn

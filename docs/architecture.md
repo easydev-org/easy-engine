@@ -1149,3 +1149,10 @@ number keys 1-9 to play the matching hand card, E/Space to end the turn, and Ent
 End Turn button is 116x44 (>= WCAG 44px). e2e `[canvas a11y]` asserts every hand card and the End Turn
 button meet the 44px target at rendered size and that keyboard input drives play + end-turn — so canvas
 widgets are verified accessible, closing the gap left when only the DOM text input was checked.
+
+### Rolling performance trend gate
+Perf gating is trend-based, not a single frozen number: `e2e/perf-gate.mjs` appends each run to
+`perf/history.jsonl` and gates against the **trailing-window median** (last 10 samples) x 2.5, falling
+back to `perf/budget.json` when history is empty. `src/trend.ts` (median/trailingWindow/trendBaseline/
+withinRegression) is unit-tested (9 cases). Enforcement verified: a too-fast injected baseline makes the
+gate fail; restored history passes. Wired into CI before the e2e.
