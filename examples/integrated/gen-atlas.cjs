@@ -10,7 +10,7 @@ fs.mkdirSync(OUT, { recursive: true });
 
 // atlas layout: 2 rows of 64x64 cells
 const CELL = 64;
-const COLS = 4, ROWS = 2;
+const COLS = 4, ROWS = 3;
 const W = CELL * COLS, H = CELL * ROWS;
 const rgba = Buffer.alloc(W * H * 4, 0);
 
@@ -59,6 +59,14 @@ drawCell('gem', 2, 0, [0x5f, 0x8f, 0xff], 'diamond');    // blue diamond
 drawCell('crate', 3, 0, [0x9a, 0x6b, 0x3f], 'square');   // brown box
 drawCell('slime', 0, 1, [0x5a, 0xd7, 0x8f], 'circle');   // green circle
 drawCell('spike', 1, 1, [0xff, 0x8a, 0x40], 'diamond');  // orange diamond
+// animated "sparkle": 4 frames at row 2 col 0..3 (a diamond that grows/shrinks)
+const sparkle_colors = [[0xff,0xe0,0x60],[0xff,0xf0,0x90],[0xff,0xe0,0x60],[0xff,0xc0,0x30]];
+for (let f = 0; f < 4; f++) {
+  drawCell('sparkle_' + f, f, 2, sparkle_colors[f], 'diamond');
+}
+// also expose a 'sparkle' alias pointing at frame 0 (name used by scenes) + a strip record
+frames['sparkle'] = { ...frames['sparkle_0'], strip: 4 };
+
 
 // ---- minimal PNG writer (RGBA, filter 0 per scanline), zlib for IDAT ----
 function crc32(buf) {

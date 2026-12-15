@@ -14,7 +14,7 @@ use alloc::vec::Vec;
 pub type Scalar = f32;
 pub type Entity = u32;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Vec2 {
     pub x: Scalar,
     pub y: Scalar,
@@ -63,8 +63,14 @@ pub struct Sprite {
     pub tint: u32,
     pub w: Scalar,
     pub h: Scalar,
-    /// current animation frame index (for Animated sprites); unused for static.
+    /// current animation frame index (0..frames).
     pub frame: u32,
+    /// number of frames in the animation strip (0 or 1 = static).
+    pub frames: u32,
+    /// playback speed in frames/second (<=0 = static).
+    pub fps: Scalar,
+    /// seconds accumulated toward the next frame advance.
+    pub frame_time: Scalar,
 }
 
 /// A script hook: the host binds a Lua chunk and invokes `on_update` each tick.
@@ -120,6 +126,8 @@ pub struct World {
     pub controlled: Option<Entity>,
     /// Optional world bounds [0,w]x[0,h]; entities (and the player) are clamped inside.
     pub bounds: Option<(Scalar, Scalar)>,
+    /// Camera scroll offset applied by the renderer (world point at the top-left of the view).
+    pub camera: Vec2,
     pub tick: u64,
 }
 
@@ -331,6 +339,18 @@ impl World {
             }
         }
 
+        // 4. advance sprite animations (deterministic; frames wrap)
+        for (_, sp) in &mut self.sprites {
+            if sp.frames > 1 && sp.fps > 0.0 {
+                sp.frame_time += dt;
+                let step = 1.0 / sp.fps;
+                while sp.frame_time >= step {
+                    sp.frame_time -= step;
+                    sp.frame = (sp.frame + 1) % sp.frames;
+                }
+            }
+        }
+
         self.tick = self.tick.wrapping_add(1);
     }
 
@@ -466,7 +486,7 @@ mod tests {
         w.bounds = Some((640.0, 480.0));
         let e = w.spawn();
         w.attach_transform(e, Transform { pos: Vec2::new(10.0, 10.0), vel: Vec2::new(-500.0, -500.0) });
-        w.attach_sprite(e, Sprite { texture: "x".into(), tint: 0, w: 32.0, h: 32.0, frame: 0 });
+        w.attach_sprite(e, Sprite { texture: "x".into(), tint: 0, w: 32.0, h: 32.0, frame: 0, frames: 0, fps: 0.0, frame_time: 0.0 });
         w.step(1.0);
         let p = w.transform(e).unwrap().pos;
         assert!(p.x >= 16.0 - 0.001 && p.x <= 640.0, "x clamped: {}", p.x);
@@ -510,5 +530,27 @@ mod tests {
         w.set_parent(c, p);
         w.despawn(p);
         assert_eq!(w.parent_of(c), None, "child becomes root when parent is despawned");
+    }
+
+    #[test]
+    fn animation_advances_and_wraps() {
+        let mut w = World::new();
+        let e = w.spawn();
+        w.attach_sprite(e, Sprite { texture: "a".into(), tint: 0, w: 16.0, h: 16.0,
+            frame: 0, frames: 4, fps: 10.0, frame_time: 0.0 });
+        // 10 fps -> advance one frame every 0.1s
+        for _ in 0..10 { w.step(0.1); } // 1.0s -> 10 frames -> wraps to 2 (0..3)
+        let f = w.sprite(e).unwrap().frame;
+        assert_eq!(f, 2, "10 advances over 4 frames wraps to 2");
+    }
+
+    #[test]
+    fn static_sprite_frame_unchanged() {
+        let mut w = World::new();
+        let e = w.spawn();
+        w.attach_sprite(e, Sprite { texture: "a".into(), tint: 0, w: 16.0, h: 16.0,
+            frame: 0, frames: 1, fps: 10.0, frame_time: 0.0 });
+        for _ in 0..10 { w.step(0.1); }
+        assert_eq!(w.sprite(e).unwrap().frame, 0);
     }
 }

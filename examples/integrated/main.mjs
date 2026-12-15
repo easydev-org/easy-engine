@@ -97,12 +97,15 @@ function frame(now) {
       const len = Number(ex.body_tex(i));
       let texName = '';
       if (len > 0) { const p = Number(ex.tex_ptr()); texName = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, p, len)); }
+      // animated: frames[name_N] exists -> append current frame index
+      const fr = Number(ex.body_frame(i));
+      if ((framesMap[texName] && framesMap[texName].strip > 1) || framesMap[texName + '_0']) texName = texName + '_' + fr;
       d = makeDisplay(texName); sprites.set(i, d); app.stage.addChild(d.disp);
     }
     const w = ex.body_w(i), h = ex.body_h(i);
     if (d.isSprite) { d.disp.width = w; d.disp.height = h; d.disp.visible = w > 0.5; }
     else { d.disp.clear(); if (w > 0.5) d.disp.rect(-w/2, -h/2, w, h).fill(ex.body_tint(i) >>> 0); }
-    d.disp.x = ex.body_x(i); d.disp.y = ex.body_y(i);
+    d.disp.x = ex.body_x(i) - (ex.camera_x?ex.camera_x():0); d.disp.y = ex.body_y(i) - (ex.camera_y?ex.camera_y():0);
     const e = entityPos[i] || (entityPos[i] = {});
     e.x = ex.body_x(i); e.y = ex.body_y(i); e.w = w; e.h = h;
   }

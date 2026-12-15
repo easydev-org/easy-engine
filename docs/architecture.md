@@ -674,3 +674,27 @@ Prefabs can now be built from other prefabs (`"from"` inside a prefab), and comp
 Entity `deco1 from ShinyGem` resolves to: `Sprite{texture:gem, w:28}` (texture from base, w from
 override), `Body{radius:12}` (inherited), `Transform{x:120,y:80}` — printed from `entity_json` on the
 published `game.json` + wasm. engine-core 13 tests, integrated 7 tests.
+
+## 21. Sprite animation + camera
+
+### Sprite animation (engine-core)
+`Sprite` gained `frames` (animation length), `fps`, and an internal `frame_time`. `step()` advances
+`frame` deterministically: while `frame_time >= 1/fps`, advance and wrap modulo `frames`. `frames<=1`
+or `fps<=0` ⇒ static. wasm exports `body_frame(i)`; the renderer picks `frames[name + "_" + frame]`
+from the atlas when the texture has a multi-frame strip.
+
+### Camera (engine-core)
+`World::camera: Vec2` (scene `"camera": {x,y}`) — the renderer subtracts it from world positions, so
+a level can scroll. wasm exports `camera_x()`/`camera_y()`.
+
+### Atlas
+`gen-atlas.cjs` grew to 3 rows and emits a 4-frame `sparkle_0..3` strip (+ a `sparkle` alias with
+`strip:4`). The renderer maps `sparkle` + current frame to the right sub-rect.
+
+### Tests
+- engine-core: +2 (animation advances & wraps; static stays put) → **15 tests**.
+- Scene `level1.scene.json` includes an animated `sparkle1` (frames:4, fps:8).
+
+### Verified
+Node on published dist: `sparkle1` frame over time = `0,1,2,3,0,0,1,2,3,0,0,1` (advances, wraps).
+Browser: the animated gold sparkle and the parented gem render in the published game.

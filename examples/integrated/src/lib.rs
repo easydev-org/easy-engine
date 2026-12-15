@@ -228,6 +228,11 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
         let bh = b.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
         if bw > 0.0 && bh > 0.0 { with_world(|w| w.bounds = Some((bw, bh))); }
     }
+    if let Some(c) = scene.get("camera").and_then(|v| v.as_object()) {
+        let cx = c.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+        let cy = c.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+        with_world(|w| w.camera = Vec2::new(cx, cy));
+    }
 
     let mut pending_parents: Vec<(u32, String)> = Vec::new();
     let mut name_to_id: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
@@ -260,7 +265,9 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
             let tint = s.get("tint").and_then(|v| v.as_u64()).unwrap_or(0xffffff) as u32;
             let sw = s.get("w").and_then(|v| v.as_f64()).unwrap_or(32.0) as f32;
             let sh = s.get("h").and_then(|v| v.as_f64()).unwrap_or(32.0) as f32;
-            with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0 }));
+            let frames = s.get("frames").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let fps = s.get("fps").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0, frames, fps, frame_time: 0.0 }));
         }
         if let Some(b) = comps.get("Body").and_then(|v| v.as_object()) {
             let radius = b.get("radius").and_then(|v| v.as_f64()).unwrap_or(16.0) as f32;
@@ -564,3 +571,14 @@ mod tests {
         assert_eq!(n, 1);
     }
 }
+
+/// Current animation frame index of entity i's sprite (0 if none).
+#[no_mangle]
+pub extern "C" fn body_frame(i: usize) -> u32 {
+    with_world(|w| w.sprite(i as u32).map(|s| s.frame)).unwrap_or(0)
+}
+/// Camera scroll offset (x) the renderer should subtract.
+#[no_mangle]
+pub extern "C" fn camera_x() -> f32 { with_world(|w| w.camera.x) }
+#[no_mangle]
+pub extern "C" fn camera_y() -> f32 { with_world(|w| w.camera.y) }

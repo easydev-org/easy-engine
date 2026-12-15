@@ -198,6 +198,22 @@
           "y": 80
         }
       }
+    },
+    {
+      "name": "sparkle1",
+      "components": {
+        "Transform": {
+          "x": 260,
+          "y": 80
+        },
+        "Sprite": {
+          "texture": "sparkle",
+          "w": 32,
+          "h": 32,
+          "frames": 4,
+          "fps": 8
+        }
+      }
     }
   ],
   "bounds": [
