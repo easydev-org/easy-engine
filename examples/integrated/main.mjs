@@ -73,6 +73,8 @@ function bindInput() {
 }
 
 let count = 0, framesN = 0, last = performance.now(), acc = 0;
+const entityPos = []; // {x,y,w,h,name} refreshed each frame for hit-testing
+let selected = -1;
 const FIXED = 1 / 60;
 
 function frame(now) {
@@ -93,6 +95,8 @@ function frame(now) {
     if (d.isSprite) { d.disp.width = w; d.disp.height = h; d.disp.visible = w > 0.5; }
     else { d.disp.clear(); if (w > 0.5) d.disp.rect(-w/2, -h/2, w, h).fill(ex.body_tint(i) >>> 0); }
     d.disp.x = ex.body_x(i); d.disp.y = ex.body_y(i);
+    const e = entityPos[i] || (entityPos[i] = {});
+    e.x = ex.body_x(i); e.y = ex.body_y(i); e.w = w; e.h = h;
   }
   framesN++;
   statEl.textContent = `frames=${framesN} entities=${count} peers=${peers}`;
@@ -174,6 +178,64 @@ function connectWs() {
   window.__ws = sock;
 }
 
+// ---- selection & inspector ----
+function entityJson(i) {
+  const n = Number(ex.entity_json(i));
+  if (n === 0) return null;
+  const p = Number(ex.tex_ptr());
+  return JSON.parse(new TextDecoder().decode(new Uint8Array(ex.memory.buffer, p, n)));
+}
+
+function selectEntity(i) {
+  selected = i;
+  const panel = document.getElementById('inspector');
+  if (i < 0 || i >= count) { panel.innerHTML = '<div class="muted">click an object on the canvas</div>'; return; }
+  const j = entityJson(i);
+  if (!j) { panel.innerHTML = '<div class="muted">no data</div>'; return; }
+  const comps = Object.entries(j.components).map(([k, v]) => {
+    const fields = Object.entries(v).map(([fk, fv]) => `<span class="k">${fk}</span>=<span class="v">${JSON.stringify(fv)}</span>`).join(' ');
+    return `<div class="comp"><div class="cname">${k}</div><div class="cfields">${fields || '<span class="muted">(empty)</span>'}</div></div>`;
+  }).join('');
+  panel.innerHTML = `<div class="entname">#${j.id} ${j.name}</div>${comps}`;
+  window.__selected = j;
+}
+
+function pickEntity(clientX, clientY) {
+  // convert canvas client coords to world coords (canvas is at top-left of #stage)
+  const rect = app.canvas.getBoundingClientRect();
+  const sx = (clientX - rect.left) * (W / rect.width);
+  const sy = (clientY - rect.top) * (H / rect.height);
+  // topmost (last drawn) within its half-size box
+  for (let i = entityPos.length - 1; i >= 0; i--) {
+    const e = entityPos[i]; if (!e) continue;
+    if (Math.abs(sx - e.x) <= e.w / 2 && Math.abs(sy - e.y) <= e.h / 2) return i;
+  }
+  return -1;
+}
+
+function bindPick() {
+  app.canvas.addEventListener('click', (ev) => {
+    const i = pickEntity(ev.clientX, ev.clientY);
+    selectEntity(i);
+  });
+}
+
+// ---- new entity: append an entity(...) line to the scene text (goes through CRDT) ----
+function newEntity(kind) {
+  const presets = {
+    player: `  entity("player2", { Transform = { x = 120, y = 120 }, Sprite = { texture = "hero", w = 40, h = 40 }, Body = { radius = 20, tag = "player", dynamic = true }, PlayerController = {} })`,
+    coin:   `  entity("coin", { Transform = { x = 260, y = 120 }, Sprite = { texture = "coin", w = 28, h = 28 }, Body = { radius = 14, tag = "coin", dynamic = false }, Script = { update = [[ if touching(e, "player") then set_scale(e, 0) end ]] } })`,
+    crate:  `  entity("crate", { Transform = { x = 380, y = 160 }, Sprite = { texture = "crate", w = 64, h = 64 }, Body = { radius = 40, tag = "wall", dynamic = false, solid = true } })`,
+  };
+  const line = (presets[kind] || presets.coin) + '\n';
+  // insert just before the final "end)" of the scene body
+  let t = ytext.toString();
+  const idx = t.lastIndexOf('end)');
+  if (idx >= 0) { ydoc.transact(() => ytext.insert(idx, line), 'local'); }
+  else { ydoc.transact(() => ytext.insert(t.length, line), 'local'); }
+  statusEl.textContent = 'added ' + kind;
+}
+
 async function run() {
   await bootPixi();
   await loadAtlas();
@@ -193,7 +255,10 @@ async function run() {
     }
   }, 600);
 
+  bindPick();
   document.getElementById('reload').addEventListener('click', () => applyScene(srcEl.value));
+  document.querySelectorAll('[data-new]').forEach(b => b.addEventListener('click', () => newEntity(b.dataset.new)));
+  selectEntity(-1);
   requestAnimationFrame(frame);
   window.__ex = ex;
   window.__editor = { ready: true, atlasFrames: Object.keys(frames) };

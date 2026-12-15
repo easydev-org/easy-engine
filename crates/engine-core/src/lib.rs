@@ -108,6 +108,7 @@ pub struct World {
     pub sprites: Vec<(Entity, Sprite)>,
     pub scripts: Vec<(Entity, Script)>,
     pub bodies: Vec<(Entity, Body)>,
+    pub names: Vec<(Entity, String)>,
     pub contacts: Vec<Contact>,
     pub input: Input,
     /// entity whose Transform is driven by Input (a "player controller"); None disables.
@@ -137,6 +138,12 @@ impl World {
     }
     pub fn attach_body(&mut self, e: Entity, b: Body) {
         self.bodies.push((e, b));
+    }
+    pub fn set_name(&mut self, e: Entity, name: String) {
+        self.names.push((e, name));
+    }
+    pub fn name_of(&self, e: Entity) -> Option<&str> {
+        self.names.iter().find(|(id, _)| *id == e).map(|(_, n)| n.as_str())
     }
 
     pub fn transform(&self, e: Entity) -> Option<&Transform> {

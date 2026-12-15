@@ -108,7 +108,9 @@ pub extern "C" fn load_scene(p: *const u8, len: usize) -> i64 {
     for pair in ents.sequence_values::<mlua::Table>() {
         let e_desc = match pair { Ok(t) => t, Err(_) => continue };
         let comps: mlua::Table = e_desc.get("components").unwrap_or_else(|_| lua.create_table().unwrap());
+        let name: String = e_desc.get("name").unwrap_or_default();
         let e = with_world(|w| w.spawn());
+        with_world(|w| w.set_name(e, name));
         if let Ok(t) = comps.get::<mlua::Table>("Transform") {
             let x: f32 = t.get("x").unwrap_or(0.0);
             let y: f32 = t.get("y").unwrap_or(0.0);
@@ -232,4 +234,52 @@ pub extern "C" fn body_tex(i: usize) -> usize {
 #[no_mangle]
 pub extern "C" fn tex_ptr() -> *const u8 {
     unsafe { TEXBUF.as_ptr() }
+}
+
+/// Serialize entity `i`'s components to JSON in the shared buffer; returns byte length (0 if none).
+/// This is the "click an object to see its ECS components" query. JSON is small and stable.
+#[no_mangle]
+pub extern "C" fn entity_json(i: usize) -> usize {
+    let e = i as u32;
+    let mut out = String::new();
+    out.push('{');
+    with_world(|w| {
+        let name = w.name_of(e).unwrap_or("");
+        out.push_str(&format!("\"id\":{},", e));
+        out.push_str(&format!("\"name\":\"{}\",", name));
+        out.push_str("\"components\":{");
+        let mut first = true;
+        if let Some(t) = w.transform(e) {
+            out.push_str(&format!("\"Transform\":{{\"x\":{},\"y\":{},\"vx\":{},\"vy\":{}}}",
+                t.pos.x, t.pos.y, t.vel.x, t.vel.y));
+            first = false;
+        }
+        if let Some(s) = w.sprite(e) {
+            if !first { out.push(','); }
+            out.push_str(&format!("\"Sprite\":{{\"texture\":\"{}\",\"w\":{},\"h\":{},\"tint\":{}}}",
+                s.texture, s.w, s.h, s.tint));
+            first = false;
+        }
+        if let Some(b) = w.body_of(e) {
+            if !first { out.push(','); }
+            out.push_str(&format!("\"Body\":{{\"radius\":{},\"tag\":\"{}\",\"dynamic\":{},\"solid\":{}}}",
+                b.radius, b.tag, b.dynamic, b.solid));
+            first = false;
+        }
+        if w.scripts.iter().any(|(id, _)| *id == e) {
+            if !first { out.push(','); }
+            out.push_str("\"Script\":{\"attached\":true}");
+            first = false;
+        }
+        if w.controlled == Some(e) {
+            if !first { out.push(','); }
+            out.push_str("\"PlayerController\":{}");
+        }
+        out.push_str("}}");
+    });
+    unsafe {
+        TEXBUF.clear();
+        TEXBUF.extend_from_slice(out.as_bytes());
+        TEXBUF.len()
+    }
 }

@@ -488,3 +488,30 @@ All three building from one core is the §5 claim, now mechanical (`./scripts/re
 Playable scene, concurrent editing, and a three-target release script — the phase-1 loop is closed
 end to end. Remaining product work: real despawn (vs set_scale), animation frames, a windowed
 desktop/Android host, and a CRDT-aware scene diff (currently the whole text re-parses on change).
+
+## 15. Editor interaction: inspect components + create objects
+
+Everything stays **text-is-truth**: the ECS is derived from the `.scene`, so inspect/create act on
+that pipeline rather than a parallel state.
+
+### 15.1 Inspect (click an object → see its ECS components)
+- `engine-core` gained `Name` storage (`set_name`/`name_of`); the DSL entity name is captured on load.
+- wasm export `entity_json(i)` serialises entity `i`'s components to JSON in the shared buffer
+  (Transform/Sprite/Body/Script/PlayerController), read by JS via `tex_ptr()`.
+- The canvas is clickable: a hit-test maps the click to an entity by its world AABB, then the right
+  panel renders the component list (name, each component with its fields). Verified: clicking the
+  player shows `Transform x=100 y=240 …`, `Sprite texture="hero" …`, `Body radius=20 tag="player" …`,
+  `PlayerController`.
+
+### 15.2 Create (new objects)
+- Toolbar buttons `+ Player / + Coin / + Crate` append an `entity(...)` line to the scene **text**
+  (inserted before the closing `end)`), through the Yjs `Y.Text`. The text change re-parses and the
+  new entity appears — and it **collaboratively syncs** to other clients for free (CRDT).
+- Verified: `+Coin` raised the entity count 6→7.
+
+### 15.3 Why this shape
+- No separate "editor scene state": the `.scene` is the single source; inspection reads the compiled
+  ECS, creation edits the text. That keeps the web/phone/desktop views consistent and makes create
+  a collaborative operation with no extra code.
+- Natural next step: field-level **editing** in the inspector = small targeted text diffs on the
+  matched `entity(...)` block (same CRDT path).
