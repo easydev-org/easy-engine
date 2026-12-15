@@ -2,8 +2,10 @@
 // exporting from an editor, or sending a scene across the wire. Round-trips transform/sprite/text/
 // tags/data; parent links are preserved by index.
 import { sprite, text } from './ecs.js';
-export function serialize(world) {
-    const ents = [...world.iterate()];
+export function serialize(world, opts = {}) {
+    let ents = [...world.iterate()];
+    if (opts.excludeTag)
+        ents = ents.filter(e => !e.tags.has(opts.excludeTag));
     const indexOf = new Map();
     ents.forEach((e, i) => indexOf.set(e.id, i));
     const out = ents.map((e) => {
@@ -52,8 +54,16 @@ export function serialize(world) {
     });
     return { version: 1, entities: out };
 }
-export function deserialize(world, scene) {
-    world.clear();
+export function deserialize(world, scene, opts = {}) {
+    // clear only entities that are NOT protected by keepTag (so UI pools survive a scene restore)
+    if (opts.keepTag) {
+        for (const e of [...world.iterate()])
+            if (!e.tags.has(opts.keepTag))
+                world.despawn(e);
+    }
+    else {
+        world.clear();
+    }
     const created = [];
     for (const j of scene.entities) {
         const e = world.spawn({ name: j.name, tags: j.tags });

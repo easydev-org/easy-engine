@@ -29,8 +29,9 @@ interface EntityJSON {
   data?: Record<string, unknown>;
 }
 
-export function serialize(world: World): SceneJSON {
-  const ents: Entity[] = [...world.iterate()];
+export function serialize(world: World, opts: { excludeTag?: string } = {}): SceneJSON {
+  let ents: Entity[] = [...world.iterate()];
+  if (opts.excludeTag) ents = ents.filter(e => !e.tags.has(opts.excludeTag!));
   const indexOf = new Map<number, number>();
   ents.forEach((e, i) => indexOf.set(e.id, i));
 
@@ -71,8 +72,13 @@ export function serialize(world: World): SceneJSON {
   return { version: 1, entities: out };
 }
 
-export function deserialize(world: World, scene: SceneJSON): Entity[] {
-  world.clear();
+export function deserialize(world: World, scene: SceneJSON, opts: { keepTag?: string } = {}): Entity[] {
+  // clear only entities that are NOT protected by keepTag (so UI pools survive a scene restore)
+  if (opts.keepTag) {
+    for (const e of [...world.iterate()]) if (!e.tags.has(opts.keepTag)) world.despawn(e);
+  } else {
+    world.clear();
+  }
   const created: Entity[] = [];
   for (const j of scene.entities) {
     const e = world.spawn({ name: j.name, tags: j.tags });

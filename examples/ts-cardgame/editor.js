@@ -1,0 +1,333 @@
+// Visual scene editor built on engine-ts. Drag entities around, edit their properties in a panel,
+// add/delete entities, undo/redo, and export the scene as JSON (round-trip with engine-ts scene.ts).
+import { Game } from './game.js';
+import { sprite, text } from './ecs.js';
+import { serialize, deserialize } from './scene.js';
+import { Ui, DefaultTheme } from './ui-kit.js';
+const W = 800, H = 600;
+const PALETTE = [
+    { name: 'Rect', tint: 0x5f7f9f, w: 80, h: 80, radius: 8 },
+    { name: 'Circle', tint: 0x9f5f7f, w: 70, h: 70, radius: 35 },
+    { name: 'Card', tint: 0x6f9f5f, w: 76, h: 104, radius: 10 },
+    { name: 'Wide', tint: 0x9f9a5f, w: 140, h: 40, radius: 8 },
+    { name: 'Text', tint: 0xffffff, w: 0, h: 0, radius: 0 },
+];
+class Editor {
+    game;
+    ui;
+    tool = 'select';
+    selected;
+    paletteIdx = 0;
+    dragging = false;
+    dragDX = 0;
+    dragDY = 0;
+    undoStack = [];
+    redoStack = [];
+    nextName = 1;
+    status = '';
+    statusLife = 0;
+    showExport = false;
+    exportText = '';
+    init() {
+        this.ui = new Ui(this.game.world, this.game.input, DefaultTheme, 100);
+        this.ui.setScreen(W, H);
+        // seed a demo scene
+        this.addEntity('Rect', 300, 200);
+        this.addEntity('Card', 420, 220);
+        this.pushUndo();
+    }
+    // ---- history ----
+    snapshot() {
+        return { scene: serialize(this.game.world, { excludeTag: 'ui' }), selName: this.selected?.name };
+    }
+    pushUndo() {
+        this.undoStack.push(this.snapshot());
+        if (this.undoStack.length > 50)
+            this.undoStack.shift();
+        this.redoStack = [];
+    }
+    undo() {
+        if (this.undoStack.length < 2)
+            return;
+        const cur = this.undoStack.pop();
+        this.redoStack.push(cur);
+        const prev = this.undoStack[this.undoStack.length - 1];
+        this.restore(prev);
+    }
+    redo() {
+        const next = this.redoStack.pop();
+        if (!next)
+            return;
+        this.undoStack.push(next);
+        this.restore(next);
+    }
+    restore(s) {
+        deserialize(this.game.world, JSON.parse(JSON.stringify(s.scene)), { keepTag: 'ui' });
+        this.selected = s.selName ? [...this.game.world.iterate()].find(e => e.name === s.selName) : undefined;
+    }
+    // ---- entities ----
+    addEntity(kind, x, y) {
+        const p = PALETTE.find(p => p.name === kind) ?? PALETTE[0];
+        const e = this.game.world.spawn({ name: `${kind}${this.nextName++}`, tags: ['entity'] });
+        e.transform.pos.x = x;
+        e.transform.pos.y = y;
+        if (kind === 'Text') {
+            e.text = text('Label', { size: 18, color: 0xffffff, anchorX: 0.5, anchorY: 0.5, z: 10 });
+            e.sprite = sprite({ w: 0, h: 0, z: 9 });
+        }
+        else {
+            e.sprite = sprite({ w: p.w, h: p.h, tint: p.tint, radius: p.radius, z: 5 });
+        }
+        this.dispenseCounter();
+        return e;
+    }
+    dispenseCounter() { } // nextName already incremented
+    del(e) {
+        this.pushUndo();
+        this.game.world.despawn(e);
+        if (this.selected === e)
+            this.selected = undefined;
+    }
+    // ---- hit test (topmost under point, ignoring UI) ----
+    pick(wx, wy) {
+        let best;
+        let bz = -Infinity;
+        for (const e of this.game.world.iterate()) {
+            if (e.tags.has('ui'))
+                continue; // never pick UI widgets
+            if (e.text) {
+                if (Math.abs(wx - e.transform.pos.x) <= 40 && Math.abs(wy - e.transform.pos.y) <= 16) {
+                    const z = e.text.z;
+                    if (z >= bz) {
+                        bz = z;
+                        best = e;
+                    }
+                }
+            }
+            if (e.sprite && e.sprite.w > 0.5) {
+                const hw = e.sprite.w / 2, hh = e.sprite.h / 2;
+                if (wx >= e.transform.pos.x - hw && wx <= e.transform.pos.x + hw && wy >= e.transform.pos.y - hh && wy <= e.transform.pos.y + hh) {
+                    const z = e.sprite.z;
+                    if (z >= bz) {
+                        bz = z;
+                        best = e;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+    // ---- frame ----
+    update(dt) {
+        const p = this.game.input.pointer;
+        this.ui.begin();
+        // ---- layout ----
+        const panelX = W - 240;
+        const toolbarH = 44;
+        // ---- toolbar buttons ----
+        const tbY = 8;
+        let bx = 8;
+        if (this.ui.button(bx, tbY, 72, 28, 'Select', { fill: this.tool === 'select' ? DefaultTheme.primary : 0x2a3340 }))
+            this.tool = 'select';
+        bx += 78;
+        if (this.ui.button(bx, tbY, 68, 28, 'Place', { fill: this.tool === 'place' ? DefaultTheme.primary : 0x2a3340 }))
+            this.tool = 'place';
+        bx += 74;
+        if (this.ui.button(bx, tbY, 56, 28, 'Undo'))
+            this.undo();
+        bx += 62;
+        if (this.ui.button(bx, tbY, 56, 28, 'Redo'))
+            this.redo();
+        bx += 62;
+        if (this.ui.button(bx, tbY, 60, 28, 'Export', { fill: 0x2f7d4f })) {
+            this.exportText = JSON.stringify(serialize(this.game.world, { excludeTag: 'ui' }), null, 2);
+            this.showExport = true;
+        }
+        bx += 66;
+        if (this.ui.button(bx, tbY, 56, 28, 'New', { fill: 0x7d3f3f })) {
+            this.newScene();
+        }
+        // ---- palette (left strip) ----
+        const palY = toolbarH + 12;
+        for (let i = 0; i < PALETTE.length; i++) {
+            const it = PALETTE[i];
+            const y = palY + i * 54;
+            const active = i === this.paletteIdx;
+            if (this.ui.button(8, y, 96, 46, it.name, { fill: active ? DefaultTheme.primary : 0x2a3340, size: 13 })) {
+                this.paletteIdx = i;
+                this.tool = 'place';
+            }
+        }
+        // ---- world interaction (only when pointer is not over UI panels) ----
+        const overUi = (p.x >= panelX) || (p.x <= 8 && p.y >= palY - 4) || (p.y <= toolbarH) || this.ui.poiOverUi(p.x, p.y);
+        if (p.down && !overUi) {
+            if (this.tool === 'place') {
+                this.pushUndo();
+                const e = this.addEntity(PALETTE[this.paletteIdx].name, p.x, p.y);
+                this.selected = e;
+                this.tool = 'select';
+            }
+            else {
+                const hit = this.pick(p.x, p.y);
+                this.selected = hit;
+                if (hit) {
+                    this.dragDX = p.x - hit.transform.pos.x;
+                    this.dragDY = p.y - hit.transform.pos.y;
+                    this.dragging = true;
+                }
+            }
+        }
+        if (p.pressed && this.dragging && this.selected) {
+            this.selected.transform.pos.x = p.x - this.dragDX;
+            this.selected.transform.pos.y = p.y - this.dragDY;
+        }
+        if (p.up && this.dragging) {
+            this.dragging = false;
+            this.pushUndo();
+        }
+        // ---- selection outline ----
+        if (this.selected) {
+            const e = this.selected;
+            const w = e.sprite?.w && e.sprite.w > 0.5 ? e.sprite.w : 80;
+            const h = e.sprite?.h && e.sprite.h > 0.5 ? e.sprite.h : 32;
+            this.ui.panel(e.transform.pos.x - w / 2 - 3, e.transform.pos.y - h / 2 - 3, w + 6, h + 6, { fill: 0x000000, border: 0x5b9bff, alpha: 0.15, z: 60, radius: (e.sprite?.radius ?? 4) + 3 });
+        }
+        // ---- inspector panel ----
+        this.drawInspector(panelX);
+        // ---- toast ----
+        if (this.statusLife > 0) {
+            this.statusLife -= dt;
+            this.ui.toast(this.status, this.statusLife, 260, { y: 52, z: 300 });
+        }
+        // ---- export modal ----
+        if (this.showExport) {
+            this.ui.rect(0, 0, W, H, { fill: 0x000000, radius: 0, alpha: 0.7, z: 380 });
+            this.ui.panel(40, 60, W - 80, H - 120, { z: 380 });
+            this.ui.text(W / 2, 84, 'Scene JSON (copy or download)', { size: 16, bold: true, anchorX: 0.5, anchorY: 0.5, z: 640 });
+            // show a scrollable-ish snippet (first lines)
+            const lines = this.exportText.split('\n').slice(0, 22);
+            this.ui.text(56, 108, lines.join('\n'), { size: 11, color: 0x9fd39f, anchorX: 0, anchorY: 0, z: 640 });
+            if (this.ui.button(W / 2 - 150, H - 92, 140, 36, 'Copy', { z: 641 })) {
+                navigator.clipboard?.writeText(this.exportText);
+                this.flash('Copied to clipboard');
+            }
+            if (this.ui.button(W / 2 + 10, H - 92, 140, 36, 'Close', { fill: 0x2a3340, z: 641 }))
+                this.showExport = false;
+        }
+        this.ui.end();
+    }
+    drawInspector(px) {
+        this.ui.panel(px, 0, 240, H, { fill: 0x151b24, border: 0x232c38, radius: 0, z: 100 });
+        this.ui.text(px + 16, 24, 'Inspector', { size: 16, bold: true, anchorX: 0, anchorY: 0.5, z: 600 });
+        const e = this.selected;
+        if (!e) {
+            this.ui.text(px + 16, 60, 'Select an entity', { size: 13, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
+            this.ui.text(px + 16, 84, 'or use Place to add one.', { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
+            this.ui.text(px + 16, H - 40, `${[...this.game.world.iterate()].filter(e => !e.tags.has('ui')).length} entities`, { size: 12, color: DefaultTheme.textDim, anchorX: 0, anchorY: 0.5, z: 600 });
+            return;
+        }
+        // name
+        this.ui.text(px + 16, 54, `Name: ${e.name ?? '?'}`, { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
+        let y = 78;
+        y = this.numField(px, y, 'X', () => e.transform.pos.x, v => { e.transform.pos.x = v; }, 1);
+        y = this.numField(px, y, 'Y', () => e.transform.pos.y, v => { e.transform.pos.y = v; }, 1);
+        if (e.sprite) {
+            y = this.numField(px, y, 'W', () => e.sprite.w, v => { e.sprite.w = Math.max(0, v); }, 2);
+            y = this.numField(px, y, 'H', () => e.sprite.h, v => { e.sprite.h = Math.max(0, v); }, 2);
+            y = this.numField(px, y, 'Radius', () => e.sprite.radius, v => { e.sprite.radius = Math.max(0, v); }, 1);
+            y = this.numField(px, y, 'Z', () => e.sprite.z, v => { e.sprite.z = Math.round(v); }, 1);
+            y = this.numField(px, y, 'Alpha', () => e.sprite.alpha, v => { e.sprite.alpha = Math.max(0, Math.min(1, v)); }, 0.05);
+            // tint swatches
+            this.ui.text(px + 16, y, 'Color', { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
+            const cols = [0x5f7f9f, 0x9f5f7f, 0x6f9f5f, 0x9f9a5f, 0x9f5f5f, 0x5f9f9f, 0x8b5fff, 0xcccccc];
+            cols.forEach((c, i) => {
+                const cx = px + 16 + (i % 4) * 50, cy = y + 16 + Math.floor(i / 4) * 34;
+                if (this.ui.button(cx, cy, 44, 28, '', { fill: c, radius: 6, z: 601 })) {
+                    e.sprite.tint = c;
+                    this.pushUndo();
+                }
+            });
+            y += 16 + 2 * 34 + 8;
+        }
+        if (e.text) {
+            y = this.numField(px, y, 'Size', () => e.text.size, v => { e.text.size = Math.max(6, v); }, 1);
+            y = this.numField(px, y, 'TextZ', () => e.text.z, v => { e.text.z = Math.round(v); }, 1);
+            this.ui.text(px + 16, y, 'Content:', { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
+            y += 20;
+            // simple text edit via prompt-free cycling through presets (demo editor)
+            const presets = ['Label', 'Hello', 'Card', 'Score', '★'];
+            for (const s of presets) {
+                if (this.ui.button(px + 16 + (presets.indexOf(s) % 3) * 66, y + Math.floor(presets.indexOf(s) / 3) * 34, 60, 28, s, { fill: 0x2a3340, size: 12, z: 601 })) {
+                    e.text.content = s;
+                    this.pushUndo();
+                }
+            }
+            y += 76;
+        }
+        // delete
+        if (this.ui.button(px + 16, H - 52, 100, 34, 'Delete', { fill: 0x7d3f3f, z: 601 }))
+            this.del(e);
+    }
+    // numeric field with - / + steppers; returns next y
+    numField(px, y, label, get, set, step) {
+        this.ui.text(px + 16, y + 4, label, { size: 13, anchorX: 0, anchorY: 0.5, z: 600 });
+        this.ui.text(px + 150, y + 4, get().toFixed(step < 1 ? 2 : 0), { size: 13, anchorX: 1, anchorY: 0.5, z: 600, color: 0x9fd3ff });
+        if (this.ui.button(px + 158, y - 8, 30, 24, '−', { fill: 0x2a3340, size: 14, z: 601 })) {
+            set(get() - step);
+            this.pushUndo();
+        }
+        if (this.ui.button(px + 192, y - 8, 30, 24, '+', { fill: 0x2a3340, size: 14, z: 601 })) {
+            set(get() + step);
+            this.pushUndo();
+        }
+        return y + 30;
+    }
+    newScene() {
+        this.pushUndo();
+        this.game.world.clear();
+        this.selected = undefined;
+        this.nextName = 1;
+        this.flash('New scene');
+    }
+    flash(msg) { this.status = msg; this.statusLife = 1.6; }
+    // keyboard shortcuts
+    keys() {
+        addEventListener('keydown', (ev) => {
+            if (ev.key === 'Delete' || ev.key === 'Backspace') {
+                if (this.selected)
+                    this.del(this.selected);
+            }
+            else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
+                ev.shiftKey ? this.redo() : this.undo();
+                ev.preventDefault();
+            }
+            else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'y') {
+                this.redo();
+                ev.preventDefault();
+            }
+        });
+    }
+}
+async function main() {
+    const game = await Game.create({ width: W, height: H, background: '#0f141b' });
+    game.mount(document.getElementById('stage'));
+    const fit = () => { const k = Math.min(innerWidth / W, innerHeight / H); document.getElementById('stage').style.transform = `scale(${k})`; };
+    addEventListener('resize', fit);
+    fit();
+    const ed = new Editor();
+    ed.game = game;
+    ed.init();
+    ed.keys();
+    game.start({
+        update: (dt) => ed.update(dt),
+        // editor does its own picking; disable the default entity hit-test so UI wins
+        hitTest: () => undefined,
+    });
+    window.__editor = {
+        get sel() { return ed.selected?.name; },
+        get count() { return game.world.count(); },
+        ed,
+    };
+}
+main().catch(e => { console.error(e); document.body.innerHTML = `<pre style="color:#f66;padding:20px">${e}</pre>`; });
+//# sourceMappingURL=editor.js.map

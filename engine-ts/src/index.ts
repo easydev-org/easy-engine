@@ -7,3 +7,4 @@ export * from './render.js';
 export * from './game.js';
 export * from './audio.js';
 export * from './scene.js';
+export * from './ui-kit.js';
