@@ -1,0 +1,148 @@
+// PixiJS bridge: keeps one display object per entity and syncs transform + appearance each frame.
+// This is the ONLY place that touches Pixi — the rest of the engine is plain data, so game logic and
+// rendering share the same runtime (no marshal).
+import * as PIXI from 'pixi.js';
+import type { Entity, World } from './ecs.js';
+
+interface Display {
+  obj: PIXI.Container;
+  /** what kind of object we allocated (shape/sprite/text) so we rebuild on change */
+  kind: 'shape' | 'sprite' | 'text';
+  tex?: string;
+  w?: number;
+  h?: number;
+}
+
+export class Renderer {
+  readonly app: PIXI.Application;
+  readonly world: PIXI.Container;
+  private displays = new Map<number, Display>();
+  /** name -> PIXI.Texture from a loaded atlas */
+  private atlas = new Map<string, PIXI.Texture>();
+  private atlasSource: PIXI.TextureSource | undefined;
+
+  constructor(app: PIXI.Application) {
+    this.app = app;
+    this.world = new PIXI.Container();
+    this.world.sortableChildren = true;
+    app.stage.addChild(this.world);
+  }
+
+  /** Register an atlas: an image plus a frame table keyed by name. */
+  async loadAtlas(imageUrl: string, frames: Record<string, { x: number; y: number; w: number; h: number }>) {
+    const tex = await PIXI.Assets.load(imageUrl);
+    this.atlasSource = tex.source;
+    for (const [name, f] of Object.entries(frames)) {
+      this.atlas.set(name, new PIXI.Texture({
+        source: tex.source,
+        frame: new PIXI.Rectangle(f.x, f.y, f.w, f.h),
+      }));
+    }
+  }
+
+  hasFrame(name: string) { return this.atlas.has(name); }
+
+  private dispose(id: number) {
+    const d = this.displays.get(id);
+    if (d) { this.world.removeChild(d.obj); d.obj.destroy({ children: true }); this.displays.delete(id); }
+  }
+
+  sync(world: World) {
+    const seen = new Set<number>();
+    for (const e of world.iterate()) {
+      seen.add(e.id);
+      this.syncEntity(e, world);
+    }
+    // drop displays for despawned entities
+    for (const id of this.displays.keys()) if (!seen.has(id)) this.dispose(id);
+  }
+
+  private syncEntity(e: Entity, world: World) {
+    // choose display kind
+    const wantKind = e.text ? 'text' : (e.sprite?.texture && this.atlas.has(e.sprite.texture)) ? 'sprite' : 'shape';
+    const wantTex = e.sprite?.texture;
+    let d = this.displays.get(e.id);
+    if (d && (d.kind !== wantKind || (wantKind === 'sprite' && d.tex !== wantTex))) {
+      this.dispose(e.id); d = undefined;
+    }
+    if (!d) {
+      d = this.createDisplay(e, wantKind, wantTex);
+      this.displays.set(e.id, d);
+      this.world.addChild(d.obj);
+    }
+
+    const pos = world.worldPos(e);
+    d.obj.x = pos.x;
+    d.obj.y = pos.y;
+    d.obj.rotation = e.transform.rot ?? 0;
+    const sc = e.transform.scale ?? 1;
+    d.obj.scale.set(sc);
+
+    const z = e.text ? e.text.z : (e.sprite?.z ?? 0);
+    d.obj.zIndex = z;
+    d.obj.alpha = e.text ? e.text.alpha : (e.sprite?.alpha ?? 1);
+
+    if (d.kind === 'text' && e.text) {
+      const t = d.obj as PIXI.Text;
+      if (t.text !== e.text.content) t.text = e.text.content;
+      t.style.fontSize = e.text.size;
+      t.style.fill = e.text.color;
+      t.style.fontWeight = e.text.bold ? '700' : '400';
+      t.anchor.set(e.text.anchorX, e.text.anchorY);
+      t.visible = e.text.content.length > 0;
+    } else if (d.kind === 'sprite' && e.sprite) {
+      const s = d.obj as PIXI.Sprite;
+      s.width = e.sprite.w; s.height = e.sprite.h;
+      s.tint = e.sprite.tint;
+      s.visible = e.sprite.w > 0.5 && e.sprite.h > 0.5;
+    } else if (e.sprite) {
+      // shape: rounded rect / circle
+      const g = d.obj as PIXI.Graphics;
+      const { w, h, tint, radius } = e.sprite;
+      if (w !== d.w || h !== d.h) { // rebuild only when size changes (cheap)
+        g.clear(); d.w = w; d.h = h;
+        if (w > 0.5) {
+          if (radius > 0 && Math.abs(w - h) < 1.5 && radius >= w / 2 - 0.5) {
+            g.circle(0, 0, w / 2).fill(tint);
+          } else if (radius > 0) {
+            g.roundRect(-w / 2, -h / 2, w, h, radius).fill(tint);
+          } else {
+            g.rect(-w / 2, -h / 2, w, h).fill(tint);
+          }
+        }
+      } else {
+        // fast path: rebuild fill if tint changed
+        if (d.obj instanceof PIXI.Graphics && (g as unknown as { _lastTint?: number })._lastTint !== tint) {
+          g.clear(); (g as unknown as { _lastTint?: number })._lastTint = tint;
+          if (w > 0.5) {
+            if (radius > 0 && Math.abs(w - h) < 1.5 && radius >= w / 2 - 0.5) g.circle(0, 0, w / 2).fill(tint);
+            else if (radius > 0) g.roundRect(-w / 2, -h / 2, w, h, radius).fill(tint);
+            else g.rect(-w / 2, -h / 2, w, h).fill(tint);
+          }
+        }
+      }
+      g.visible = w > 0.5 && h > 0.5;
+    }
+  }
+
+  private createDisplay(e: Entity, kind: Display['kind'], tex?: string): Display {
+    if (kind === 'text' && e.text) {
+      const t = new PIXI.Text(e.text.content, {
+        fontFamily: 'DejaVu Sans, sans-serif', fontSize: e.text.size, fill: e.text.color,
+      });
+      t.anchor.set(e.text.anchorX, e.text.anchorY);
+      return { obj: t, kind: 'text' };
+    }
+    if (kind === 'sprite' && tex) {
+      const texture = this.atlas.get(tex)!;
+      const s = new PIXI.Sprite(texture);
+      s.anchor.set(0.5);
+      return { obj: s, kind: 'sprite', tex };
+    }
+    return { obj: new PIXI.Graphics(), kind: 'shape' };
+  }
+
+  screenToWorld(sx: number, sy: number) {
+    return { x: sx, y: sy };
+  }
+}

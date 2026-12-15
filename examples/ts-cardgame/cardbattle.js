@@ -1,0 +1,495 @@
+// Card Battle — the first game built on engine-ts. All game state, layout, drag interaction and
+// animation live here in TypeScript; the engine's Renderer draws entities via PixiJS. No marshal:
+// the same objects that hold state are the ones rendered.
+import { Game, Ease } from './index.js';
+import { sprite, text } from './ecs.js';
+const W = 640, H = 480;
+const HERO_R = 34;
+const LIB = {
+    wolf: { name: 'Wolf', cost: 1, kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f },
+    guard: { name: 'Guard', cost: 2, kind: 'minion', atk: 2, hp: 5, color: 0x9f8a5f },
+    golem: { name: 'Golem', cost: 4, kind: 'minion', atk: 5, hp: 6, color: 0x5f7f9f },
+    dragon: { name: 'Dragon', cost: 7, kind: 'minion', atk: 8, hp: 8, color: 0x9f5f5f },
+    bolt: { name: 'Bolt', cost: 1, kind: 'spell', dmg: 2, color: 0x9f8a5f },
+    fire: { name: 'Fireball', cost: 4, kind: 'spell', dmg: 6, color: 0x9f6f4f },
+    heal: { name: 'Heal', cost: 2, kind: 'spell', heal: 4, color: 0x5f9f7f },
+};
+const DECK_LIST = ['wolf', 'wolf', 'guard', 'guard', 'golem', 'golem', 'dragon', 'bolt', 'bolt', 'fire', 'heal', 'heal'];
+let uid = 1;
+function freshDeck() {
+    return DECK_LIST.map(k => ({ uid: uid++, ...LIB[k] }));
+}
+function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+}
+// ---------- game ----------
+class CardGame {
+    game;
+    player;
+    enemy;
+    turn = 'player';
+    over;
+    T = 0;
+    sel;
+    // drag
+    drag;
+    arrowEnts = [];
+    ghostEnts = [];
+    newGame() {
+        const p = { hp: 30, mana: 1, maxmana: 1, deck: shuffle(freshDeck()), hand: [], board: [] };
+        const e = { hp: 30, mana: 0, maxmana: 0, deck: shuffle(freshDeck()), hand: [], board: [] };
+        for (let i = 0; i < 4; i++) {
+            p.hand.push(p.deck.pop());
+            e.hand.push(e.deck.pop());
+        }
+        this.player = p;
+        this.enemy = e;
+        this.turn = 'player';
+        this.over = undefined;
+        this.sel = undefined;
+        this.drag = undefined;
+    }
+    // ----- layout -----
+    enemyHeroPos() { return { x: W / 2, y: 44 }; }
+    playerHeroPos() { return { x: 58, y: H - 70 }; }
+    handLayout(n) {
+        const HAND_W = 76, gap = 6, L = 118, R = W - 140;
+        const avail = R - L;
+        let cw = HAND_W;
+        if (n * cw + (n - 1) * gap > avail)
+            cw = Math.max(40, (avail - (n - 1) * gap) / n);
+        const total = n * cw + (n - 1) * gap;
+        const sx = L + (avail - total) / 2 + cw / 2;
+        return { cw, sx, gap };
+    }
+    handPos(i, n) {
+        const { cw, sx, gap } = this.handLayout(n);
+        return { x: sx + (i - 1) * (cw + gap), y: H - 72, cw };
+    }
+    boardPos(i, n, side) {
+        const sp = 80, total = (n - 1) * sp;
+        const sx = W / 2 - total / 2;
+        return { x: sx + (i - 1) * sp, y: side === 'player' ? H - 155 : 150 };
+    }
+    enemyTargetAt(x, y) {
+        const h = this.enemyHeroPos();
+        if (Math.hypot(x - h.x, y - h.y) <= HERO_R + 18)
+            return { type: 'hero' };
+        const n = this.enemy.board.length;
+        for (let i = 0; i < n; i++) {
+            const p = this.boardPos(i + 1, n, 'enemy');
+            if (Math.abs(x - p.x) <= 34 && Math.abs(y - p.y) <= 46)
+                return { type: 'minion', idx: i, minion: this.enemy.board[i] };
+        }
+        return undefined;
+    }
+    // ----- model ops -----
+    removeHand(card) { const i = this.player.hand.indexOf(card); if (i >= 0)
+        this.player.hand.splice(i, 1); }
+    playMinion(card) {
+        if (this.player.board.length >= 7)
+            return;
+        this.removeHand(card);
+        this.player.mana -= card.cost;
+        this.player.board.push({ uid: card.uid, name: card.name, atk: card.atk ?? 0, hp: card.hp ?? 0, color: card.color, exhausted: true, born: this.T });
+    }
+    castDamage(card, tx, ty, target) {
+        this.removeHand(card);
+        this.player.mana -= card.cost;
+        const d = card.dmg ?? 0;
+        if (target.type === 'hero') {
+            this.enemy.hp -= d;
+            this.pop(`-${d}`, this.enemyHeroPos().x, 44, 0xffd27a);
+        }
+        else {
+            target.minion.hp -= d;
+            this.pop(`-${d}`, tx, ty, 0xffd27a);
+            if (target.minion.hp <= 0)
+                this.enemy.board = this.enemy.board.filter(m => m !== target.minion);
+        }
+    }
+    castHeal(card) {
+        this.removeHand(card);
+        this.player.mana -= card.cost;
+        this.player.hp = Math.min(30, this.player.hp + (card.heal ?? 0));
+        this.pop(`+${card.heal ?? 0}`, this.playerHeroPos().x, this.playerHeroPos().y, 0x7ee787);
+    }
+    playerAttack(m, target) {
+        if (m.exhausted)
+            return;
+        m.exhausted = true;
+        if (target.type === 'hero') {
+            this.enemy.hp -= m.atk;
+            this.pop(`-${m.atk}`, this.enemyHeroPos().x, 44, 0xff6b6b);
+        }
+        else {
+            const e = target.minion;
+            e.hp -= m.atk;
+            m.hp -= e.atk;
+            const ep = this.boardPos(target.idx + 1, this.enemy.board.length, 'enemy');
+            this.pop(`-${m.atk}`, ep.x, ep.y, 0xff6b6b);
+            if (e.hp <= 0)
+                this.enemy.board = this.enemy.board.filter(x => x !== e);
+            if (m.hp <= 0)
+                this.player.board = this.player.board.filter(x => x !== m);
+        }
+    }
+    endTurn() {
+        if (this.turn !== 'player')
+            return;
+        this.sel = undefined;
+        this.turn = 'enemy';
+        for (const m of this.player.board)
+            m.exhausted = false;
+        this.enemy.maxmana = Math.min(10, this.enemy.maxmana + 1);
+        this.enemy.mana = this.enemy.maxmana;
+        this.drawFrom(this.enemy, 1);
+        const idx = this.enemy.hand.findIndex(c => c.kind === 'minion' && c.cost <= this.enemy.mana);
+        if (idx >= 0 && this.enemy.board.length < 7) {
+            const c = this.enemy.hand.splice(idx, 1)[0];
+            this.enemy.mana -= c.cost;
+            this.enemy.board.push({ uid: c.uid, name: c.name, atk: c.atk ?? 0, hp: c.hp ?? 0, color: c.color, exhausted: true, born: this.T });
+        }
+        for (let i = this.enemy.board.length - 1; i >= 0; i--) {
+            const m = this.enemy.board[i];
+            if (!m.exhausted) {
+                m.exhausted = true;
+                if (this.player.board.length > 0) {
+                    const t = this.player.board[0];
+                    t.hp -= m.atk;
+                    m.hp -= t.atk;
+                    const bp = this.boardPos(1, this.player.board.length, 'player');
+                    this.pop(`-${m.atk}`, bp.x, bp.y, 0xff6b6b);
+                    if (t.hp <= 0)
+                        this.player.board.shift();
+                    if (m.hp <= 0)
+                        this.enemy.board.splice(i, 1);
+                }
+                else {
+                    this.player.hp -= m.atk;
+                    this.pop(`-${m.atk}`, this.playerHeroPos().x, this.playerHeroPos().y, 0xff6b6b);
+                }
+            }
+        }
+        this.player.maxmana = Math.min(10, this.player.maxmana + 1);
+        this.player.mana = this.player.maxmana;
+        this.drawFrom(this.player, 1);
+        this.turn = 'player';
+    }
+    drawFrom(side, n) { for (let i = 0; i < n; i++)
+        if (side.deck.length && side.hand.length < 7)
+            side.hand.push(side.deck.pop()); }
+    // ----- input -----
+    press(x, y) {
+        if (this.over) {
+            this.newGame();
+            return;
+        }
+        if (x >= W - 64 - 58 && x <= W - 64 + 58 && y >= H - 26 - 18 && y <= H - 26 + 18) {
+            this.endTurn();
+            return;
+        }
+        if (this.turn !== 'player')
+            return;
+        if (this.sel) {
+            const t = this.enemyTargetAt(x, y);
+            if (t) {
+                if (this.sel.kind === 'attacker')
+                    this.playerAttack(this.sel.minion, t);
+                else
+                    this.castDamage(this.sel.card, x, y, t);
+                this.sel = undefined;
+                return;
+            }
+        }
+        // hand card?
+        const n = this.player.hand.length;
+        for (let i = 0; i < n; i++) {
+            const p = this.handPos(i + 1, n);
+            if (Math.abs(x - p.x) <= p.cw / 2 && Math.abs(y - p.y) <= 52) {
+                const card = this.player.hand[i];
+                if (card.cost > this.player.mana)
+                    return;
+                this.drag = { kind: 'play', card, ox: x, oy: y };
+                return;
+            }
+        }
+        // own minion? (attacker)
+        const bn = this.player.board.length;
+        for (let i = 0; i < bn; i++) {
+            const p = this.boardPos(i + 1, bn, 'player');
+            if (Math.abs(x - p.x) <= 34 && Math.abs(y - p.y) <= 46) {
+                const m = this.player.board[i];
+                if (!m.exhausted)
+                    this.drag = { kind: 'attack', minion: m, ox: x, oy: y };
+                return;
+            }
+        }
+    }
+    release(x, y, moved) {
+        const d = this.drag;
+        this.drag = undefined;
+        if (!d)
+            return;
+        if (d.kind === 'play') {
+            const card = d.card;
+            if (card.kind === 'spell') {
+                if (card.heal) {
+                    this.castHeal(card);
+                    return;
+                }
+                const t = this.enemyTargetAt(x, y);
+                if (t)
+                    this.castDamage(card, x, y, t);
+                else if (!moved)
+                    this.sel = { kind: 'spell', card };
+                return;
+            }
+            if (!moved || y < H - 150)
+                this.playMinion(card);
+            return;
+        }
+        // attack
+        const t = this.enemyTargetAt(x, y);
+        if (t)
+            this.playerAttack(d.minion, t);
+        else if (!moved)
+            this.sel = { kind: 'attacker', minion: d.minion };
+    }
+    // ----- per-frame render (rebuild lightweight entities each frame is fine at this scale) -----
+    pool = [];
+    pi = 0;
+    next() {
+        let e = this.pool[this.pi];
+        if (!e) {
+            e = this.game.world.spawn();
+            this.pool.push(e);
+        }
+        e.alive = true;
+        e.transform.pos.x = 0;
+        e.transform.pos.y = 0;
+        e.transform.rot = 0;
+        this.pi++;
+        return e;
+    }
+    plate(x, y, w, h, tint, z, radius = 10, alpha = 1) {
+        const e = this.next();
+        e.transform.pos.x = x;
+        e.transform.pos.y = y;
+        e.sprite = sprite({ w, h, tint, radius, alpha, z });
+        e.text = undefined;
+        e.data.hidden = false;
+        return e;
+    }
+    label(x, y, str, size, color, z, alpha = 1, bold = false) {
+        const e = this.next();
+        e.transform.pos.x = x;
+        e.transform.pos.y = y;
+        e.sprite = sprite({ w: 0, h: 0, z });
+        e.text = text(str, { size, color, z, alpha, bold });
+        return e;
+    }
+    seg(x0, y0, x1, y1, color, z, thick = 5, alpha = 0.95) {
+        const dx = x1 - x0, dy = y1 - y0;
+        const len = Math.hypot(dx, dy);
+        if (len < 0.5)
+            return;
+        const e = this.plate((x0 + x1) / 2, (y0 + y1) / 2, len, thick, color, z, 2, alpha);
+        e.transform.rot = Math.atan2(dy, dx);
+    }
+    drawArrow(x0, y0, x1, y1, color) {
+        const dx = x1 - x0, dy = y1 - y0, dist = Math.hypot(dx, dy);
+        if (dist < 6)
+            return;
+        const ux = dx / dist, uy = dy / dist;
+        for (let d = 0; d < dist - 22; d += 20)
+            this.seg(x0 + ux * d, y0 + uy * d, x0 + ux * (d + 11), y0 + uy * (d + 11), color, 240, 5, 0.95);
+        const ang = Math.atan2(dy, dx), hx = x1 - ux * 2, hy = y1 - uy * 2;
+        this.seg(hx, hy, hx - 18 * Math.cos(ang - 0.45), hy - 18 * Math.sin(ang - 0.45), color, 241, 6, 1);
+        this.seg(hx, hy, hx - 18 * Math.cos(ang + 0.45), hy - 18 * Math.sin(ang + 0.45), color, 241, 6, 1);
+    }
+    pops = [];
+    pop(str, x, y, color) { this.pops.push({ x, y, str, color, age: 0 }); }
+    draw(dt) {
+        this.pi = 0;
+        // heroes
+        const h = this.enemyHeroPos();
+        this.plate(h.x, h.y, HERO_R * 2, HERO_R * 2, 0x5a2222, 60, HERO_R);
+        this.label(h.x, h.y, String(this.enemy.hp), 26, 0xffffff, 70, 1, true);
+        this.label(h.x, h.y + HERO_R + 14, 'Enemy', 12, 0xffb0b0, 70);
+        this.label(h.x + HERO_R + 12, h.y - 6, `HP ${this.enemy.hp}`, 13, 0xffc0c0, 70);
+        this.label(h.x + HERO_R + 12, h.y + 10, `Mana ${this.enemy.mana}/${this.enemy.maxmana}`, 13, 0x8ab4ff, 70);
+        const p = this.playerHeroPos();
+        this.plate(p.x, p.y, HERO_R * 2, HERO_R * 2, 0x1d4a2a, 60, HERO_R);
+        this.label(p.x, p.y, String(this.player.hp), 26, 0xffffff, 70, 1, true);
+        this.label(p.x, p.y + HERO_R + 14, 'You', 12, 0xa8ffbf, 70);
+        this.label(p.x + HERO_R + 12, p.y - 6, `HP ${this.player.hp}`, 13, 0x9affb0, 70);
+        this.label(p.x + HERO_R + 12, p.y + 10, `Mana ${this.player.mana}/${this.player.maxmana}`, 13, 0x8ab4ff, 70);
+        const hover = this.drag ? this.enemyTargetAt(this.game.input.pointer.x, this.game.input.pointer.y) : undefined;
+        // enemy minions
+        const en = this.enemy.board.length;
+        this.enemy.board.forEach((m, i) => {
+            const b = this.boardPos(i + 1, en, 'enemy');
+            let a = 1, dy = 0;
+            if (m.born) {
+                const age = this.T - m.born;
+                if (age < 0.22) {
+                    const k = Ease.outQuad(age / 0.22);
+                    a = k;
+                    dy = (1 - k) * -18;
+                }
+                else
+                    m.born = 0;
+            }
+            this.plate(b.x, b.y, 60, 80, m.color, 20, 10, a);
+            if (hover && hover.type === 'minion' && hover.idx === i)
+                this.plate(b.x, b.y, 66, 86, 0xff5555, 21, 12, 0.85);
+            this.label(b.x, b.y - 26 + dy, m.name, 10, 0xffffff, 30, a);
+            this.label(b.x - 18, b.y + 24 + dy, String(m.atk), 14, 0xffe08a, 30, a);
+            this.label(b.x + 18, b.y + 24 + dy, String(m.hp), 14, 0xff9a9a, 30, a);
+        });
+        if (hover && hover.type === 'hero')
+            this.plate(h.x, h.y, HERO_R * 2 + 8, HERO_R * 2 + 8, 0xff5555, 61, HERO_R + 4, 0.8);
+        // player minions
+        const pn = this.player.board.length;
+        this.player.board.forEach((m, i) => {
+            const b = this.boardPos(i + 1, pn, 'player');
+            let a = 1, dy = 0;
+            if (m.born) {
+                const age = this.T - m.born;
+                if (age < 0.25) {
+                    const k = Ease.outQuad(age / 0.25);
+                    a = k;
+                    dy = (1 - k) * -26;
+                }
+                else
+                    m.born = 0;
+            }
+            this.plate(b.x, b.y + dy, 60, 80, m.color, 20, 10, a);
+            if ((this.sel?.kind === 'attacker' && this.sel.minion === m))
+                this.plate(b.x, b.y + dy, 68, 88, 0x7ee787, 21, 12, 0.9);
+            else if (!m.exhausted && this.turn === 'player' && !this.over)
+                this.plate(b.x, b.y + dy, 66, 86, 0x7ee787, 19, 12, 0.5);
+            this.label(b.x, b.y - 26 + dy, m.name, 10, 0xffffff, 30, a);
+            this.label(b.x - 18, b.y + 24 + dy, String(m.atk), 14, 0xffe08a, 30, a);
+            this.label(b.x + 18, b.y + 24 + dy, String(m.hp), 14, 0xff9a9a, 30, a);
+        });
+        // hand
+        const hn = this.player.hand.length;
+        this.player.hand.forEach((c, i) => {
+            const hp = this.handPos(i + 1, hn);
+            const dragging = this.drag?.kind === 'play' && this.drag.card === c;
+            const a = c.cost <= this.player.mana ? 1 : 0.55;
+            const lift = (this.sel?.kind === 'spell' && this.sel.card === c) ? 16 : 0;
+            if (dragging)
+                return; // the dragged card is drawn as the ghost at the pointer
+            this.plate(hp.x, hp.y - lift, hp.cw, 104, c.color, 10, 10, a);
+            this.plate(hp.x - hp.cw / 2 + 6, hp.y - lift - 52 + 6, 22, 22, 0x2f6fd0, 16, 11, a);
+            this.label(hp.x - hp.cw / 2 + 6, hp.y - lift - 52 + 6, String(c.cost), 13, 0xffffff, 17, a, true);
+            this.label(hp.x, hp.y - lift - 34, c.name, 12, 0xffffff, 15, a);
+            if (c.kind === 'spell')
+                this.label(hp.x, hp.y - lift + 30, c.dmg ? `DMG ${c.dmg}` : `HEAL ${c.heal ?? 0}`, 14, c.dmg ? 0xffd27a : 0x9affc0, 15, a);
+            else {
+                this.label(hp.x - 20, hp.y - lift + 34, String(c.atk), 16, 0xffe08a, 15, a);
+                this.label(hp.x + 20, hp.y - lift + 34, String(c.hp), 16, 0xff9a9a, 15, a);
+            }
+        });
+        // end turn button
+        const bt = this.turn === 'player';
+        this.plate(W - 64, H - 26, 116, 36, bt ? 0x1f6feb : 0x25303d, 70, 10, 1);
+        this.label(W - 64, H - 26, bt ? 'End Turn' : 'Enemy...', 14, 0xffffff, 71);
+        // drag ghost + arrow
+        if (this.drag) {
+            const gx = this.game.input.pointer.x, gy = this.game.input.pointer.y;
+            if (this.drag.kind === 'play') {
+                const c = this.drag.card;
+                const col = c.kind === 'minion' ? 0x8effa0 : (hover ? 0xff4d4d : 0x9ad0ff);
+                this.drawArrow(this.drag.ox, this.drag.oy, gx, gy, col);
+                this.plate(gx, gy, 70, 96, c.color, 250, 10, 0.92);
+                this.label(gx, gy - 28, c.name, 12, 0xffffff, 251);
+                if (c.kind === 'spell')
+                    this.label(gx, gy + 28, c.dmg ? `DMG ${c.dmg}` : `HEAL ${c.heal ?? 0}`, 14, c.dmg ? 0xffd27a : 0x9affc0, 251);
+                else {
+                    this.label(gx - 20, gy + 30, String(c.atk), 15, 0xffe08a, 251);
+                    this.label(gx + 20, gy + 30, String(c.hp), 15, 0xff9a9a, 251);
+                }
+            }
+            else {
+                this.drawArrow(this.drag.ox, this.drag.oy, gx, gy, hover ? 0xff4d4d : 0x8effa0);
+            }
+        }
+        // floating numbers
+        for (let i = this.pops.length - 1; i >= 0; i--) {
+            const f = this.pops[i];
+            f.age += dt;
+            const k = f.age / 0.9;
+            if (k >= 1) {
+                this.pops.splice(i, 1);
+                continue;
+            }
+            this.label(f.x, f.y - 30 * k, f.str, 22, f.color, 260, 1 - k, true);
+        }
+        // hide unused pooled entities
+        for (let i = this.pi; i < this.pool.length; i++) {
+            const e = this.pool[i];
+            if (e.sprite) {
+                e.sprite.w = 0;
+                e.sprite.h = 0;
+            }
+            if (e.text)
+                e.text.content = '';
+        }
+        if (this.over) {
+            this.plate(W / 2, H / 2, 300, 120, 0x000000, 300, 16, 0.7);
+            this.label(W / 2, H / 2 - 20, this.over === 'win' ? 'YOU WIN' : 'YOU LOSE', 44, this.over === 'win' ? 0x7ee787 : 0xff7b72, 301, 1, true);
+            this.label(W / 2, H / 2 + 24, '(click to restart)', 14, 0xcccccc, 301);
+        }
+    }
+    update(dt) {
+        this.T += dt;
+        const ptr = this.game.input.pointer;
+        if (ptr.down)
+            this.press(ptr.x, ptr.y);
+        if (ptr.up) {
+            this.release(ptr.x, ptr.y, ptr.dragging);
+            // process the release after computing drag-moved (dragging cleared on endFrame)
+        }
+        if (!this.over) {
+            if (this.enemy.hp <= 0)
+                this.over = 'win';
+            else if (this.player.hp <= 0)
+                this.over = 'lose';
+        }
+        this.draw(dt);
+    }
+}
+// ---------- boot ----------
+async function main() {
+    const game = await Game.create({ width: W, height: H, background: '#0b0e11' });
+    const g = new CardGame();
+    g.game = game;
+    g.newGame();
+    // scale to fit window
+    const wrap = document.getElementById('wrap');
+    game.mount(document.getElementById('stage'));
+    const fit = () => {
+        const k = Math.min(innerWidth / W, innerHeight / H);
+        document.getElementById('stage').style.transform = `scale(${k})`;
+    };
+    addEventListener('resize', fit);
+    fit();
+    game.start({
+        update: (dt) => g.update(dt),
+        hitTest: (x, y) => game.hitTestPoint(x, y),
+    });
+    window.__cardgame = {
+        get state() { return { turn: g.turn, over: g.over, php: g.player.hp, ehp: g.enemy.hp, pmana: g.player.mana, hand: g.player.hand.map(c => c.name), pboard: g.player.board.length, eboard: g.enemy.board.length }; },
+        g,
+    };
+}
+main().catch(err => { console.error(err); document.body.innerHTML = `<pre style="color:#f66;padding:20px">${err}</pre>`; });
+//# sourceMappingURL=cardbattle.js.map

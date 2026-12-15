@@ -82,6 +82,8 @@ pub struct Sprite {
     pub alpha: Scalar,
     /// corner radius for rounded-rect / circle drawing (0 = square). Host draws non-texture plates.
     pub radius: Scalar,
+    /// rotation in radians (applied by the renderer). Used for arrows / spinning props.
+    pub rot: Scalar,
 
 }
 /// A text label (card name, stats, HUD). Rendered by the host via its text backend (PIXI.Text).
@@ -703,7 +705,7 @@ mod tests {
         w.bounds = Some((640.0, 480.0));
         let e = w.spawn();
         w.attach_transform(e, Transform { pos: Vec2::new(10.0, 10.0), vel: Vec2::new(-500.0, -500.0) });
-        w.attach_sprite(e, Sprite { texture: "x".into(), tint: 0, w: 32.0, h: 32.0, frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0 });
+        w.attach_sprite(e, Sprite { texture: "x".into(), tint: 0, w: 32.0, h: 32.0, frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0, rot: 0.0 });
         w.step(1.0);
         let p = w.transform(e).unwrap().pos;
         assert!(p.x >= 16.0 - 0.001 && p.x <= 640.0, "x clamped: {}", p.x);
@@ -754,7 +756,7 @@ mod tests {
         let mut w = World::new();
         let e = w.spawn();
         w.attach_sprite(e, Sprite { texture: "a".into(), tint: 0, w: 16.0, h: 16.0,
-            frame: 0, frames: 4, fps: 10.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0 });
+            frame: 0, frames: 4, fps: 10.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0, rot: 0.0 });
         // 10 fps -> advance one frame every 0.1s
         for _ in 0..10 { w.step(0.1); } // 1.0s -> 10 frames -> wraps to 2 (0..3)
         let f = w.sprite(e).unwrap().frame;
@@ -766,7 +768,7 @@ mod tests {
         let mut w = World::new();
         let e = w.spawn();
         w.attach_sprite(e, Sprite { texture: "a".into(), tint: 0, w: 16.0, h: 16.0,
-            frame: 0, frames: 1, fps: 10.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0 });
+            frame: 0, frames: 1, fps: 10.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0, rot: 0.0 });
         for _ in 0..10 { w.step(0.1); }
         assert_eq!(w.sprite(e).unwrap().frame, 0);
     }
@@ -850,7 +852,7 @@ mod tests {
         let mut w = World::new();
         let e = w.spawn();
         w.attach_transform(e, Transform { pos: Vec2::new(100.0, 100.0), vel: Vec2::new(0.0, 0.0) });
-        w.attach_sprite(e, Sprite { texture: "card".into(), tint: 0, w: 80.0, h: 100.0, frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0 });
+        w.attach_sprite(e, Sprite { texture: "card".into(), tint: 0, w: 80.0, h: 100.0, frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0, rot: 0.0 });
         w.attach_text(e, Text { content: "Fireball".into(), size: 14.0, color: 0xffffff, anchor_x: 0.5, anchor_y: 0.5, z: 1, alpha: 1.0 });
         assert_eq!(w.text(e).unwrap().content, "Fireball");
         // point inside the card sprite AABB hits it
@@ -887,7 +889,7 @@ mod tests {
         let mut w = World::new();
         let e = w.spawn();
         w.attach_sprite(e, Sprite { texture: "card".into(), tint: 0x336699, w: 60.0, h: 60.0,
-            frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 5, alpha: 0.5, radius: 30.0 });
+            frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 5, alpha: 0.5, radius: 30.0, rot: 0.0 });
         let sp = w.sprite(e).unwrap();
         assert_eq!(sp.alpha, 0.5);
         assert_eq!(sp.radius, 30.0);

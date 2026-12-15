@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>easy-engine · Card Battle (TypeScript engine)</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0e11;color:#e6edf3;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+  #wrap{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative;transform-origin:center center}
+  #stage canvas{display:block}
+</style>
+<script type="importmap">{ "imports": { "pixi.js": "./pixi.js" } }</script>
+</head>
+<body>
+  <div id="wrap"><div id="stage"></div></div>
+  <script type="module" src="./index.js"></script>
+</body>
+</html>

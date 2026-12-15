@@ -180,6 +180,7 @@ function frame(now) {
       }
     }
     if (ex.body_alpha) d.disp.alpha = Number(ex.body_alpha(i));
+    if (ex.body_rot) d.disp.rotation = Number(ex.body_rot(i));
     d.disp.x = ex.body_x(i) - (ex.camera_x?ex.camera_x():0); d.disp.y = ex.body_y(i) - (ex.camera_y?ex.camera_y():0);
     d.disp.zIndex = ex.body_z ? ex.body_z(i) : 0;
   }
@@ -265,13 +266,34 @@ async function run() {
   if (srv) connectGame(srv);
   bindInput();
   // pointer: map a click to world coords and push to wasm for hit-testing this frame
-  app.canvas.addEventListener('pointerdown', (ev) => {
+  const toWorld = (ev) => {
     const r = app.canvas.getBoundingClientRect();
-    const wx = (ev.clientX - r.left) * (640 / r.width) + (ex.camera_x ? ex.camera_x() : 0);
-    const wy = (ev.clientY - r.top) * (480 / r.height) + (ex.camera_y ? ex.camera_y() : 0);
-    if (ex.set_pointer) { ex.set_pointer(wx, wy, true, false, true); window.__lastClick = { wx, wy, hit: Number(ex.pointer_hit ? 0 : 0) }; }
+    return [ (ev.clientX - r.left) * (640 / r.width) + (ex.camera_x ? ex.camera_x() : 0),
+             (ev.clientY - r.top) * (480 / r.height) + (ex.camera_y ? ex.camera_y() : 0) ];
+  };
+  let downXY = null;
+  app.canvas.addEventListener('pointerdown', (ev) => {
+    const [wx, wy] = toWorld(ev); downXY = [wx, wy];
+    if (ex.set_pointer) ex.set_pointer(wx, wy, true, false, true);
   });
-  app.canvas.addEventListener('pointerup', () => { if (ex.set_pointer) ex.set_pointer(0,0,false,true,false); });
+  app.canvas.addEventListener('pointermove', (ev) => {
+    if (!ex.set_pointer) return;
+    const [wx, wy] = toWorld(ev);
+    // keep `pressed` true while the button is held so scripts can drag
+    const pressed = downXY !== null;
+    ex.set_pointer(wx, wy, false, false, pressed);
+  });
+  const release = (ev) => {
+    if (!ex.set_pointer) return;
+    let wx, wy;
+    if (ev && ev.clientX !== undefined) { [wx, wy] = toWorld(ev); }
+    else if (downXY) { [wx, wy] = downXY; } else { wx = wy = 0; }
+    ex.set_pointer(wx, wy, false, true, false);
+    downXY = null;
+  };
+  app.canvas.addEventListener('pointerup', release);
+  app.canvas.addEventListener('pointerupoutside', release);
+  app.canvas.addEventListener('pointercancel', release);
   document.getElementById('again').addEventListener('click', restart);
   loadScene();
   hud();

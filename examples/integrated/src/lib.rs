@@ -132,7 +132,7 @@ fn make_lua() -> Lua {
                 sp.texture = tex; sp.w = w_ as f32; sp.h = h_ as f32;
             } else {
                 w.attach_sprite(e, Sprite { texture: tex, tint: 0xffffff, w: w_ as f32, h: h_ as f32,
-                    frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0 });
+                    frame: 0, frames: 0, fps: 0.0, frame_time: 0.0, z: 0, alpha: 1.0, radius: 0.0, rot: 0.0 });
             }
         });
         Ok(())
@@ -143,6 +143,10 @@ fn make_lua() -> Lua {
     }).unwrap());
     let _ = lua.globals().set("set_z", lua.create_function(|_, (e, z): (u32, i32)| {
         with_world(|w| { if let Some(sp) = w.sprite_mut(e) { sp.z = z; } });
+        Ok(())
+    }).unwrap());
+    let _ = lua.globals().set("set_rot", lua.create_function(|_, (e, r): (u32, f64)| {
+        with_world(|w| { if let Some(sp) = w.sprite_mut(e) { sp.rot = r as f32; } });
         Ok(())
     }).unwrap());
     let _ = lua.globals().set("set_alpha", lua.create_function(|_, (e, a): (u32, f64)| {
@@ -194,6 +198,8 @@ fn make_lua() -> Lua {
     let _ = lua.globals().set("pointer_x", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.x as f64))).unwrap());
     let _ = lua.globals().set("pointer_y", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.y as f64))).unwrap());
     let _ = lua.globals().set("pointer_down", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.down))).unwrap());
+    let _ = lua.globals().set("pointer_up", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.up))).unwrap());
+    let _ = lua.globals().set("pointer_pressed", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.pressed))).unwrap());
     let _ = lua.globals().set("pointer_hit", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.hit))).unwrap());
     let _ = lua.globals().set("pointer_over", lua.create_function(|_, ()| Ok(with_world(|w| w.pointer.over))).unwrap());
     let _ = lua.globals().set("data_set", lua.create_function(|_, (k, v): (String, String)| {
@@ -426,7 +432,7 @@ pub extern "C" fn load_scene_json(p: *const u8, len: usize) -> i64 {
             let z = s.get("z").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             let alpha = s.get("alpha").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
             let radius = s.get("radius").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-            with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0, frames, fps, frame_time: 0.0, z, alpha, radius }));
+            with_world(|w| w.attach_sprite(e, Sprite { texture, tint, w: sw, h: sh, frame: 0, frames, fps, frame_time: 0.0, z, alpha, radius, rot: 0.0 }));
         }
         if let Some(tx) = comps.get("Text").and_then(|v| v.as_object()) {
             let content = tx.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -858,12 +864,18 @@ pub extern "C" fn tilemap_at(i: usize, cx: u32, cy: u32) -> u32 { tm(i, |t| t.ti
 #[no_mangle]
 pub extern "C" fn set_pointer(x: f32, y: f32, down: bool, up: bool, pressed: bool) {
     with_world(|w| {
-        w.pointer.x = x; w.pointer.y = y; w.pointer.down = down; w.pointer.up = up; w.pointer.pressed = pressed;
+        // x/y always update (needed for drag). down/up are one-shot edges the engine consumes in tick().
+        w.pointer.x = x; w.pointer.y = y; w.pointer.pressed = pressed;
+        if down { w.pointer.down = true; }
+        if up { w.pointer.up = true; }
         let hit = w.hit_test(x, y).unwrap_or(u32::MAX);
         w.pointer.over = hit;
         if down { w.pointer.hit = hit; }
     });
 }
+/// Drag helpers for JS: current pointer still-pressed state, and the entity hit at press.
+#[no_mangle]
+pub extern "C" fn pointer_pressed() -> u32 { with_world(|w| if w.pointer.pressed { 1 } else { 0 }) }
 /// Copy entity i's text content into the shared buffer; returns length (0 = no text).
 #[no_mangle]
 pub extern "C" fn text_of(i: usize) -> usize {
@@ -914,3 +926,6 @@ pub extern "C" fn body_alpha(i: usize) -> f32 { with_world(|w| w.sprite(i as u32
 pub extern "C" fn body_radius(i: usize) -> f32 { with_world(|w| w.sprite(i as u32).map(|s| s.radius)).unwrap_or(0.0) }
 #[no_mangle]
 pub extern "C" fn text_alpha(i: usize) -> f32 { with_world(|w| w.text(i as u32).map(|t| t.alpha)).unwrap_or(1.0) }
+
+#[no_mangle]
+pub extern "C" fn body_rot(i: usize) -> f32 { with_world(|w| w.sprite(i as u32).map(|s| s.rot)).unwrap_or(0.0) }
