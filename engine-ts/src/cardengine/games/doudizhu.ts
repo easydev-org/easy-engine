@@ -52,6 +52,48 @@ export function classify(vals: number[]): Play | null {
   if (n >= 5 && maxCount === 1 && vals[n - 1]! <= 14 && vals[n - 1]! - vals[0]! === n - 1) return { type: 'straight', rank: vals[n - 1]!, len: n, size: n };
   // pair straight (>=3 consecutive pairs)
   if (n >= 6 && n % 2 === 0 && groups.every((x) => x[1] === 2) && groups[groups.length - 1]![0] <= 14 && groups[groups.length - 1]![0] - groups[0]![0] === groups.length - 1) return { type: 'pairstraight', rank: groups[groups.length - 1]![0], len: groups.length, size: n };
+  // four-with-two: four of a kind + 2 singles (n=6) or + 2 pairs (n=8)
+  const quad = groups.find((x) => x[1] === 4);
+  if (quad) {
+    const rest = vals.filter((v) => v !== quad[0]);
+    if (n === 6 && rest.length === 2) return { type: 'four2single', rank: quad[0], len: 1, size: 6 };
+    if (n === 8 && rest.length === 4 && rest.filter((v) => v === rest[0]).length === 2 && rest.filter((v) => v === rest[2]).length === 2) {
+      // two distinct pairs
+      const rc = new Map<number, number>(); for (const v of rest) rc.set(v, (rc.get(v) ?? 0) + 1);
+      if (rc.size === 2 && [...rc.values()].every((c) => c === 2)) return { type: 'four2pair', rank: quad[0], len: 1, size: 8 };
+    }
+  }
+  // airplane: 2+ consecutive triples (no 2/小王/大王), optionally with wings (n extra singles/pairs)
+  const triples = groups.filter((x) => x[1] >= 3).map((x) => x[0]).sort((a, b) => a - b);
+  // find longest run of consecutive triples with rank <= 14
+  let bestRun: number[] = [];
+  let run: number[] = [];
+  for (const t of triples) {
+    if (t > 14) { run = []; continue; }
+    if (run.length && t === run[run.length - 1]! + 1) run.push(t); else run = [t];
+    if (run.length > bestRun.length) bestRun = [...run];
+  }
+  if (bestRun.length >= 2) {
+    const core = bestRun.length * 3;
+    // pure airplane (all cards are the triples)
+    if (n === core) return { type: 'airplane', rank: bestRun[bestRun.length - 1]!, len: bestRun.length, size: n };
+    // airplane + single wings (one per triple)
+    if (n === core + bestRun.length) {
+      const wingCount = n - core; const used = new Map<number, number>();
+      for (const t of bestRun) used.set(t, 3);
+      let ok = true; for (const v of vals) { const u = used.get(v) ?? 0; if (u < 3) { /* wing */ } }
+      void wingCount; void ok;
+      // wings are exactly the cards not among the triple ranks
+      const wingCards = vals.filter((v) => !bestRun.includes(v));
+      if (wingCards.length === bestRun.length) return { type: 'airplane1', rank: bestRun[bestRun.length - 1]!, len: bestRun.length, size: n };
+    }
+    // airplane + pair wings (n === core + bestRun.length*2)
+    if (n === core + bestRun.length * 2) {
+      const wingCards = vals.filter((v) => !bestRun.includes(v));
+      const wc = new Map<number, number>(); for (const v of wingCards) wc.set(v, (wc.get(v) ?? 0) + 1);
+      if (wingCards.length === bestRun.length * 2 && [...wc.values()].every((c) => c === 2)) return { type: 'airplane2', rank: bestRun[bestRun.length - 1]!, len: bestRun.length, size: n };
+    }
+  }
   return null;
 }
 export function beats(play: Play, last: Play): boolean {
