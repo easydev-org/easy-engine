@@ -1,7 +1,7 @@
 import { newGame, area, inArea, resolveTarget, entity, hero as heroEnt, randInt } from './state.js';
-import { register, perform, applyEffects } from './effects.js';
+import { register, perform, applyEffects, pass as passFn } from './effects.js';
 import { resolveEffect } from './resolution.js';
-import { registerAbility, markAbility } from './persist.js';
+import { registerAbility, markAbility, registerFactory, snapshot, restore as restoreSnapshot } from './persist.js';
 // ---------------------------------------------------------------------------------------------------
 // Areas / stats / card library
 // ---------------------------------------------------------------------------------------------------
@@ -366,4 +366,67 @@ export function checkWin(state) {
 }
 // Convenience: a public act() that matches the default ruleset's shape.
 export function act(state, action) { return perform(state, action); }
+export function viewOf(g, seat) {
+    const players = g.players.map((p) => {
+        const h = g.entities.get(p.hero);
+        const hand = (p.areas.hand?.items ?? []).map((id) => g.entities.get(id));
+        return {
+            seat: p.id, name: h.name, identity: String(h.data.identity ?? ''),
+            hp: Math.max(0, (h.stats.maxHp ?? 4) + (h.mods?.maxHp ?? 0) - (h.damage ?? 0)),
+            maxHp: (h.stats.maxHp ?? 4) + (h.mods?.maxHp ?? 0),
+            alive: h.area === 'hero', isLord: h.data.identity === 'lord',
+            equip: (p.areas.equip?.items ?? []).map((id) => { const e = g.entities.get(id); return { uid: e.id, name: e.name, slot: String(e.data.slot ?? '') }; }),
+            handCount: hand.length,
+            hand: p.id === seat ? hand.map((c) => ({ uid: c.id, name: c.name, kind: String(c.data.kind ?? ''), suit: String(c.data.suit ?? ''), rank: Number(c.data.rank ?? 0) })) : [],
+        };
+    });
+    return {
+        turn: { active: g.turn.active, number: g.turn.number, phase: g.turn.phase }, seat, players,
+        over: g.over ?? null,
+        prompt: g.prompt ? { yours: g.prompt.player === seat, player: g.prompt.player, reason: g.prompt.reason, allow: g.prompt.allow ?? null, onPassCount: g.prompt.onPass ? g.prompt.onPass.length : 0 } : null,
+        dying: g.dying ? { entity: g.dying.entity, seat: g.entities.get(g.dying.entity)?.owner ?? -1 } : null,
+        deckCount: g.players[seat]?.areas.deck?.items.length ?? 0,
+    };
+}
+// register a named factory so a replay that carries only {seed} can rebuild the start.
+registerFactory('sanguosha', () => createSanguosha({ seed: 1 }));
+/** Record a fresh, empty 三国杀 replay anchored at a seed (or a snapshot for mid-game start). */
+export function newSGReplay(seed, base) {
+    return { kind: 'sanguosha-replay', version: 1, seed, ...(base ? { base } : {}), actions: [] };
+}
+/** Start a replay from the CURRENT game state (snapshot as base) — e.g. "record from here". */
+export function recordFrom(state, seed = 1) {
+    return newSGReplay(seed, snapshot(state));
+}
+/** Rebuild a game from a replay file's base (or seed), then apply the logged actions in order. */
+export function playReplay(file, stopAt) {
+    let g;
+    if (file.base) {
+        // restore via persist (lazy import avoided: use the public restore through index is circular here,
+        // so we rebuild from the factory with the same construction then re-apply — but a base snapshot is
+        // exact, so we use persist.restore through a direct import below).
+        g = restoreSnapshot(file.base);
+    }
+    else {
+        g = createSanguosha({ seed: file.seed });
+    }
+    const n = stopAt === undefined ? file.actions.length : Math.min(stopAt, file.actions.length);
+    for (let i = 0; i < n; i++) {
+        const { seat, action } = file.actions[i];
+        if (action.type === 'end') {
+            if (g.turn.active === seat)
+                sgEndTurn(g);
+            continue;
+        }
+        if (action.type === 'pass') {
+            if (g.prompt)
+                passFn(g, g.prompt.player);
+            continue;
+        }
+        const ent = g.entities.get(action.actor);
+        const player = ent ? ent.owner : seat;
+        perform(g, { ...action, player });
+    }
+    return g;
+}
 //# sourceMappingURL=sanguosha.js.map

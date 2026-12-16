@@ -215,6 +215,23 @@ async function driveSanguosha(page, errors, tag) {
   if (errors.length) console.error('   errors:', errors.slice(0, 5));
 }
 
+async function driveReplay(page, errors, tag) {
+  await page.waitForFunction(() => window.__replay && window.__replay.maxStep > 0, null, { timeout: 10000 });
+  const info = await page.evaluate(() => ({ max: window.__replay.maxStep, seats: window.__replay.seats }));
+  ok(info.max > 0, `${tag} replay loaded with ${info.max} steps`);
+  ok(info.seats === 4, `${tag} 4 seats rendered in the replay`);
+  // step through: go to start, then forward, and observe the turn/step change
+  const atStart = await page.evaluate(() => { window.__replay.setStep(0); return window.__replay.step; });
+  ok(atStart === 0, `${tag} scrub to start yields step 0`);
+  const turnAtStart = await page.evaluate(() => window.__replay.view.turn.number);
+  await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__replay.next(); });
+  const after = await page.evaluate(() => ({ step: window.__replay.step, turn: window.__replay.view.turn.number }));
+  ok(after.step === 3, `${tag} stepping forward advances the replay (step ${after.step})`);
+  ok(after.turn >= turnAtStart, `${tag} game state evolves over the replay (turn ${turnAtStart} -> ${after.turn})`);
+  ok(errors.length === 0, `${tag} no console/page errors (${errors.length})`);
+  if (errors.length) console.error('   errors:', errors.slice(0, 5));
+}
+
 async function driveRoundTrip(browser, base, editorPath, playerPath, tag) {
   const edDemo = await loadDemo(browser, base, editorPath, '__editor');
   await edDemo.page.waitForFunction(() => window.__editor && window.__editor.count > 0, null, { timeout: 8000 });
@@ -252,6 +269,14 @@ async function main() {
       console.log('\n[ts-sanguosha]');
       const { page, errors } = await loadDemo(browser, base, 'ts-sanguosha/sanguosha.html', '__sg');
       await driveSanguosha(page, errors, '[sg]');
+      await page.close();
+    }
+
+    // ---- 三国杀 replay viewer: load a replay file, scrub through it ----
+    {
+      console.log('\n[ts-replay]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-replay/replay-viewer.html', '__replay');
+      await driveReplay(page, errors, '[replay]');
       await page.close();
     }
 

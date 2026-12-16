@@ -14,56 +14,32 @@ import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
 import http from 'node:http';
 import {
-  createSanguosha, sgEndTurn, act, type SGOpts,
+  createSanguosha, sgEndTurn, act, viewOf, newSGReplay, playReplay, type SGOpts, type SGReplayFile,
 } from '../cardengine/sanguosha.js';
 import { perform, pass } from '../cardengine/effects.js';
-import type { GameState, PlayerId, Target } from '../cardengine/core.js';
+import { snapshot, restore, type SerializedGame } from '../cardengine/persist.js';
+import type { GameState, PlayerId, Target, Action } from '../cardengine/core.js';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const NUM_SEATS = 4;
-
-/** A serializable per-seat view of the game (the requesting seat sees its own hand; others show counts). */
-function view(g: GameState, seat: PlayerId) {
-  const players = g.players.map((p) => {
-    const h = g.entities.get(p.hero)!;
-    const hand = (p.areas.hand?.items ?? []).map((id) => g.entities.get(id)!);
-    return {
-      seat: p.id,
-      name: h.name,
-      identity: String(h.data.identity ?? ''),
-      hp: Math.max(0, (h.stats.maxHp ?? 4) + (h.mods?.maxHp ?? 0) - (h.damage ?? 0)),
-      maxHp: (h.stats.maxHp ?? 4) + (h.mods?.maxHp ?? 0),
-      alive: h.area === 'hero',
-      isLord: h.data.identity === 'lord',
-      equip: (p.areas.equip?.items ?? []).map((id) => {
-        const e = g.entities.get(id)!;
-        return { uid: e.id, name: e.name, slot: String(e.data.slot ?? '') };
-      }),
-      handCount: hand.length,
-      // your own hand is visible; others are just a count
-      hand: p.id === seat ? hand.map((c) => ({ uid: c.id, name: c.name, kind: String(c.data.kind ?? ''), suit: String(c.data.suit ?? ''), rank: Number(c.data.rank ?? 0) })) : [],
-    };
-  });
-  return {
-    turn: { active: g.turn.active, number: g.turn.number, phase: g.turn.phase },
-    seat,
-    players,
-    over: g.over ?? null,
-    // the open response window, if it's yours
-    prompt: g.prompt ? { yours: g.prompt.player === seat, player: g.prompt.player, reason: g.prompt.reason, allow: g.prompt.allow ?? null, onPassCount: g.prompt.onPass ? g.prompt.onPass.length : 0 } : null,
-    dying: g.dying ? { entity: g.dying.entity, seat: g.entities.get(g.dying.entity)?.owner ?? -1 } : null,
-    deckCount: g.players[seat]?.areas.deck?.items.length ?? 0,
-  };
-}
+const SNAP_DIR = process.env.SG_SNAP_DIR || '/tmp/sanguosha-rooms';
+function snapPath(room: string) { return path.join(SNAP_DIR, encodeURIComponent(room) + '.json'); }
 
 export function createSGMatch(opts: SGOpts = {}) {
   let g = createSanguosha(opts);
+  // a replay log from the start (seed + actions) so a finished/ongoing match can be exported & replayed
+  const replay: SGReplayFile = newSGReplay(opts.seed ?? 1);
+  const recordAction = (seat: PlayerId, a: Action | { type: 'end' }) => { replay.actions.push({ seat, action: a }); };
 
   function apply(msg: { type?: string; action?: { type: string; actor: number; target?: Target; choice?: number } }): string | undefined {
     if (msg.type === 'restart') { g = createSanguosha(opts); return undefined; }
     if (g.over) return 'game over';
     if (msg.type === 'pass') {
       if (!g.prompt) return 'no window';
-      const r = pass(g, g.prompt.player);
+      const who = g.prompt.player;
+      const r = pass(g, who);
+      if (r.ok) recordAction(who, { type: 'pass' } as unknown as Action);
       return r.ok ? undefined : r.reason;
     }
     if (msg.type === 'act' && msg.action) {
@@ -71,11 +47,14 @@ export function createSGMatch(opts: SGOpts = {}) {
       // a performer's identity is decided by the server from the actor's owner (never the client)
       const actorEnt = g.entities.get(a.actor);
       if (!actorEnt) return 'no such actor';
-      const res = perform(g, { type: a.type, actor: a.actor, player: actorEnt.owner, ...(a.target ? { target: a.target } : {}), ...(a.choice !== undefined ? { choice: a.choice } : {}) });
+      const action: Action = { type: a.type, actor: a.actor, player: actorEnt.owner, ...(a.target ? { target: a.target } : {}), ...(a.choice !== undefined ? { choice: a.choice } : {}) };
+      const res = perform(g, action);
+      if (res.ok) recordAction(actorEnt.owner, action);
       return res.ok ? undefined : res.reason;
     }
     if (msg.type === 'end') {
       if (g.turn.active !== (msg as { seat?: PlayerId }).seat) return 'not your turn';
+      recordAction(g.turn.active, { type: 'end' });
       sgEndTurn(g);
       return undefined;
     }
@@ -84,10 +63,24 @@ export function createSGMatch(opts: SGOpts = {}) {
 
   return {
     apply,
-    snap(seat: PlayerId) { return { type: 'state', ...view(g, seat) }; },
+    snap(seat: PlayerId) { return { type: 'state', ...viewOf(g, seat) }; },
+    /** serialize the match (game state + replay log) for disk persistence */
+    toJSON() { return { state: snapshot(g), replay }; },
+    /** replace the live game with a restored snapshot (used when loading a room from disk) */
+    restoreTo(state: SerializedGame) { g = restore(state); },
+    replaceReplay(log: SGReplayFile) { replay.actions = log.actions.slice(); },
     get state() { return g; },
     get over() { return g.over; },
+    get replayFile() { return replay; },
   };
+}
+
+/** Rebuild a match from a persisted {state, replay} pair (server restart / room reload). */
+export function matchFromJSON(data: { state: SerializedGame; replay: SGReplayFile }): SGMatch {
+  const m = createSGMatch({ seed: data.replay.seed });
+  m.restoreTo(data.state);
+  m.replaceReplay(data.replay);
+  return m;
 }
 export type SGMatch = ReturnType<typeof createSGMatch>;
 
@@ -123,7 +116,16 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
       if (msg.type === 'join') {
         const name = (msg.room || 'default').slice(0, 32);
         let r = rooms.get(name);
-        if (!r) { r = { name, match: createSGMatch(), seats: new Array(NUM_SEATS).fill(undefined), reserved: new Array(NUM_SEATS).fill(undefined) }; rooms.set(name, r); }
+        if (!r) {
+          // try to restore the room from a disk snapshot (survives server restarts)
+          let match = createSGMatch();
+          try {
+            const file = snapPath(name);
+            if (fs.existsSync(file)) match = matchFromJSON(JSON.parse(fs.readFileSync(file, 'utf8')));
+          } catch { /* corrupt snapshot -> fresh match */ }
+          r = { name, match, seats: new Array(NUM_SEATS).fill(undefined), reserved: new Array(NUM_SEATS).fill(undefined) };
+          rooms.set(name, r);
+        }
         const now = Date.now();
         for (let i = 0; i < NUM_SEATS; i++) { const rv = r.reserved[i]; if (rv && rv.until < now) r.reserved[i] = undefined; }
         // reconnect: reclaim a reserved seat by token
@@ -162,8 +164,24 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
     });
   });
 
+  // periodic snapshot: persist every room so a restart can restore them. A room with nobody connected
+  // and expired reservations is deleted (no stale files).
+  const saveAll = () => {
+    try { fs.mkdirSync(SNAP_DIR, { recursive: true }); } catch { /* ignore */ }
+    for (const r of rooms.values()) {
+      if (occupants(r) === 0 && r.reserved.every((rv) => !rv || rv.until < Date.now())) {
+        try { fs.unlinkSync(snapPath(r.name)); } catch { /* ignore */ }
+        rooms.delete(r.name);
+        continue;
+      }
+      try { fs.writeFileSync(snapPath(r.name), JSON.stringify(r.match.toJSON())); } catch { /* ignore */ }
+    }
+  };
+  const timer = setInterval(saveAll, Number(process.env.SG_SNAP_MS) || 5000);
+  timer.unref?.();
+
   server.listen(port, '0.0.0.0', () => console.log('sanguosha server on :' + port));
-  return { server, wss, rooms };
+  return { server, wss, rooms, saveAll };
 }
 
 const isMain = typeof process !== 'undefined' && !!process.argv[1] && /(^|\/)ss-server\.(js|cjs|ts)$/.test(process.argv[1]);

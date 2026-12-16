@@ -13,9 +13,9 @@ import {
   type Effect, type Action, type ActionResult, type Entity,
 } from './core.js';
 import { newGame, area, inArea, areaHasRoom, resolveTarget, entity, hero as heroEnt, randInt } from './state.js';
-import { register, perform, applyEffects } from './effects.js';
+import { register, perform, applyEffects, pass as passFn } from './effects.js';
 import { resolveEffect } from './resolution.js';
-import { registerAbility, markAbility } from './persist.js';
+import { registerAbility, markAbility, registerFactory, snapshot, restore as restoreSnapshot, type SerializedGame } from './persist.js';
 
 // ---------------------------------------------------------------------------------------------------
 // Areas / stats / card library
@@ -395,3 +395,94 @@ export function checkWin(state: GameState): void {
 
 // Convenience: a public act() that matches the default ruleset's shape.
 export function act(state: GameState, action: Action): ActionResult { return perform(state, action); }
+
+// ---------------------------------------------------------------------------------------------------
+// Shared view projection: the ONE place that decides what a seat may see. Used by the server, the
+// local UI, and the replay viewer so they can never drift.
+// ---------------------------------------------------------------------------------------------------
+export interface SGSeatView {
+  seat: number; name: string; identity: string; hp: number; maxHp: number; alive: boolean; isLord: boolean;
+  equip: { uid: number; name: string; slot: string }[];
+  handCount: number;
+  hand: { uid: number; name: string; kind: string; suit: string; rank: number }[];
+}
+export interface SGView {
+  turn: { active: number; number: number; phase: string };
+  seat: number;
+  players: SGSeatView[];
+  over: { winner: number | 'draw' } | null;
+  prompt: { yours: boolean; player: number; reason: string; allow: string[] | null; onPassCount: number } | null;
+  dying: { entity: number; seat: number } | null;
+  deckCount: number;
+}
+
+export function viewOf(g: GameState, seat: PlayerId): SGView {
+  const players: SGSeatView[] = g.players.map((p) => {
+    const h = g.entities.get(p.hero)!;
+    const hand = (p.areas.hand?.items ?? []).map((id) => g.entities.get(id)!);
+    return {
+      seat: p.id, name: h.name, identity: String(h.data.identity ?? ''),
+      hp: Math.max(0, (h.stats.maxHp ?? 4) + (h.mods?.maxHp ?? 0) - (h.damage ?? 0)),
+      maxHp: (h.stats.maxHp ?? 4) + (h.mods?.maxHp ?? 0),
+      alive: h.area === 'hero', isLord: h.data.identity === 'lord',
+      equip: (p.areas.equip?.items ?? []).map((id) => { const e = g.entities.get(id)!; return { uid: e.id, name: e.name, slot: String(e.data.slot ?? '') }; }),
+      handCount: hand.length,
+      hand: p.id === seat ? hand.map((c) => ({ uid: c.id, name: c.name, kind: String(c.data.kind ?? ''), suit: String(c.data.suit ?? ''), rank: Number(c.data.rank ?? 0) })) : [],
+    };
+  });
+  return {
+    turn: { active: g.turn.active, number: g.turn.number, phase: g.turn.phase }, seat, players,
+    over: (g.over as { winner: number | 'draw' } | undefined) ?? null,
+    prompt: g.prompt ? { yours: g.prompt.player === seat, player: g.prompt.player, reason: g.prompt.reason, allow: g.prompt.allow ?? null, onPassCount: g.prompt.onPass ? g.prompt.onPass.length : 0 } : null,
+    dying: g.dying ? { entity: g.dying.entity, seat: g.entities.get(g.dying.entity)?.owner ?? -1 } : null,
+    deckCount: g.players[seat]?.areas.deck?.items.length ?? 0,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Replay support: a self-describing 三国杀 save file (seed + actions) that the viewer can play back.
+// ---------------------------------------------------------------------------------------------------
+export interface SGReplayFile {
+  kind: 'sanguosha-replay'; version: 1;
+  seed: number;
+  /** optional base snapshot (lets a replay start mid-game / from any saved moment) */
+  base?: SerializedGame;
+  /** ordered (seat, action) log; `end` = end-turn, otherwise a normal Action */
+  actions: { seat: PlayerId; action: Action | { type: 'end' } }[];
+}
+
+// register a named factory so a replay that carries only {seed} can rebuild the start.
+registerFactory('sanguosha', () => createSanguosha({ seed: 1 }));
+
+/** Record a fresh, empty 三国杀 replay anchored at a seed (or a snapshot for mid-game start). */
+export function newSGReplay(seed: number, base?: SerializedGame): SGReplayFile {
+  return { kind: 'sanguosha-replay', version: 1, seed, ...(base ? { base } : {}), actions: [] };
+}
+
+/** Start a replay from the CURRENT game state (snapshot as base) — e.g. "record from here". */
+export function recordFrom(state: GameState, seed = 1): SGReplayFile {
+  return newSGReplay(seed, snapshot(state));
+}
+
+/** Rebuild a game from a replay file's base (or seed), then apply the logged actions in order. */
+export function playReplay(file: SGReplayFile, stopAt?: number): GameState {
+  let g: GameState;
+  if (file.base) {
+    // restore via persist (lazy import avoided: use the public restore through index is circular here,
+    // so we rebuild from the factory with the same construction then re-apply — but a base snapshot is
+    // exact, so we use persist.restore through a direct import below).
+    g = restoreSnapshot(file.base);
+  } else {
+    g = createSanguosha({ seed: file.seed });
+  }
+  const n = stopAt === undefined ? file.actions.length : Math.min(stopAt, file.actions.length);
+  for (let i = 0; i < n; i++) {
+    const { seat, action } = file.actions[i]!;
+    if (action.type === 'end') { if (g.turn.active === seat) sgEndTurn(g); continue; }
+    if (action.type === 'pass') { if (g.prompt) passFn(g, g.prompt.player); continue; }
+    const ent = g.entities.get((action as Action).actor);
+    const player = ent ? ent.owner : seat;
+    perform(g, { ...(action as Action), player });
+  }
+  return g;
+}
