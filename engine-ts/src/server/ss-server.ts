@@ -26,6 +26,40 @@ const NUM_SEATS = 4;
 const SNAP_DIR = process.env.SG_SNAP_DIR || '/tmp/sanguosha-rooms';
 function snapPath(room: string) { return path.join(SNAP_DIR, encodeURIComponent(room) + '.json'); }
 
+// ---------------------------------------------------------------------------------------------------
+// Structured logging (one JSON line per event) + a short request id per inbound message.
+// SG_LOG=off silences it; SG_LOG=pretty prints a compact human form instead of JSON.
+// ---------------------------------------------------------------------------------------------------
+const LOG_MODE = process.env.SG_LOG || 'json';
+let reqCounter = 0;
+function newReqId() { return (++reqCounter).toString(36) + '-' + Date.now().toString(36); }
+function logEvent(level: 'info' | 'warn' | 'error', event: string, fields: Record<string, unknown> = {}) {
+  if (LOG_MODE === 'off') return;
+  const rec = { t: new Date().toISOString(), level, event, ...fields };
+  if (LOG_MODE === 'pretty') {
+    const { t, level: lv, event: ev, ...rest } = rec;
+    // eslint-disable-next-line no-console
+    console.log(`${t} ${lv.toUpperCase()} ${ev} ${JSON.stringify(rest)}`);
+  } else {
+    // eslint-disable-next-line no-console
+    console.log(JSON.stringify(rec));
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Per-room resource limits (guards against pathological/abusive rooms).
+// ---------------------------------------------------------------------------------------------------
+const limits = {
+  maxActions: Number(process.env.SG_MAX_ACTIONS) || 5000, // replay log cap per room
+  maxRooms: Number(process.env.SG_MAX_ROOMS) || 2000,     // total rooms cap
+};
+/** adjust resource limits at runtime (tests, ops tuning); omitted fields are unchanged. */
+export function setLimits(next: { maxActions?: number; maxRooms?: number }) {
+  if (next.maxActions !== undefined) limits.maxActions = next.maxActions;
+  if (next.maxRooms !== undefined) limits.maxRooms = next.maxRooms;
+}
+class LimitError extends Error {}
+
 export function createSGMatch(opts: SGOpts = {}) {
   let g = createSanguosha(opts);
   /** bumps on every accepted action; lets a reconnecting client know whether it is up to date */
@@ -34,10 +68,17 @@ export function createSGMatch(opts: SGOpts = {}) {
   let lastAction: { seat: PlayerId; action: Action | { type: 'end' } | { type: 'pass' } } | undefined;
   // a replay log from the start (seed + actions) so a finished/ongoing match can be exported & replayed
   const replay: SGReplayFile = newSGReplay(opts.seed ?? 1);
-  const recordAction = (seat: PlayerId, a: Action | { type: 'end' }) => { replay.actions.push({ seat, action: a }); };
+  const recordAction = (seat: PlayerId, a: Action | { type: 'end' }) => {
+    if (replay.actions.length >= limits.maxActions) throw new LimitError('room action limit reached');
+    replay.actions.push({ seat, action: a });
+  };
 
   function apply(msg: { type?: string; action?: { type: string; actor: number; target?: Target; choice?: number } }): string | undefined {
-    if (msg.type === 'restart') { g = createSanguosha(opts); return undefined; }
+    try { return applyInner(msg); }
+    catch (e) { if (e instanceof LimitError) return e.message; throw e; }
+  }
+  function applyInner(msg: { type?: string; action?: { type: string; actor: number; target?: Target; choice?: number } }): string | undefined {
+    if (msg.type === 'restart') { g = createSanguosha(opts); replay.actions.length = 0; seq = 0; return undefined; }
     if (g.over) return 'game over';
     if (msg.type === 'pass') {
       if (!g.prompt) return 'no window';
@@ -189,14 +230,20 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
     const conn = sock as unknown as { isAlive?: boolean; lastAck?: number; deltaClient?: boolean; lastAckAt?: number };
     conn.isAlive = true; conn.lastAck = -1; conn.deltaClient = false; conn.lastAckAt = 0;
     sock.on('pong', () => { conn.isAlive = true; });
+    logEvent('info', 'conn.open', { connections: wss.clients.size });
 
     sock.on('message', (buf) => {
+      const reqId = newReqId();
+      (conn as { reqId?: string }).reqId = reqId;
       let msg: { type?: string; room?: string; token?: string; action?: { type: string; actor: number; target?: Target; choice?: number } };
-      try { msg = JSON.parse(buf.toString()); } catch { sock.send(JSON.stringify({ type: 'error', reason: 'bad json' })); return; }
+      let rawBytes = 0;
+      try { rawBytes = Buffer.byteLength(buf.toString()); } catch { /* ignore */ }
+      try { msg = JSON.parse(buf.toString()); } catch { sock.send(JSON.stringify({ type: 'error', reason: 'bad json' })); logEvent('warn', 'msg.badjson', { reqId, bytes: rawBytes }); return; }
 
       if (msg.type === 'join' || msg.type === 'spectate') {
         const name = (msg.room || 'default').slice(0, 32);
         let r = rooms.get(name);
+        if (!r && rooms.size >= limits.maxRooms) { sock.send(JSON.stringify({ type: 'error', reason: 'server at capacity' })); logEvent('warn', 'room.capacity', { reqId, rooms: rooms.size }); return; }
         if (!r) {
           // try to restore the room from a disk snapshot (survives server restarts)
           let match = createSGMatch();
@@ -244,7 +291,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         // take a free, unreserved seat
         let free: PlayerId | undefined;
         for (let i = 0 as PlayerId; i < NUM_SEATS; i++) if (r.seats[i] === undefined && r.reserved[i] === undefined) { free = i; break; }
-        if (free === undefined) { sock.send(JSON.stringify({ type: 'error', reason: 'room full' })); return; }
+        if (free === undefined) { sock.send(JSON.stringify({ type: 'error', reason: 'room full' })); logEvent('warn', 'join.full', { reqId, room: name }); return; }
         seat = free;
         const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
         seatToken.set(sock, token); r.tokens[seat] = token; r.tokenUntil[seat] = Date.now() + TOKEN_TTL_MS; r.seats[seat] = sock; room = r;
@@ -256,7 +303,14 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
       // ACK: a delta client reports the highest seq it has applied (loss detection / future resend)
       if (msg.type === 'ack') {
         const seqv = (msg as { seq?: number }).seq;
-        if (typeof seqv === 'number') { conn.lastAck = seqv; conn.deltaClient = true; conn.lastAckAt = Date.now(); }
+        if (typeof seqv === 'number') {
+          conn.lastAck = seqv; conn.deltaClient = true; conn.lastAckAt = Date.now();
+          // immediate resend if the client is 2+ behind (don't wait for the periodic sweep)
+          if (room.match.seq - seqv >= 2) {
+            try { sock.send(JSON.stringify(room.match.since(seqv + 1))); } catch { /* ignore */ }
+            logEvent('info', 'ack.resend', { reqId: (conn as { reqId?: string }).reqId, room: room.name, seat, ack: seqv, seq: room.match.seq });
+          }
+        }
         return;
       }
       // SYNC: send the authoritative replay log so a client can rebuild the whole game locally
@@ -270,10 +324,12 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
       const err = room.match.apply({ ...msg, seat } as { type?: string; action?: { type: string; actor: number; target?: Target; choice?: number } });
       if (err) sock.send(JSON.stringify({ type: 'error', reason: err }));
       const la = err ? undefined : room.match.takeLastAction();
+      if (err) logEvent('info', 'action.rejected', { reqId, room: room.name, seat, reason: err });
       broadcast(room, la);
     });
 
     sock.on('close', () => {
+      logEvent('info', 'conn.close', { room: room?.name, seat: spectating ? 'spectator' : seat });
       if (!room) return;
       if (spectating) { room.spectators.delete(sock); return; }
       room.seats[seat] = undefined;
@@ -319,7 +375,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
   hb.unref?.();
 
   server.listen(port, '0.0.0.0', () => console.log('sanguosha server on :' + port));
-  return { server, wss, rooms, saveAll, resendLagging };
+  return { server, wss, rooms, saveAll, resendLagging, logEvent };
 }
 
 const isMain = typeof process !== 'undefined' && !!process.argv[1] && /(^|\/)ss-server\.(js|cjs|ts)$/.test(process.argv[1]);
