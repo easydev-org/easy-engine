@@ -126,6 +126,19 @@ function saveRoom(r: Room) {
   } catch { /* ignore */ }
 }
 
+function resendLagging(room: Room) {
+  const seq = room.match.seq;
+  for (let s = 0 as PlayerId; s < NUM_SEATS; s++) {
+    const sock = room.seats[s]; if (!sock) continue;
+    const c = sock as unknown as { lastAck?: number; deltaClient?: boolean };
+    if (!c.deltaClient || typeof c.lastAck !== 'number') continue;
+    // a delta is "in flight" while it is exactly one behind; only resend when 2+ behind
+    if (seq - c.lastAck >= 2) {
+      try { sock.send(JSON.stringify(room.match.since(c.lastAck + 1))); } catch { /* ignore */ }
+    }
+  }
+}
+
 function broadcast(room: Room, action?: { seat: PlayerId; action: Action | { type: 'end' } | { type: 'pass' } }) {
   // delta frame (small): the accepted action + the new seq. Delta-mode clients apply it locally.
   const delta = action ? JSON.stringify({ type: 'delta', seq: room.match.seq, seat: action.seat, action: action.action }) : undefined;
@@ -140,15 +153,41 @@ function broadcast(room: Room, action?: { seat: PlayerId; action: Action | { typ
 }
 
 export function startServer(port = Number(process.env.PORT) || 8094) {
-  const server = http.createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('sanguosha server\n'); });
+  const startedAt = Date.now();
+  let peakConns = 0;
+  const server = http.createServer((req, res) => {
+    const url = (req.url || '/').split('?')[0];
+    if (url === '/health') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, uptimeMs: Date.now() - startedAt, rooms: rooms.size, connections: wss.clients.size }));
+      return;
+    }
+    if (url === '/metrics') {
+      let seats = 0, spectators = 0, actions = 0;
+      for (const r of rooms.values()) {
+        seats += r.seats.filter(Boolean).length;
+        spectators += r.spectators.size;
+        actions += r.match.replayFile.actions.length;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true, uptimeMs: Date.now() - startedAt, rooms: rooms.size,
+        connections: wss.clients.size, peakConnections: peakConns,
+        seatedPlayers: seats, spectators, totalActions: actions,
+      }));
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/plain' }); res.end('sanguosha server\n');
+  });
   const wss = new WebSocketServer({ server });
   const seatToken = new WeakMap<WebSocket, string>();
 
   wss.on('connection', (sock) => {
+    peakConns = Math.max(peakConns, wss.clients.size);
     let room: Room | undefined; let seat: PlayerId = 0; let spectating = false;
     // heartbeat + delta ack state
-    const conn = sock as unknown as { isAlive?: boolean; lastAck?: number };
-    conn.isAlive = true; conn.lastAck = -1;
+    const conn = sock as unknown as { isAlive?: boolean; lastAck?: number; deltaClient?: boolean; lastAckAt?: number };
+    conn.isAlive = true; conn.lastAck = -1; conn.deltaClient = false; conn.lastAckAt = 0;
     sock.on('pong', () => { conn.isAlive = true; });
 
     sock.on('message', (buf) => {
@@ -217,7 +256,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
       // ACK: a delta client reports the highest seq it has applied (loss detection / future resend)
       if (msg.type === 'ack') {
         const seqv = (msg as { seq?: number }).seq;
-        if (typeof seqv === 'number') conn.lastAck = seqv;
+        if (typeof seqv === 'number') { conn.lastAck = seqv; conn.deltaClient = true; conn.lastAckAt = Date.now(); }
         return;
       }
       // SYNC: send the authoritative replay log so a client can rebuild the whole game locally
@@ -267,6 +306,8 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
   const timer = setInterval(saveAll, Number(process.env.SG_SNAP_MS) || 5000);
   timer.unref?.();
   // heartbeat: ping every client; terminate those that missed a pong (dead TCP / half-open sockets)
+  const resendTick = setInterval(() => { for (const r of rooms.values()) resendLagging(r); }, Number(process.env.SG_RESEND_MS) || 2000);
+  resendTick.unref?.();
   const hb = setInterval(() => {
     for (const sock of wss.clients) {
       const c = sock as unknown as { isAlive?: boolean };
@@ -278,7 +319,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
   hb.unref?.();
 
   server.listen(port, '0.0.0.0', () => console.log('sanguosha server on :' + port));
-  return { server, wss, rooms, saveAll };
+  return { server, wss, rooms, saveAll, resendLagging };
 }
 
 const isMain = typeof process !== 'undefined' && !!process.argv[1] && /(^|\/)ss-server\.(js|cjs|ts)$/.test(process.argv[1]);
