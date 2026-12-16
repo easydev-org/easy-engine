@@ -1,11 +1,12 @@
-// Game 10 — 狼人杀 Werewolf (lite). Phases: night (wolves kill, seer checks) → day (vote to lynch) → check
-// win. Roles assigned randomly; hidden. Villagers win when all wolves gone; wolves win at parity.
+// Game 10 — 狼人杀 Werewolf. Roles: 狼人×2 / 预言家 / 女巫(1解药+1毒药) / 猎人(死亡带人) / 村民.
+// Phases: night → wolves kill → seer check → witch (heal/poison) → day plurality vote. Hunter shoots when
+// killed (except by poison). Villagers win when all wolves dead; wolves win at parity.
 import type { GameState, PlayerId } from '../core.js';
 import { registerGame, type GameModule, type GameView } from './module.js';
 import { buildGame } from './lib.js';
 import { randInt } from '../state.js';
 
-const ROLES = ['狼人', '狼人', '村民', '村民', '预言家'];
+const ROLES = ['狼人', '狼人', '村民', '预言家', '女巫', '猎人'];
 function assignRoles(g: GameState, seats: number) {
   const roles = ROLES.slice(0, seats);
   // shuffle roles
@@ -18,6 +19,11 @@ function role(g: GameState, p: number): string { return String(g.entities.get(10
 function kill(g: GameState, p: number) { const e = g.entities.get(1000 + p)!; e.data.alive = false; }
 function wolves(g: GameState): number[] { return g.players.map((p) => p.id).filter((i) => alive(g, i) && role(g, i) === '狼人'); }
 function villagers(g: GameState): number[] { return g.players.map((p) => p.id).filter((i) => alive(g, i) && role(g, i) !== '狼人'); }
+function resolveDeath(g: GameState, p: number, canShoot: boolean) {
+  if (!alive(g, p)) return;
+  kill(g, p);
+  if (role(g, p) === '猎人' && canShoot) g.vars.pendingHunter = p; // hunter takes a shot (owner decides later)
+}
 function checkWin(g: GameState) {
   const w = wolves(g).length, v = villagers(g).length;
   if (w === 0) { g.over = { winner: 'draw' }; g.vars.winText = 1; }
@@ -25,12 +31,13 @@ function checkWin(g: GameState) {
 }
 
 export const werewolf: GameModule = {
-  id: 'werewolf', title: '狼人杀', minSeats: 5, maxSeats: 5,
-  create(seed, seats = 5) {
+  id: 'werewolf', title: '狼人杀', minSeats: 6, maxSeats: 6,
+  create(seed, seats = 6) {
     const g = buildGame({ seed, seats, cards: {}, areas: [{ id: 'deck' }, { id: 'hand' }], heroStats: () => ({}) });
     assignRoles(g, seats);
-    g.vars.phase = 0; // 0 night-wolves, 1 night-seer, 2 day-vote
-    g.vars.nightKill = -1; g.vars.votes = 0;
+    g.vars.phase = 0; // 0 wolves, 1 seer, 2 witch, 3 day-vote
+    g.vars.nightKill = -1; g.vars.poison = -1; g.vars.votes = 0;
+    g.vars.healPotion = 1; g.vars.poisonPotion = 1;
     g.flow.actor = 0;
     return g;
   },
@@ -41,12 +48,12 @@ export const werewolf: GameModule = {
       handCount: 0, hand: [],
     }));
     const phase = g.vars.phase ?? 0;
-    const phaseName = phase === 0 ? '夜晚·狼人行动' : phase === 1 ? '夜晚·预言家查验' : '白天·投票';
+    const phaseName = phase === 0 ? '夜晚·狼人行动' : phase === 1 ? '夜晚·预言家查验' : phase === 2 ? '夜晚·女巫行动' : '白天·投票';
     const myRole = viewer !== null ? role(g, viewer) : '';
-    const canAct = viewer !== null && alive(g, viewer) && ((phase === 0 && myRole === '狼人') || (phase === 1 && myRole === '预言家') || phase === 2);
+    const canAct = viewer !== null && alive(g, viewer) && ((phase === 0 && myRole === '狼人') || (phase === 1 && myRole === '预言家') || (phase === 2 && myRole === '女巫') || phase === 3);
     return {
       game: 'werewolf', title: '狼人杀', you: viewer ?? -1, seats, table: [],
-      chips: [phaseName, ...(viewer !== null ? [`你的身份 ${myRole}`] : [])],
+      chips: [phaseName, ...(viewer !== null ? [`你的身份 ${myRole}`] : []), ...(phase === 2 && viewer !== null && myRole === '女巫' && (g.vars.nightKill ?? -1) >= 0 ? [`今晚被杀: ${g.players[g.vars.nightKill as number]?.name}`] : [])],
       turn: { actor: null, step: phaseName, round: phase <= 1 ? 1 : 2 },
       prompt: canAct && viewer !== null ? { yours: true, text: phase === 2 ? '投出你要放逐的人' : '选择目标', actions: [] } : null,
       over: g.over ? { winner: g.over.winner as never, text: (g.vars.winText ?? 0) === 1 ? '村民阵营胜利' : (g.vars.winText === 2 ? '狼人阵营胜利' : '结束') } : null,
@@ -63,7 +70,17 @@ export const werewolf: GameModule = {
     if (msg.type === 'check' && phase === 1 && role(g, seat) === '预言家') {
       const t = Number(msg.target); g.vars.lastCheck = t; g.vars.lastCheckWolf = role(g, t) === '狼人' ? 1 : 0; g.vars.phase = 2; return undefined;
     }
-    if (msg.type === 'vote' && phase === 2) {
+    if (phase === 2 && role(g, seat) === '女巫') {
+      if (msg.type === 'heal') { const k = g.vars.nightKill ?? -1; if ((g.vars.healPotion ?? 0) > 0 && k >= 0) { g.vars.healPotion = 0; g.vars.nightKill = -1; } g.vars.phase = 3; return undefined; }
+      if (msg.type === 'poison') { const t = Number(msg.target); if ((g.vars.poisonPotion ?? 0) > 0 && alive(g, t)) { g.vars.poisonPotion = 0; g.vars.poison = t; } g.vars.phase = 3; return undefined; }
+      if (msg.type === 'pass') { g.vars.phase = 3; return undefined; }
+      return 'witch: heal/poison/pass';
+    }
+    if (msg.type === 'shoot' && role(g, seat) === '猎人' && g.vars.pendingHunter === seat) {
+      const t = Number(msg.target); if (!alive(g, t)) return 'bad target';
+      kill(g, t); g.vars.pendingHunter = -1; checkWin(g); return undefined;
+    }
+    if (msg.type === 'vote' && phase === 3) {
       const t = Number(msg.target); if (!alive(g, t)) return 'bad target';
       // collect one vote per alive player; when all have voted, tally plurality
       const votes: Record<string, number> = JSON.parse(String(g.entities.get(999)?.data.votes ?? '{}'));
@@ -78,9 +95,16 @@ export const werewolf: GameModule = {
         for (const [, tgt] of Object.entries(votes)) if (alive(g, tgt)) tally[String(tgt)] = (tally[String(tgt)] ?? 0) + 1;
         let best = 0, bestCount = 0, tie = false;
         for (const [k, c] of Object.entries(tally)) { if (c > bestCount) { best = Number(k); bestCount = c; tie = false; } else if (c === bestCount) tie = true; }
-        if (!tie && bestCount > 0) kill(g, best); // plurality lynch; tie => no lynch
+        if (!tie && bestCount > 0) resolveDeath(g, best, false); // plurality lynch; tie => no lynch
         checkWin(g);
-        if (!g.over) { const nk = g.vars.nightKill ?? -1; if (nk >= 0) kill(g, nk); checkWin(g); g.vars.nightKill = -1; g.vars.phase = 0; g.entities.delete(999); }
+        if (!g.over) {
+          const nk = g.vars.nightKill ?? -1;
+          if (nk >= 0) { resolveDeath(g, nk, false); }
+          const po = g.vars.poison ?? -1;
+          if (po >= 0) { resolveDeath(g, po, true); } // poisoned hunter cannot shoot
+          checkWin(g);
+          g.vars.nightKill = -1; g.vars.poison = -1; g.vars.phase = 0; g.entities.delete(999);
+        }
       }
       return undefined;
     }

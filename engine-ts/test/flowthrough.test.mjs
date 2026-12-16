@@ -59,13 +59,13 @@ test('holdem: folding everyone down to one seat ends the hand', () => {
   assert.ok(g.over, 'hand resolved (fold-out)');
 });
 
-test('werewolf: night→day plurality vote→resolution loop can end the game', () => {
+test('werewolf: night(wolves→seer→witch)→day plurality vote→win (with witch/hunter roles)', () => {
   const m = getGame('werewolf');
-  const g = m.create(5, 5);
+  const g = m.create(5, 6);
   const roleOf = (id) => String(g.entities.get(1000 + id)?.data.role ?? '');
   const aliveOf = (id) => !!g.entities.get(1000 + id)?.data.alive;
   let guard = 0;
-  while (!g.over && guard++ < 400) {
+  while (!g.over && guard++ < 500) {
     const phase = g.vars.phase;
     if (phase === 0) {
       const wolf = g.players.find((p) => roleOf(p.id) === '狼人' && aliveOf(p.id));
@@ -75,15 +75,20 @@ test('werewolf: night→day plurality vote→resolution loop can end the game', 
       const seer = g.players.find((p) => roleOf(p.id) === '预言家' && aliveOf(p.id));
       const t = g.players.find((p) => aliveOf(p.id) && p.id !== seer?.id);
       if (seer && t) m.intent(g, { type: 'check', target: t.id }, seer.id); else g.vars.phase = 2;
-    } else {
-      // everyone alive votes for the first other alive player (collective plurality)
+    } else if (phase === 2) {
+      const witch = g.players.find((p) => roleOf(p.id) === '女巫' && aliveOf(p.id));
+      if (witch) m.intent(g, { type: 'pass' }, witch.id); else g.vars.phase = 3;
+    } else if (phase === 3) {
       for (const p of g.players) {
         if (!aliveOf(p.id)) continue;
         const t = g.players.find((q) => aliveOf(q.id) && q.id !== p.id);
         if (t) m.intent(g, { type: 'vote', target: t.id }, p.id);
       }
-      if (!g.over && g.vars.phase === 2) g.vars.phase = 0; // safety if tally didn't reset
-    }
+      if (!g.over && g.vars.phase === 99) break;
+      // safety: if a hunter is pending a shot, shoot someone
+      if (g.vars.pendingHunter >= 0) { const t = g.players.find((q) => aliveOf(q.id)); if (t) m.intent(g, { type: 'shoot', target: t.id }, g.vars.pendingHunter); }
+      if (!g.over && g.vars.phase === 3) g.vars.phase = 0;
+    } else break;
   }
-  assert.ok(g.over, 'werewolf reached a win condition via plurality voting');
+  assert.ok(g.over, 'werewolf reached a win condition via the full night/day loop');
 });

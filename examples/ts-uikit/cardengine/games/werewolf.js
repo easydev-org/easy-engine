@@ -1,7 +1,7 @@
 import { registerGame } from './module.js';
 import { buildGame } from './lib.js';
 import { randInt } from '../state.js';
-const ROLES = ['狼人', '狼人', '村民', '村民', '预言家'];
+const ROLES = ['狼人', '狼人', '村民', '预言家', '女巫', '猎人'];
 function assignRoles(g, seats) {
     const roles = ROLES.slice(0, seats);
     // shuffle roles
@@ -20,6 +20,13 @@ function role(g, p) { return String(g.entities.get(1000 + p)?.data.role ?? ''); 
 function kill(g, p) { const e = g.entities.get(1000 + p); e.data.alive = false; }
 function wolves(g) { return g.players.map((p) => p.id).filter((i) => alive(g, i) && role(g, i) === '狼人'); }
 function villagers(g) { return g.players.map((p) => p.id).filter((i) => alive(g, i) && role(g, i) !== '狼人'); }
+function resolveDeath(g, p, canShoot) {
+    if (!alive(g, p))
+        return;
+    kill(g, p);
+    if (role(g, p) === '猎人' && canShoot)
+        g.vars.pendingHunter = p; // hunter takes a shot (owner decides later)
+}
 function checkWin(g) {
     const w = wolves(g).length, v = villagers(g).length;
     if (w === 0) {
@@ -32,13 +39,16 @@ function checkWin(g) {
     }
 }
 export const werewolf = {
-    id: 'werewolf', title: '狼人杀', minSeats: 5, maxSeats: 5,
-    create(seed, seats = 5) {
+    id: 'werewolf', title: '狼人杀', minSeats: 6, maxSeats: 6,
+    create(seed, seats = 6) {
         const g = buildGame({ seed, seats, cards: {}, areas: [{ id: 'deck' }, { id: 'hand' }], heroStats: () => ({}) });
         assignRoles(g, seats);
-        g.vars.phase = 0; // 0 night-wolves, 1 night-seer, 2 day-vote
+        g.vars.phase = 0; // 0 wolves, 1 seer, 2 witch, 3 day-vote
         g.vars.nightKill = -1;
+        g.vars.poison = -1;
         g.vars.votes = 0;
+        g.vars.healPotion = 1;
+        g.vars.poisonPotion = 1;
         g.flow.actor = 0;
         return g;
     },
@@ -49,12 +59,12 @@ export const werewolf = {
             handCount: 0, hand: [],
         }));
         const phase = g.vars.phase ?? 0;
-        const phaseName = phase === 0 ? '夜晚·狼人行动' : phase === 1 ? '夜晚·预言家查验' : '白天·投票';
+        const phaseName = phase === 0 ? '夜晚·狼人行动' : phase === 1 ? '夜晚·预言家查验' : phase === 2 ? '夜晚·女巫行动' : '白天·投票';
         const myRole = viewer !== null ? role(g, viewer) : '';
-        const canAct = viewer !== null && alive(g, viewer) && ((phase === 0 && myRole === '狼人') || (phase === 1 && myRole === '预言家') || phase === 2);
+        const canAct = viewer !== null && alive(g, viewer) && ((phase === 0 && myRole === '狼人') || (phase === 1 && myRole === '预言家') || (phase === 2 && myRole === '女巫') || phase === 3);
         return {
             game: 'werewolf', title: '狼人杀', you: viewer ?? -1, seats, table: [],
-            chips: [phaseName, ...(viewer !== null ? [`你的身份 ${myRole}`] : [])],
+            chips: [phaseName, ...(viewer !== null ? [`你的身份 ${myRole}`] : []), ...(phase === 2 && viewer !== null && myRole === '女巫' && (g.vars.nightKill ?? -1) >= 0 ? [`今晚被杀: ${g.players[g.vars.nightKill]?.name}`] : [])],
             turn: { actor: null, step: phaseName, round: phase <= 1 ? 1 : 2 },
             prompt: canAct && viewer !== null ? { yours: true, text: phase === 2 ? '投出你要放逐的人' : '选择目标', actions: [] } : null,
             over: g.over ? { winner: g.over.winner, text: (g.vars.winText ?? 0) === 1 ? '村民阵营胜利' : (g.vars.winText === 2 ? '狼人阵营胜利' : '结束') } : null,
@@ -81,7 +91,41 @@ export const werewolf = {
             g.vars.phase = 2;
             return undefined;
         }
-        if (msg.type === 'vote' && phase === 2) {
+        if (phase === 2 && role(g, seat) === '女巫') {
+            if (msg.type === 'heal') {
+                const k = g.vars.nightKill ?? -1;
+                if ((g.vars.healPotion ?? 0) > 0 && k >= 0) {
+                    g.vars.healPotion = 0;
+                    g.vars.nightKill = -1;
+                }
+                g.vars.phase = 3;
+                return undefined;
+            }
+            if (msg.type === 'poison') {
+                const t = Number(msg.target);
+                if ((g.vars.poisonPotion ?? 0) > 0 && alive(g, t)) {
+                    g.vars.poisonPotion = 0;
+                    g.vars.poison = t;
+                }
+                g.vars.phase = 3;
+                return undefined;
+            }
+            if (msg.type === 'pass') {
+                g.vars.phase = 3;
+                return undefined;
+            }
+            return 'witch: heal/poison/pass';
+        }
+        if (msg.type === 'shoot' && role(g, seat) === '猎人' && g.vars.pendingHunter === seat) {
+            const t = Number(msg.target);
+            if (!alive(g, t))
+                return 'bad target';
+            kill(g, t);
+            g.vars.pendingHunter = -1;
+            checkWin(g);
+            return undefined;
+        }
+        if (msg.type === 'vote' && phase === 3) {
             const t = Number(msg.target);
             if (!alive(g, t))
                 return 'bad target';
@@ -110,14 +154,20 @@ export const werewolf = {
                         tie = true;
                 }
                 if (!tie && bestCount > 0)
-                    kill(g, best); // plurality lynch; tie => no lynch
+                    resolveDeath(g, best, false); // plurality lynch; tie => no lynch
                 checkWin(g);
                 if (!g.over) {
                     const nk = g.vars.nightKill ?? -1;
-                    if (nk >= 0)
-                        kill(g, nk);
+                    if (nk >= 0) {
+                        resolveDeath(g, nk, false);
+                    }
+                    const po = g.vars.poison ?? -1;
+                    if (po >= 0) {
+                        resolveDeath(g, po, true);
+                    } // poisoned hunter cannot shoot
                     checkWin(g);
                     g.vars.nightKill = -1;
+                    g.vars.poison = -1;
                     g.vars.phase = 0;
                     g.entities.delete(999);
                 }

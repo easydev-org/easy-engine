@@ -205,6 +205,9 @@ export interface GameState {
   stack: StackItem[];
   /** monotonic id source for stack items */
   nextStackId: number;
+  /** free-form per-game scratch state (e.g. Blackjack's multi-hand box). Serialized in snapshots. Rulesets
+   *  and game modules use it for structure that doesn't fit entities/zones; the engine never reads it. */
+  box?: unknown;
 }
 
 // ---------------------------------------------------------------------------------------------------
