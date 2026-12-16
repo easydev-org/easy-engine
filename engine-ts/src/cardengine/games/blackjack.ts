@@ -125,6 +125,8 @@ function dealerPlay(g: GameState) {
     if (v <= 21 && (dv > 21 ? true : v > dv)) { if (v > best) { best = v; bestSeat = p.id; } }
   }
   g.vars.winner = bestSeat;
+  const winner = bestSeat === -2 ? 'draw' : (bestSeat >= 0 ? bestSeat : 'draw');
+  (g.over as unknown) = { winner };
 }
 function resultText(g: GameState): string {
   const w = g.vars.winner;
