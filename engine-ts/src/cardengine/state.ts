@@ -13,10 +13,9 @@ export function nextRng(state: GameState): number {
 }
 export function randInt(state: GameState, n: number): number { return Math.floor(nextRng(state) * n); }
 
-// ---- ids ----
-let idCounter = 1;
-export function resetIds() { idCounter = 1; }
-export function allocId(): EntityId { return idCounter++; }
+// ---- ids (allocated from state.counters so they are part of the snapshot, not module-global) ----
+export function allocId(state: GameState): EntityId { return state.counters.nextId++; }
+export function allocSummonId(state: GameState): EntityId { return state.counters.nextSummonSeq++; }
 
 // ---- construction ----
 /** Is `id` a global (shared) area in this game? */
@@ -29,11 +28,11 @@ export function makeArea(id: string, defs: AreaDef[]): AreaState {
   return { id, items: [], ...(def?.limit !== undefined ? { limit: def.limit } : {}) };
 }
 
-export function createEntity(args: {
+export function createEntity(state: GameState, args: {
   def?: string; name: string; owner: PlayerId; area: string; stats?: Entity['stats']; tags?: string[]; data?: Entity['data'];
 }): Entity {
   return {
-    id: allocId(),
+    id: allocId(state),
     def: args.def,
     name: args.name,
     owner: args.owner,
@@ -60,9 +59,9 @@ export interface NewGameOpts {
 
 /** Build a fresh game: players with heroes, deck areas populated from card keys (shuffled). */
 export function newGame(opts: NewGameOpts, seed = 1): GameState {
-  resetIds();
   const state: GameState = {
     version: 1,
+    counters: { nextId: 1, nextSummonSeq: 2_000_000 },
     players: [],
     entities: new Map(),
     cards: opts.cards,
@@ -83,7 +82,7 @@ export function newGame(opts: NewGameOpts, seed = 1): GameState {
   for (const a of opts.areas) if (a.shared) state.shared[a.id] = makeArea(a.id, opts.areas);
   opts.players.forEach((pcfg, idx) => {
     const id = idx as PlayerId;
-    const hero = createEntity({ name: pcfg.heroName, owner: id, area: 'hero', stats: { ...pcfg.heroStats }, data: { kind: 'hero' } });
+    const hero = createEntity(state, { name: pcfg.heroName, owner: id, area: 'hero', stats: { ...pcfg.heroStats }, data: { kind: 'hero' } });
     hero.damage = 0;
     state.entities.set(hero.id, hero);
     const areas: Record<string, AreaState> = {};
@@ -93,7 +92,7 @@ export function newGame(opts: NewGameOpts, seed = 1): GameState {
     for (const key of pcfg.deck) {
       const def = opts.cards[key];
       if (!def) continue;
-      const card = createEntity({
+      const card = createEntity(state, {
         def: key, name: def.name, owner: id, area: 'deck',
         stats: { ...(def.stats ?? {}) },
         data: { kind: def.kind, ...(def.data ?? {}) },

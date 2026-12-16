@@ -137,6 +137,9 @@ export interface Player {
 
 export interface GameState {
   version: 1;
+  /** monotonic id counters kept IN the state (not module globals) so two games never collide and a
+   *  snapshot is self-contained: nextId allocates entity ids, nextSummonSeq allocates token ids. */
+  counters: { nextId: EntityId; nextSummonSeq: EntityId };
   players: Player[];
   entities: Map<EntityId, Entity>;
   cards: Record<string, CardDef>;

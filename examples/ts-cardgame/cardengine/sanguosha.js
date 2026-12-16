@@ -1,6 +1,7 @@
 import { newGame, area, inArea, resolveTarget, entity, hero as heroEnt, randInt } from './state.js';
 import { register, perform, applyEffects } from './effects.js';
 import { resolveEffect } from './resolution.js';
+import { registerAbility, markAbility } from './persist.js';
 // ---------------------------------------------------------------------------------------------------
 // Areas / stats / card library
 // ---------------------------------------------------------------------------------------------------
@@ -76,25 +77,26 @@ export function orderFrom(state, first) {
     const i = Math.max(0, order.indexOf(first));
     return [...order.slice(i), ...order.slice(0, i)];
 }
-// ---------------------------------------------------------------------------------------------------
-// The 濒死 field effect: a global entity that intercepts lethal *player* deaths.
-// This is the whole point — "rescue" is a field effect, NOT an engine flag.
-// ---------------------------------------------------------------------------------------------------
+registerAbility('sg:dying-rule', (_state, _self) => ({
+    interceptors: [{
+            when: (s, victim, self) => victim !== self && victim.tags.has('player'),
+            intercept: (s, victim) => [{ kind: 'enterDying', entity: victim.id, order: orderFrom(s, victim.owner), allow: ['sg:tao'] }],
+        }],
+    triggers: [{ on: 'death', run: (s) => { checkWin(s); return []; } }],
+}));
 export function installDyingRule(state) {
     const rule = {
         id: 8_000_000, name: '濒死规则', owner: 0, area: 'field',
         stats: { maxHp: 1 }, tags: new Set(['rule']), data: { kind: 'rule' }, damage: 0,
-        interceptors: [{
-                // when a PLAYER (hero) would die, don't kill it — enter the dying/rescue protocol instead
+    };
+    markAbility(rule, 'sg:dying-rule');
+    // apply the factory immediately so the live entity has behaviour too
+    const kit = { interceptors: [{
                 when: (s, victim, self) => victim !== self && victim.tags.has('player'),
                 intercept: (s, victim) => [{ kind: 'enterDying', entity: victim.id, order: orderFrom(s, victim.owner), allow: ['sg:tao'] }],
-            }],
-        triggers: [{
-                // when anyone actually dies, re-check win conditions
-                on: 'death',
-                run: (s) => { checkWin(s); return []; },
-            }],
-    };
+            }], triggers: [{ on: 'death', run: (s) => { checkWin(s); return []; } }] };
+    rule.interceptors = kit.interceptors;
+    rule.triggers = kit.triggers;
     state.entities.set(rule.id, rule);
     state.shared.field.items.push(rule.id);
 }

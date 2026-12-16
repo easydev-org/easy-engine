@@ -15,6 +15,7 @@ import {
 import { newGame, area, inArea, areaHasRoom, resolveTarget, entity, hero as heroEnt, randInt } from './state.js';
 import { register, perform, applyEffects } from './effects.js';
 import { resolveEffect } from './resolution.js';
+import { registerAbility, markAbility } from './persist.js';
 
 // ---------------------------------------------------------------------------------------------------
 // Areas / stats / card library
@@ -113,21 +114,29 @@ export function orderFrom(state: GameState, first: PlayerId): PlayerId[] {
 // The 濒死 field effect: a global entity that intercepts lethal *player* deaths.
 // This is the whole point — "rescue" is a field effect, NOT an engine flag.
 // ---------------------------------------------------------------------------------------------------
+// The dying rule's BEHAVIOUR, as a named factory so a snapshot can rebuild it (persist.ts calls this).
+import type { AbilityKit } from './persist.js';
+registerAbility('sg:dying-rule', (_state, _self): AbilityKit => ({
+  interceptors: [{
+    when: (s, victim, self) => victim !== self && victim.tags.has('player'),
+    intercept: (s, victim) => [{ kind: 'enterDying', entity: victim.id, order: orderFrom(s, victim.owner), allow: ['sg:tao'] }],
+  }],
+  triggers: [{ on: 'death', run: (s) => { checkWin(s); return []; } }],
+}));
+
 export function installDyingRule(state: GameState) {
   const rule: Entity = {
     id: 8_000_000, name: '濒死规则', owner: 0, area: 'field',
     stats: { maxHp: 1 }, tags: new Set(['rule']), data: { kind: 'rule' }, damage: 0,
-    interceptors: [{
-      // when a PLAYER (hero) would die, don't kill it — enter the dying/rescue protocol instead
-      when: (s, victim, self) => victim !== self && victim.tags.has('player'),
-      intercept: (s, victim) => [{ kind: 'enterDying', entity: victim.id, order: orderFrom(s, victim.owner), allow: ['sg:tao'] }],
-    }],
-    triggers: [{
-      // when anyone actually dies, re-check win conditions
-      on: 'death',
-      run: (s) => { checkWin(s); return []; },
-    }],
   };
+  markAbility(rule, 'sg:dying-rule');
+  // apply the factory immediately so the live entity has behaviour too
+  const kit = { interceptors: [{
+    when: (s: GameState, victim: Entity, self: Entity) => victim !== self && victim.tags.has('player'),
+    intercept: (s: GameState, victim: Entity) => [{ kind: 'enterDying' as const, entity: victim.id, order: orderFrom(s, victim.owner), allow: ['sg:tao'] }],
+  }], triggers: [{ on: 'death', run: (s: GameState) => { checkWin(s); return []; } }] };
+  rule.interceptors = kit.interceptors;
+  rule.triggers = kit.triggers;
   state.entities.set(rule.id, rule);
   state.shared.field!.items.push(rule.id);
 }

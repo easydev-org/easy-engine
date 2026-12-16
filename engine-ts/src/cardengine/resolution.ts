@@ -227,20 +227,18 @@ function drawCards(state: GameState, p: PlayerId, n: number) {
   }
 }
 
-let summonSeq = 2_000_000;
 function summon(state: GameState, p: PlayerId, def: string, to: string, ctx: ResolveCtx, out: GameEvent[]) {
   const d = state.cards[def]; if (!d) return;
   const dest = state.shared[to] ?? state.players[p]!.areas[to];
   if (!dest) return;
   if (dest.limit !== undefined && dest.items.length >= dest.limit) return;
-  const t: Entity = { id: ++summonSeq, def, name: d.name, owner: p, area: to, stats: { ...(d.stats ?? {}) }, tags: new Set(), data: { kind: d.kind, ...(d.data ?? {}) } };
+  const t: Entity = { id: state.counters.nextSummonSeq++, def, name: d.name, owner: p, area: to, stats: { ...(d.stats ?? {}) }, tags: new Set(), data: { kind: d.kind, ...(d.data ?? {}) } };
   state.entities.set(t.id, t);
   dest.items.push(t.id);
   const ev: GameEvent = { type: 'summon', target: t.id, player: p };
   out.push(ev);
   drainTriggers(state, ev, ctx, out);
 }
-export function resetSummonSeq() { summonSeq = 2_000_000; }
 
 /** Run all triggers matching an event, in deterministic id order, depth-first (insert resolution). */
 function drainTriggers(state: GameState, ev: GameEvent, ctx: ResolveCtx, out: GameEvent[], alsoSource?: Entity) {
