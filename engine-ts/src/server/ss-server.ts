@@ -20,6 +20,7 @@ import { perform, pass } from '../cardengine/effects.js';
 import { snapshot, restore, type SerializedGame } from '../cardengine/persist.js';
 import type { GameState, PlayerId, Target, Action } from '../cardengine/core.js';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 
 const NUM_SEATS = 4;
@@ -31,6 +32,26 @@ function archivePath(room: string) { return path.join(ARCHIVE_DIR, encodeURIComp
 const ARCHIVE_TTL_MS = Number(process.env.SG_ARCHIVE_TTL_MS) || 24 * 60 * 60 * 1000;
 /** after this long in the archive, the file is deleted entirely. */
 const DELETE_TTL_MS = Number(process.env.SG_DELETE_TTL_MS) || 7 * 24 * 60 * 60 * 1000;
+/** archive payloads larger than this are gzip-compressed (stored as .json.gz). */
+const ARCHIVE_GZIP_BYTES = Number(process.env.SG_ARCHIVE_GZIP_BYTES) || 8 * 1024;
+function archiveGzPath(room: string) { return archivePath(room) + '.gz'; }
+/** write an archive payload, gzipping when large; returns the path written. */
+function writeArchive(room: string, payload: string): string {
+  if (Buffer.byteLength(payload) > ARCHIVE_GZIP_BYTES) {
+    fs.writeFileSync(archiveGzPath(room), zlib.gzipSync(Buffer.from(payload, 'utf8')));
+    try { fs.unlinkSync(archivePath(room)); } catch { /* ignore */ }
+    return archiveGzPath(room);
+  }
+  fs.writeFileSync(archivePath(room), payload);
+  try { fs.unlinkSync(archiveGzPath(room)); } catch { /* ignore */ }
+  return archivePath(room);
+}
+/** read an archive payload (plain .json or .json.gz). */
+function readArchive(room: string): string | undefined {
+  try { if (fs.existsSync(archivePath(room))) return fs.readFileSync(archivePath(room), 'utf8'); } catch { /* ignore */ }
+  try { if (fs.existsSync(archiveGzPath(room))) return zlib.gunzipSync(fs.readFileSync(archiveGzPath(room))).toString('utf8'); } catch { /* ignore */ }
+  return undefined;
+}
 
 // ---------------------------------------------------------------------------------------------------
 // Structured logging (one JSON line per event) + a short request id per inbound message.
@@ -289,9 +310,10 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
           let tokenUntil: number[] = new Array(NUM_SEATS).fill(0);
           let reserved: (Reservation | undefined)[] = new Array(NUM_SEATS).fill(undefined);
           try {
-            const file = fs.existsSync(snapPath(name)) ? snapPath(name) : archivePath(name);
-            if (fs.existsSync(file)) {
-              const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { state?: SerializedGame; replay?: SGReplayFile; tokens?: (string | undefined)[]; tokenUntil?: number[]; reserved?: (Reservation | undefined)[] };
+            const liveFile = fs.existsSync(snapPath(name)) ? fs.readFileSync(snapPath(name), 'utf8') : undefined;
+            const raw = liveFile ?? readArchive(name);
+            if (raw !== undefined) {
+              const data = JSON.parse(raw) as { state?: SerializedGame; replay?: SGReplayFile; tokens?: (string | undefined)[]; tokenUntil?: number[]; reserved?: (Reservation | undefined)[] };
               if (data.state && data.replay) match = matchFromJSON({ state: data.state, replay: data.replay });
               if (Array.isArray(data.tokens)) tokens = data.tokens.slice(0, NUM_SEATS);
               if (Array.isArray(data.reserved)) reserved = data.reserved.slice(0, NUM_SEATS);
@@ -341,8 +363,11 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
       // ACK: a delta client reports the highest seq it has applied (loss detection / future resend)
       if (msg.type === 'ack') {
         const seqv = (msg as { seq?: number }).seq;
+        const clientReq = (msg as { reqId?: string }).reqId;
         if (typeof seqv === 'number') {
           conn.lastAck = seqv; conn.deltaClient = true; conn.lastAckAt = Date.now();
+          // end-to-end trace: correlate the client's action reqId with the applied seq on the server
+          logEvent('info', 'ack.trace', { reqId, clientReqId: clientReq, room: room.name, seat, seq: seqv });
           // immediate resend if the client is 2+ behind (don't wait for the periodic sweep)
           if (room.match.seq - seqv >= 2) {
             try { sock.send(JSON.stringify(room.match.since(seqv + 1))); } catch { /* ignore */ }
@@ -396,9 +421,10 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         const payload = (() => { try { return JSON.stringify({ ...r.match.toJSON(), tokens: r.tokens, tokenUntil: r.tokenUntil, reserved: r.reserved }); } catch { return undefined; } })();
         try { fs.unlinkSync(snapPath(r.name)); } catch { /* ignore */ }
         if (age <= DELETE_TTL_MS && payload) {
-          try { fs.writeFileSync(archivePath(r.name), payload); } catch { /* ignore */ }
+          try { writeArchive(r.name, payload); } catch { /* ignore */ }
         } else {
           try { fs.unlinkSync(archivePath(r.name)); } catch { /* ignore */ }
+          try { fs.unlinkSync(archiveGzPath(r.name)); } catch { /* ignore */ }
         }
         rooms.delete(r.name);
         logEvent('info', 'room.archived', { room: r.name, ageMs: age, deleted: age > DELETE_TTL_MS });

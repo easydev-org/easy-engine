@@ -40,6 +40,10 @@ let view: View | undefined;
 let online = false;
 let spectating = false;
 let net: NetClient | undefined;
+let clientReqSeq = 0;
+let lastClientReq = '';
+/** stamp outgoing actions with a client reqId (end-to-end trace: echoed back in the ack) */
+function clientReqId(): string { clientReqSeq++; lastClientReq = 'c' + clientReqSeq.toString(36) + '-' + Date.now().toString(36); return lastClientReq; }
 
 // ---------- rendering ----------
 function render() {
@@ -168,7 +172,7 @@ function clearTargets() {
 
 // ---------- transport: online vs local ----------
 function act(msg: Record<string, unknown>) {
-  if (online) { net?.send(msg); return; }
+  if (online) { net?.send({ ...msg, reqId: clientReqId() }); return; }
   localAct(msg);
 }
 
@@ -217,7 +221,7 @@ function startOnline(url: string, room: string) {
       }
       if (typeof f.seq === 'number') localSeq = f.seq; else localSeq += tail.length;
       if (local) { view = sgmod.viewOf(local, spectating ? null : mySeat); render(); }
-      if (useDelta) net!.send({ type: 'ack', seq: localSeq });
+      if (useDelta) net!.send({ type: 'ack', seq: localSeq, reqId: lastClientReq });
     } catch (e) { log('重建失败：' + String(e)); console.error('onLog', e); }
   };
 
@@ -246,7 +250,7 @@ function startOnline(url: string, room: string) {
           if (d.seq !== localSeq + 1) { if (!syncing) { syncing = true; net!.send({ type: 'sync', since: Math.max(0, localSeq) }); } return; } // gap -> incremental resync
         }
         sgmod.applyReplayAction(local, d.seat, d.action as never);
-        if (d.seq !== undefined) { localSeq = d.seq; net!.send({ type: 'ack', seq: localSeq }); }
+        if (d.seq !== undefined) { localSeq = d.seq; net!.send({ type: 'ack', seq: localSeq, reqId: lastClientReq }); }
         view = sgmod.viewOf(local, spectating ? null : mySeat);
         render();
         return;

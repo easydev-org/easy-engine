@@ -104,3 +104,5 @@ jobs:
           git push origin HEAD:main
       - name: E2E smoke test (dev demos + prod bundles, headless Chromium)
         run: node e2e/smoke.mjs
+      - name: Load test (throughput + latency budget)
+        run: node e2e/loadtest.mjs 30 8 15

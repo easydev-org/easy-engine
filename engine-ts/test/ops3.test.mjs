@@ -64,9 +64,10 @@ test('tiered archival: an idle room is removed from memory and archived to disk'
     const dir = process.env.SG_SNAP_DIR || '/tmp/sanguosha-rooms';
     s.saveAll();
     assert.equal(s.rooms.has(room), false, 'idle room dropped from the in-memory map');
-    assert.equal(fs.existsSync(`${dir}/${encodeURIComponent(room)}.json`), false, 'live snapshot removed');
-    // it is preserved under archive/ (recent) so it can be restored later
-    const archived = fs.existsSync(`${dir}/archive/${encodeURIComponent(room)}.json`);
-    assert.ok(archived || !fs.existsSync(`${dir}/archive`), 'recent idle room archived (kept for restore)');
+    const live = `${dir}/${encodeURIComponent(room)}.json`;
+    const arch = `${dir}/archive/${encodeURIComponent(room)}.json`;
+    const archGz = `${dir}/archive/${encodeURIComponent(room)}.json.gz`;
+    assert.equal(fs.existsSync(live), false, 'live snapshot removed from the active dir');
+    assert.ok(fs.existsSync(arch) || fs.existsSync(archGz), 'recent idle room preserved under archive/ for restore');
   });
 });

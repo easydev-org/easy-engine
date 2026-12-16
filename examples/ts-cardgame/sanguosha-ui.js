@@ -19,6 +19,10 @@ let view;
 let online = false;
 let spectating = false;
 let net;
+let clientReqSeq = 0;
+let lastClientReq = '';
+/** stamp outgoing actions with a client reqId (end-to-end trace: echoed back in the ack) */
+function clientReqId() { clientReqSeq++; lastClientReq = 'c' + clientReqSeq.toString(36) + '-' + Date.now().toString(36); return lastClientReq; }
 // ---------- rendering ----------
 function render() {
     if (!view) {
@@ -146,7 +150,7 @@ function clearTargets() {
 // ---------- transport: online vs local ----------
 function act(msg) {
     if (online) {
-        net?.send(msg);
+        net?.send({ ...msg, reqId: clientReqId() });
         return;
     }
     localAct(msg);
@@ -213,7 +217,7 @@ function startOnline(url, room) {
                 render();
             }
             if (useDelta)
-                net.send({ type: 'ack', seq: localSeq });
+                net.send({ type: 'ack', seq: localSeq, reqId: lastClientReq });
         }
         catch (e) {
             log('重建失败：' + String(e));
@@ -272,7 +276,7 @@ function startOnline(url, room) {
                 sgmod.applyReplayAction(local, d.seat, d.action);
                 if (d.seq !== undefined) {
                     localSeq = d.seq;
-                    net.send({ type: 'ack', seq: localSeq });
+                    net.send({ type: 'ack', seq: localSeq, reqId: lastClientReq });
                 }
                 view = sgmod.viewOf(local, spectating ? null : mySeat);
                 render();
