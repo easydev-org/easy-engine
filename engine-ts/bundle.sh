@@ -6,7 +6,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 OUT="$HERE/bundle"
-ENTRIES="cardbattle editor player ui-demo net-demo sanguosha-ui replay-viewer"
+ENTRIES="cardbattle editor player ui-demo net-demo sanguosha-ui replay-viewer games-ui"
 
 # --mode merged (default): self-contained web demos (client only; a local AI game, no backend).
 # --mode split:  two deployable artifacts — a client web bundle + a standalone authoritative server.
@@ -83,6 +83,7 @@ mk_prod ts-uikit-prod    ui-demo    ui-demo.html
 mk_prod ts-player-prod   player     player.html
 mk_prod ts-sanguosha-prod sanguosha-ui sanguosha.html
 mk_prod ts-replay-prod replay-viewer replay-viewer.html
+mk_prod ts-games-prod games-ui games.html
 
 # extra bundled entry for the network demo inside uikit-prod (page needs its own bundle + html)
 mkdir -p "$ROOT/examples/ts-uikit-prod"

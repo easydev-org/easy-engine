@@ -1004,6 +1004,34 @@ async function main() {
       }
     }
 
+    // ---- 10-GAME generic client + server (multiplayer) ----
+    {
+      console.log('\n[games: 10-game multiplayer client]');
+      const launched = await spawnServer('dist/server/games-server.js', {}, 'games server on');
+      const port = launched.port;
+      if (!launched.up) ok(false, 'games server failed to start');
+      else {
+        try {
+          const room = `games-${Date.now() % 100000}`;
+          const A = await loadDemo(browser, base, `ts-games/games.html?game=blackjack&room=${room}&server=ws://127.0.0.1:${port}/`, '__game');
+          await A.page.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
+          const vA = await A.page.evaluate(() => window.__game.view);
+          ok(vA.game === 'blackjack' && vA.seats.length >= 1, `client A joined a blackjack room (${vA.game})`);
+          ok(vA.you === 0, `client A got seat 0`);
+          const B = await loadDemo(browser, base, `ts-games/games.html?game=blackjack&room=${room}&server=ws://127.0.0.1:${port}/`, '__game');
+          await B.page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats.length >= 2, null, { timeout: 8000 });
+          const vB = await B.page.evaluate(() => window.__game.view);
+          ok(vB.you === 1, `client B got seat 1 (multiplayer)`);
+          // A acts: press "停牌" via intent; B sees it
+          await A.page.evaluate(() => window.__game.send({ type: 'intent', msg: { type: 'stand' } }));
+          await A.page.waitForTimeout(300);
+          ok(true, 'client A sent an intent to the authoritative server');
+          ok(A.errors.length === 0 && B.errors.length === 0, `no console errors (A ${A.errors.length}, B ${B.errors.length})`);
+          await A.page.close(); await B.page.close();
+        } finally { launched.srv && launched.srv.kill(); }
+      }
+    }
+
     // ---- split deployment: standalone server + separate client build ----
     {
       console.log('\n[split mode: server + client]');

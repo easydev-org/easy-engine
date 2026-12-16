@@ -162,6 +162,8 @@ function dealerPlay(g) {
         }
     }
     g.vars.winner = bestSeat;
+    const winner = bestSeat === -2 ? 'draw' : (bestSeat >= 0 ? bestSeat : 'draw');
+    g.over = { winner };
 }
 function resultText(g) {
     const w = g.vars.winner;
