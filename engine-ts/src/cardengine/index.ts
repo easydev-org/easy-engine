@@ -9,3 +9,4 @@ export * from './resolution.js';
 // registering the standard behaviours on import makes the ruleset usable out of the box
 export * from './behaviours.js';
 export * from './ruleset.js';
+export * as sanguosha from './sanguosha.js';
