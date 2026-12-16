@@ -28,6 +28,10 @@ function snapPath(room: string) { return path.join(SNAP_DIR, encodeURIComponent(
 
 export function createSGMatch(opts: SGOpts = {}) {
   let g = createSanguosha(opts);
+  /** bumps on every accepted action; lets a reconnecting client know whether it is up to date */
+  let seq = 0;
+  /** the most recently accepted action (for the delta broadcast) */
+  let lastAction: { seat: PlayerId; action: Action | { type: 'end' } | { type: 'pass' } } | undefined;
   // a replay log from the start (seed + actions) so a finished/ongoing match can be exported & replayed
   const replay: SGReplayFile = newSGReplay(opts.seed ?? 1);
   const recordAction = (seat: PlayerId, a: Action | { type: 'end' }) => { replay.actions.push({ seat, action: a }); };
@@ -39,7 +43,7 @@ export function createSGMatch(opts: SGOpts = {}) {
       if (!g.prompt) return 'no window';
       const who = g.prompt.player;
       const r = pass(g, who);
-      if (r.ok) recordAction(who, { type: 'pass' } as unknown as Action);
+      if (r.ok) { recordAction(who, { type: 'pass' } as unknown as Action); lastAction = { seat: who, action: { type: 'pass' } }; seq++; }
       return r.ok ? undefined : r.reason;
     }
     if (msg.type === 'act' && msg.action) {
@@ -49,13 +53,13 @@ export function createSGMatch(opts: SGOpts = {}) {
       if (!actorEnt) return 'no such actor';
       const action: Action = { type: a.type, actor: a.actor, player: actorEnt.owner, ...(a.target ? { target: a.target } : {}), ...(a.choice !== undefined ? { choice: a.choice } : {}) };
       const res = perform(g, action);
-      if (res.ok) recordAction(actorEnt.owner, action);
+      if (res.ok) { recordAction(actorEnt.owner, action); lastAction = { seat: actorEnt.owner, action }; seq++; }
       return res.ok ? undefined : res.reason;
     }
     if (msg.type === 'end') {
       if (g.turn.active !== (msg as { seat?: PlayerId }).seat) return 'not your turn';
-      recordAction(g.turn.active, { type: 'end' });
-      sgEndTurn(g);
+      const who = g.turn.active; recordAction(who, { type: 'end' }); lastAction = { seat: who, action: { type: 'end' } };
+      sgEndTurn(g); seq++;
       return undefined;
     }
     return 'unknown action';
@@ -63,7 +67,11 @@ export function createSGMatch(opts: SGOpts = {}) {
 
   return {
     apply,
-    snap(seat: PlayerId | null) { return { type: 'state', ...(seat === null ? spectatorView(g) : viewOf(g, seat)) }; },
+    snap(seat: PlayerId | null) { return { type: 'state', seq, ...(seat === null ? spectatorView(g) : viewOf(g, seat)) }; },
+    /** the replay log (seed + actions) — lets a client rebuild locally, or a reconnecting client catch up */
+    get log() { return replay; },
+    get seq() { return seq; },
+    takeLastAction() { const a = lastAction; lastAction = undefined; return a; },
     /** serialize the match (game state + replay log) for disk persistence */
     toJSON() { return { state: snapshot(g), replay }; },
     /** replace the live game with a restored snapshot (used when loading a room from disk) */
@@ -96,14 +104,16 @@ const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
 const rooms = new Map<string, Room>();
 const occupants = (r: Room) => r.seats.filter(Boolean).length;
 
-function broadcast(room: Room) {
+function broadcast(room: Room, action?: { seat: PlayerId; action: Action | { type: 'end' } | { type: 'pass' } }) {
+  // delta frame (small): the accepted action + the new seq. Delta-mode clients apply it locally.
+  const delta = action ? JSON.stringify({ type: 'delta', seq: room.match.seq, seat: action.seat, action: action.action }) : undefined;
   for (let s = 0 as PlayerId; s < NUM_SEATS; s++) {
     const sock = room.seats[s]; if (!sock) continue;
     try { sock.send(JSON.stringify(room.match.snap(s))); } catch { /* ignore */ }
+    if (delta) { try { sock.send(delta); } catch { /* ignore */ } }
   }
-  // watchers get the masked spectator projection
   const spec = JSON.stringify(room.match.snap(null));
-  for (const w of room.spectators) { try { w.send(spec); } catch { /* ignore */ } }
+  for (const w of room.spectators) { try { w.send(spec); if (delta) w.send(delta); } catch { /* ignore */ } }
 }
 
 export function startServer(port = Number(process.env.PORT) || 8094) {
@@ -145,7 +155,8 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
           for (let i = 0 as PlayerId; i < NUM_SEATS; i++) {
             if (r.reserved[i]?.token === msg.token && r.seats[i] === undefined) {
               seat = i; r.seats[i] = sock; const tok = r.reserved[i]!.token; seatToken.set(sock, tok); r.reserved[i] = undefined; room = r;
-              sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token: tok, reconnected: true }));
+              sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token: tok, reconnected: true, seq: r.match.seq }));
+              try { sock.send(JSON.stringify(r.match.snap(seat))); } catch { /* ignore */ }
               broadcast(r); return;
             }
           }
@@ -157,14 +168,22 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         seat = free;
         const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
         seatToken.set(sock, token); r.seats[seat] = sock; room = r;
-        sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token }));
+        sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token, seq: r.match.seq }));
+        try { sock.send(JSON.stringify(r.match.snap(seat))); } catch { /* ignore */ }
         broadcast(r); return;
       }
       if (!room) { sock.send(JSON.stringify({ type: 'error', reason: 'join a room first' })); return; }
+      // SYNC: send the authoritative replay log so a client can rebuild the whole game locally
+      // (delta transport). Works for players and spectators; read-only.
+      if (msg.type === 'sync') {
+        try { sock.send(JSON.stringify({ type: 'log', ...room.match.log })); } catch { /* ignore */ }
+        return;
+      }
       if (spectating) { sock.send(JSON.stringify({ type: 'error', reason: 'spectators cannot act' })); return; }
       const err = room.match.apply({ ...msg, seat } as { type?: string; action?: { type: string; actor: number; target?: Target; choice?: number } });
       if (err) sock.send(JSON.stringify({ type: 'error', reason: err }));
-      broadcast(room);
+      const la = err ? undefined : room.match.takeLastAction();
+      broadcast(room, la);
     });
 
     sock.on('close', () => {

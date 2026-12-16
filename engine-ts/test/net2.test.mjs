@@ -45,15 +45,17 @@ test('frame validation: invalid state (validateState=false) is rejected, not app
   assert.ok(errors.length >= 1, 'invalid frame reported via onError');
 });
 
-test('non-state / malformed frames are rejected via onError', () => {
+test('malformed frames are rejected; unknown-but-typed frames are forwarded (not errors)', () => {
   const sock = mockWS();
   const errors = [];
-  const c = new NetClient('ws://x', { onError: () => errors.push(1) }, () => sock, {});
+  const seen = [];
+  const c = new NetClient('ws://x', { onError: () => errors.push(1), onState: (m) => seen.push(m) }, () => sock, {});
   c.connect(); sock.fireOpen();
-  sock.fireMessage('not json');
-  sock.fireMessage({ type: 'chat' });
-  assert.ok(errors.length >= 2, 'both malformed and non-state frames reported');
-  assert.equal(c.state, undefined);
+  sock.fireMessage('not json');           // malformed -> onError
+  sock.fireMessage({ type: 'chat' });     // typed -> forwarded to onState, NOT an error
+  assert.equal(errors.length, 1, 'only the malformed frame is an error');
+  assert.equal(seen.length, 1, 'typed frames reach onState');
+  assert.equal(c.state, undefined, 'non-state frames do not set authoritative state');
 });
 
 test('autoReconnect: exponential backoff delays grow and a new socket is created', () => {

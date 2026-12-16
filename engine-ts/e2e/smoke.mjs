@@ -942,8 +942,32 @@ async function main() {
           const myHand = pv.players[0].hand.length;
           ok(myHand > 0, `player sees its own hand (${myHand} cards)`);
 
-          // spectator joins the SAME room
-          const S = await loadDemo(browser, base, `ts-sanguosha/sanguosha.html?server=ws://127.0.0.1:${port}/&room=${room}&spectate=1`, '__sg');
+          // RECONNECT: reload the player page; persisted token should reclaim seat 0 (not a new seat)
+          const seatBefore = await P.page.evaluate(() => window.__sg.seat);
+          await P.page.reload({ waitUntil: 'networkidle' });
+          await P.page.waitForFunction(() => window.__sg && window.__sg.view && window.__sg.view.turn, null, { timeout: 8000 });
+          const seatAfter = await P.page.evaluate(() => window.__sg.seat);
+          ok(seatAfter === seatBefore, `reload reconnected to the same seat (${seatBefore} -> ${seatAfter})`);
+
+          // DELTA MODE: a delta client rebuilds from the log and stays in sync
+          const D = await loadDemo(browser, base, `ts-sanguosha/sanguosha.html?server=ws://127.0.0.1:${port}/&room=${room}&delta=1`, '__sg');
+          try { await D.page.waitForFunction(() => window.__sg && window.__sg.delta === true && window.__sg.view && window.__sg.view.turn, null, { timeout: 8000 }); }
+          catch (e) { console.error('   delta not ready. errors:', D.errors.slice(0,5), 'sgkeys:', await D.page.evaluate(() => Object.keys(window.__sg || {}))); throw e; }
+          const dseq0 = await D.page.evaluate(() => window.__sg.localSeq);
+          ok(typeof dseq0 === 'number', `delta client rebuilt a local engine (localSeq ${dseq0})`);
+          // advance the game from the player; the delta client must apply it incrementally
+          await P.page.evaluate(() => window.__sg.send({ type: 'end' }));
+          await D.page.waitForFunction((s) => window.__sg.localSeq > s, dseq0, { timeout: 5000 });
+          const dv = await D.page.evaluate(() => ({ seq: window.__sg.localSeq, turn: window.__sg.view.turn.active }));
+          ok(dv.seq > dseq0, `delta client applied an increment (seq ${dseq0} -> ${dv.seq})`);
+          ok(P.errors.length === 0 && D.errors.length === 0, `no errors on player/delta (${P.errors.length}/${D.errors.length})`);
+          await D.page.close();
+
+          // spectator joins a FRESH room (seat 0 active) so the turn-advance assertion is deterministic
+          const sroom = `sg-spec-${Date.now() % 100000}`;
+          const P2 = await loadDemo(browser, base, `ts-sanguosha/sanguosha.html?server=ws://127.0.0.1:${port}/&room=${sroom}`, '__sg');
+          await P2.page.waitForFunction(() => window.__sg && window.__sg.view && window.__sg.view.turn, null, { timeout: 8000 });
+          const S = await loadDemo(browser, base, `ts-sanguosha/sanguosha.html?server=ws://127.0.0.1:${port}/&room=${sroom}&spectate=1`, '__sg');
           await S.page.waitForFunction(() => window.__sg && window.__sg.view && window.__sg.spectating === true, null, { timeout: 8000 });
           const sv = await S.page.evaluate(() => window.__sg.view);
           ok(sv.spectator === true, 'joined as a spectator');
@@ -956,14 +980,14 @@ async function main() {
 
           // the player ends the turn; the spectator's view advances (still masked)
           const turn0 = await S.page.evaluate(() => window.__sg.view.turn.active);
-          await P.page.evaluate(() => window.__sg.send({ type: 'end' }));
+          await P2.page.evaluate(() => window.__sg.send({ type: 'end' }));
           await S.page.waitForFunction((t) => window.__sg.view.turn.active !== t, turn0, { timeout: 5000 });
           const sv2 = await S.page.evaluate(() => window.__sg.view);
           ok(sv2.turn.active !== turn0, `spectator saw the turn advance (${turn0} -> ${sv2.turn.active})`);
           ok(sv2.players.every((q) => q.hand.length === 0), 'still masked after update');
-          ok(P.errors.length === 0 && S.errors.length === 0, `no console/page errors (P ${P.errors.length}, S ${S.errors.length})`);
+          ok(P.errors.length === 0 && P2.errors.length === 0 && S.errors.length === 0, `no console/page errors (P ${P.errors.length}, P2 ${P2.errors.length}, S ${S.errors.length})`);
           if (P.errors.length || S.errors.length) console.error('   errors P:', P.errors.slice(0,3), 'S:', S.errors.slice(0,3));
-          await P.page.close(); await S.page.close();
+          await P.page.close(); await P2.page.close(); await S.page.close();
         } finally { srv.kill(); }
       }
     }

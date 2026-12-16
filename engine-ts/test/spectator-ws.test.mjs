@@ -86,3 +86,80 @@ test('spectator view updates as the game advances', async () => {
     p.ws.close(); spec.ws.close();
   });
 });
+
+
+test('join delivers an immediate state snapshot (no need to wait for a move)', async () => {
+  await withServer(async (port) => {
+    const p = connect(port);
+    await p.open();
+    const room = `imm-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
+    p.send({ type: 'join', room });
+    // joined + an immediate state frame should both arrive without any action
+    const j = await p.next((m) => m.type === 'joined');
+    assert.equal(typeof j.seq, 'number', 'joined carries a seq');
+    const st = await p.next((m) => m.type === 'state');
+    assert.equal(typeof st.seq, 'number', 'state carries a seq');
+    assert.ok(st.turn, 'immediate snapshot has game state');
+    p.ws.close();
+  });
+});
+
+test('sync returns the authoritative replay log so a client can rebuild locally', async () => {
+  await withServer(async (port) => {
+    const p = connect(port);
+    await p.open();
+    const room = `log-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
+    p.send({ type: 'join', room });
+    await p.next((m) => m.type === 'joined');
+    // make one move so the log is non-empty
+    p.send({ type: 'end' });
+    await p.next((m) => m.type === 'state' && m.turn.active !== 0).catch(() => {});
+    p.send({ type: 'sync' });
+    const log = await p.next((m) => m.type === 'log');
+    assert.equal(log.kind, 'sanguosha-replay');
+    assert.ok(Array.isArray(log.actions));
+    assert.ok(log.actions.length >= 1, 'sync returned the recorded actions');
+    p.ws.close();
+  });
+});
+
+test('broadcast includes a delta frame (accepted action + seq) after each move', async () => {
+  await withServer(async (port) => {
+    const p = connect(port);
+    await p.open();
+    const room = `delta-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
+    p.send({ type: 'join', room });
+    await p.next((m) => m.type === 'joined');
+    p.send({ type: 'end' });
+    const d = await p.next((m) => m.type === 'delta');
+    assert.equal(d.seat, 0);
+    assert.deepEqual(d.action, { type: 'end' });
+    assert.equal(typeof d.seq, 'number');
+    p.ws.close();
+  });
+});
+
+test('reconnect: reserve on drop, reclaim the SAME seat with the token, and get an immediate snapshot', async () => {
+  await withServer(async (port) => {
+    const a = connect(port);
+    await a.open();
+    const room = `recon-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
+    a.send({ type: 'join', room });
+    const ja = await a.next((m) => m.type === 'joined');
+    const token = ja.token;
+    assert.ok(token, 'server issued a token');
+    a.ws.close();
+    await new Promise((r) => setTimeout(r, 120)); // let the close handler reserve the seat
+
+    const b = connect(port);
+    await b.open();
+    b.send({ type: 'join', room, token });
+    const jb = await b.next((m) => m.type === 'joined');
+    assert.equal(jb.reconnected, true, 'reconnected with the same token');
+    assert.equal(jb.seat, ja.seat, 'reclaimed the SAME seat');
+    // an immediate snapshot follows the reconnect
+    const st = await b.next((m) => m.type === 'state');
+    assert.ok(st.turn, 'got state right after reconnect');
+    b.ws.close();
+  });
+});

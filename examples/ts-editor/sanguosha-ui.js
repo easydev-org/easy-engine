@@ -176,24 +176,126 @@ async function main() {
 }
 function startOnline(url, room) {
     let mySeat = 0;
-    net = new NetClient(url, {
-        onOpen: () => { log(spectating ? '已连接 · 观战' : '已连接服务器'); net.send({ type: spectating ? 'spectate' : 'join', room }); },
-        onState: (s) => {
-            // NetClient delivers ALL frames (joined/error/state) here; only a state frame has `turn`
-            const st = s;
-            if (st.type !== 'state' || !st.turn)
-                return;
-            view = s;
-            mySeat = view.seat;
+    // reconnect token persisted per (room) so a reload/reconnect reclaims the same seat (players only).
+    const tokenKey = `easy-engine:sg-seat:${room}`;
+    const savedToken = (() => { try {
+        return localStorage.getItem(tokenKey) || undefined;
+    }
+    catch {
+        return undefined;
+    } })();
+    // DELTA mode (?delta=1): keep a local engine, rebuild it from the server's replay log on connect,
+    // then apply delta frames incrementally instead of receiving full snapshots each step.
+    const useDelta = new URLSearchParams(location.search).get('delta') === '1';
+    let local;
+    let localSeq = -1;
+    let syncing = false; // debounce: only one outstanding sync request at a time
+    let sgmod;
+    const rebuildFromLog = async (log) => {
+        sgmod = sgmod ?? await import('./cardengine/sanguosha.js');
+        const acts = log.actions ?? [];
+        local = sgmod.playReplay(log);
+        localSeq = acts.length; // server seq increments once per accepted action, so count == seq
+        if (local) {
+            view = sgmod.viewOf(local, spectating ? null : mySeat);
             render();
+        }
+    };
+    net = new NetClient(url, {
+        onOpen: () => {
+            log(spectating ? '已连接 · 观战' : '已连接服务器');
+            if (spectating) {
+                net.send({ type: 'spectate', room });
+                return;
+            }
+            net.send({ type: 'join', room, ...(savedToken ? { token: savedToken } : {}) });
+        },
+        onState: (s) => {
+            const st = s;
+            if (st.type === 'joined') {
+                const j = s;
+                if (typeof j.seat === 'number')
+                    mySeat = j.seat;
+                if (j.token) {
+                    try {
+                        localStorage.setItem(tokenKey, j.token);
+                    }
+                    catch { /* ignore */ }
+                }
+                // delta mode: pull the authoritative replay log and rebuild locally
+                if (useDelta) {
+                    syncing = true;
+                    net.send({ type: 'sync' });
+                }
+                return;
+            }
+            if (st.type === 'log') {
+                syncing = false;
+                log('收到回放日志，重建本地…');
+                void rebuildFromLog(s);
+                return;
+            }
+            if (st.type === 'delta') {
+                if (!useDelta || !local || !sgmod)
+                    return; // snapshot mode ignores deltas
+                const d = s;
+                if (d.seq !== undefined && localSeq >= 0) {
+                    if (d.seq <= localSeq)
+                        return; // already applied (out of order / replay)
+                    if (d.seq !== localSeq + 1) {
+                        if (!syncing) {
+                            syncing = true;
+                            net.send({ type: 'sync' });
+                        }
+                        return;
+                    } // gap -> resync
+                }
+                sgmod.applyReplayAction(local, d.seat, d.action);
+                if (d.seq !== undefined)
+                    localSeq = d.seq;
+                view = sgmod.viewOf(local, spectating ? null : mySeat);
+                render();
+                return;
+            }
+            // full snapshot frame
+            if (st.type === 'state' && st.turn) {
+                if (typeof s.seat === 'number')
+                    mySeat = s.seat;
+                if (useDelta) {
+                    // A snapshot in delta mode is only an authoritative CHECKPOINT. Render from the local engine
+                    // (deltas keep it current); only resync from the log if the checkpoint is genuinely ahead.
+                    const sseq = s.seq ?? -1;
+                    if (!local || !sgmod) {
+                        if (!syncing) {
+                            syncing = true;
+                            net.send({ type: 'sync' });
+                        }
+                        return;
+                    }
+                    if (sseq > localSeq + 1) {
+                        if (!syncing) {
+                            syncing = true;
+                            net.send({ type: 'sync' });
+                        }
+                        return;
+                    } // missed 2+ -> resync
+                    view = sgmod.viewOf(local, spectating ? null : mySeat);
+                    render();
+                    return;
+                }
+                view = s;
+                render();
+            }
         },
         onError: (e) => { log('错误：' + String(e?.reason ?? e)); },
-        onClose: () => log('连接断开'),
-    });
+        onClose: () => log('连接断开（自动重连中…）'),
+    }, undefined, { autoReconnect: true, jitter: 0.3 });
     window.__sg = {
         get seat() { return mySeat; },
         get view() { return view; },
         get spectating() { return spectating; },
+        get delta() { return useDelta; },
+        get localSeq() { return localSeq; },
         send: (m) => net?.send(m),
         get online() { return true; },
     };

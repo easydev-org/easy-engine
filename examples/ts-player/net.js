@@ -72,16 +72,12 @@ export class NetClient {
             this.handlers.onState?.(state);
             return true;
         }
-        // other typed frames (e.g. 'joined', 'error') are still delivered to onState so the game can react
-        // (set room/seat, surface server errors) — they do NOT overwrite `state`.
-        if (type === 'joined' || type === 'error') {
-            if (type === 'error')
-                this.handlers.onError?.(msg.reason);
-            this.handlers.onState?.(msg);
-            return true;
-        }
-        this.handlers.onError?.(new Error('non-state frame'));
-        return false;
+        // any OTHER typed frame (joined/error/log/delta/…) is delivered to onState so the game can react;
+        // only 'state' overwrites `this.state`. Server errors additionally surface via onError.
+        if (type === 'error')
+            this.handlers.onError?.(msg.reason);
+        this.handlers.onState?.(msg);
+        return true;
     }
     clearRetry() { if (this.retryTimer !== undefined) {
         this.sched.clearTimeout(this.retryTimer);

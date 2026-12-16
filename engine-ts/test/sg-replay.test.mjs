@@ -59,5 +59,7 @@ test('viewOf is the single projection used everywhere (server + local + viewer a
   assert.ok(v0.players[0].hand.length > 0 && v1.players[0].hand.length === 0, 'hand visibility differs per seat');
   // server's snap() is exactly viewOf (+ a type tag)
   const snap = m.snap(0);
-  assert.deepEqual({ ...snap, type: undefined }, { ...v0, type: undefined });
+  // snap() adds transport-only fields (type, seq); the projection itself must match viewOf
+  const { type: _t, seq: _s, ...snapBody } = snap;
+  assert.deepEqual(snapBody, v0);
 });

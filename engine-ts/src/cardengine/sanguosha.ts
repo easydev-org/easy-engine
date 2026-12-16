@@ -442,7 +442,10 @@ export function viewOf(g: GameState, viewer: PlayerId | null): SGView {
     over: (g.over as { winner: number | 'draw' } | undefined) ?? null,
     prompt: g.prompt ? { yours: !spectator && g.prompt.player === seat, player: g.prompt.player, reason: g.prompt.reason, allow: g.prompt.allow ?? null, onPassCount: g.prompt.onPass ? g.prompt.onPass.length : 0 } : null,
     dying: g.dying ? { entity: g.dying.entity, seat: g.entities.get(g.dying.entity)?.owner ?? -1 } : null,
-    deckCount: g.players[g.turn.active]?.areas.deck?.items.length ?? 0,
+    // seat views report their OWN deck count; a spectator (no seat) reports the active seat's
+    deckCount: spectator
+      ? (g.players[g.turn.active]?.areas.deck?.items.length ?? 0)
+      : (g.players[seat]?.areas.deck?.items.length ?? 0),
   };
 }
 
@@ -486,13 +489,15 @@ export function playReplay(file: SGReplayFile, stopAt?: number): GameState {
     g = createSanguosha({ seed: file.seed });
   }
   const n = stopAt === undefined ? file.actions.length : Math.min(stopAt, file.actions.length);
-  for (let i = 0; i < n; i++) {
-    const { seat, action } = file.actions[i]!;
-    if (action.type === 'end') { if (g.turn.active === seat) sgEndTurn(g); continue; }
-    if (action.type === 'pass') { if (g.prompt) passFn(g, g.prompt.player); continue; }
-    const ent = g.entities.get((action as Action).actor);
-    const player = ent ? ent.owner : seat;
-    perform(g, { ...(action as Action), player });
-  }
+  for (let i = 0; i < n; i++) applyReplayAction(g, file.actions[i]!.seat, file.actions[i]!.action);
   return g;
+}
+
+/** Apply ONE logged action to a live game (used by replay AND by delta-transport clients to catch up). */
+export function applyReplayAction(g: GameState, seat: PlayerId, action: Action | { type: 'end' } | { type: 'pass' }): void {
+  if (action.type === 'end') { if (g.turn.active === seat) sgEndTurn(g); return; }
+  if (action.type === 'pass') { if (g.prompt) passFn(g, g.prompt.player); return; }
+  const ent = g.entities.get((action as Action).actor);
+  const player = ent ? ent.owner : seat;
+  perform(g, { ...(action as Action), player });
 }

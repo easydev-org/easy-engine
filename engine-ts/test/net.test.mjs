@@ -59,16 +59,18 @@ test('send() returns false after the socket closes', () => {
   assert.equal(c.send({ type: 'play' }), false, 'send after close returns false');
 });
 
-test('authoritative state is applied from {type:state} frames and ignored otherwise', () => {
+test('state frames set authoritative state; other typed frames reach onState but do not overwrite it', () => {
   const sock = mockWS();
   const seen = [];
   const c = new NetClient('ws://x', { onState: (s) => seen.push(s) }, () => sock);
   c.connect(); sock.fireOpen();
   sock.fireMessage({ type: 'state', score: 3, board: [{ id: 1 }] });
-  sock.fireMessage({ type: 'chat', text: 'hi' }); // ignored
+  sock.fireMessage({ type: 'delta', seq: 1, action: { type: 'end' } }); // forwarded, NOT applied to .state
   sock.fireMessage({ type: 'state', score: 4, board: [] });
-  assert.equal(seen.length, 2);
-  assert.equal(c.state.score, 4);
+  // two states + one delta all reach onState; only states update c.state
+  assert.equal(seen.length, 3);
+  assert.equal(c.state.score, 4, 'delta did not overwrite authoritative state');
+  assert.equal(seen[1].type, 'delta', 'the delta frame was delivered');
 });
 
 test('malformed frames do not throw', () => {
