@@ -79,6 +79,7 @@ export function newGame(opts: NewGameOpts, seed = 1): GameState {
         },
         data: { kind: def.kind, ...(def.data ?? {}) },
       });
+      card.damage = 0;
       state.entities.set(card.id, card);
       areas.deck!.items.push(card.id);
     }

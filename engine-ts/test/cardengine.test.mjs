@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, endTurn, act, canPerform, availableActions } from '../dist/cardengine/index.js';
 import { entity, inArea, area, hero } from '../dist/cardengine/state.js';
+import { stat } from '../dist/cardengine/index.js';
 
 /** Deterministically put a card of the given def-key into player p's hand (from deck), for setup. */
 function giveToHand(g, p, key) {
@@ -27,7 +28,7 @@ test('entities have only an `area` string (no onboard flag, no action list)', ()
 
 test('new game basics: hero hp, opening hands, first player mana', () => {
   const g = createGame({ seed: 7 });
-  assert.equal(hero(g, 0).stats.hp, 30);
+  assert.equal(stat(g, hero(g, 0), 'hp'), 30);
   assert.equal(g.players[0].mana, 1);
   assert.equal(g.turn.active, 0);
 });
@@ -68,7 +69,7 @@ test('spell: hand -> graveyard, applies damage', () => {
   const res = act(g, { type: 'play', actor: bolt.id, player: 0, target: { kind: 'entity', id: eh.id } });
   assert.equal(res.ok, true);
   assert.equal(entity(g, bolt.id).area, 'graveyard');
-  assert.equal(hero(g, 1).stats.hp, 28);
+  assert.equal(stat(g, hero(g, 1), 'hp'), 28);
 });
 
 test('attack damages target, exhausts attacker, does NOT move the attacker', () => {
@@ -80,7 +81,7 @@ test('attack damages target, exhausts attacker, does NOT move the attacker', () 
   const eh = hero(g, 1);
   const res = act(g, { type: 'attack', actor: w.id, player: 0, target: { kind: 'entity', id: eh.id } });
   assert.equal(res.ok, true);
-  assert.equal(hero(g, 1).stats.hp, 28);
+  assert.equal(stat(g, hero(g, 1), 'hp'), 28);
   assert.equal(entity(g, w.id).area, 'board', 'attacker stayed on board');
   assert.equal(entity(g, w.id).exhausted, true);
 });
@@ -103,7 +104,7 @@ test('chooseOne: area=hand capability + chosen branch', () => {
   const eh = hero(g, 1);
   const res = act(g, { type: 'chooseOne', actor: id.id, player: 0, choice: 0, target: { kind: 'entity', id: eh.id } });
   assert.equal(res.ok, true);
-  assert.equal(hero(g, 1).stats.hp, 28);
+  assert.equal(stat(g, hero(g, 1), 'hp'), 28);
   assert.equal(entity(g, id.id).area, 'graveyard');
 });
 

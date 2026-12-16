@@ -5,6 +5,7 @@
 export * from './core.js';
 export * from './state.js';
 export * from './effects.js';
+export * from './resolution.js';
 // registering the standard behaviours on import makes the ruleset usable out of the box
 export * from './behaviours.js';
 export * from './ruleset.js';

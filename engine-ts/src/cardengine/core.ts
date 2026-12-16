@@ -73,6 +73,16 @@ export interface Entity {
   tags: Set<string>;
   /** gameplay data for behaviours (a spell's damage/heal, a weapon's params, …) */
   data: Record<string, number | string | boolean>;
+  /** permanent stat modifiers (buffs/debuffs that persist with no source); layered under auras */
+  mods?: Partial<Record<StatKey, number>>;
+  /** accumulated damage; effective hp = layered maxHp − damage (so maxHp auras don't "heal") */
+  damage?: number;
+  /** continuous (aura) modifiers this entity projects onto others while it's in play */
+  auras?: Aura[];
+  /** triggered abilities (push-based): "when X happens, do Y" with depth-first insertion resolution */
+  triggers?: Trigger[];
+  /** replacement effects (interception): rewrite or cancel damage/heal before it happens */
+  replacements?: Replacement[];
 }
 
 /** A player: id, name, hero entity, mana, and their areas. */
@@ -132,5 +142,38 @@ export type Effect =
   | { kind: 'removeTag'; id: EntityId; tag: string };
 
 export interface LogEntry { turn: number; player: PlayerId; text: string; }
+
+/** A continuous modifier an entity projects onto others (pull-based, recomputed on read). */
+export interface Aura {
+  stat: StatKey;
+  amount: number;
+  /** who is affected */
+  scope: 'friendlyMinions' | 'enemyMinions' | 'allMinions' | 'self' | 'friendlyCharacters';
+}
+
+/** A triggered ability: when an event matching `on` occurs, run these effects (depth-first inserted). */
+export interface Trigger {
+  on: string; // GameEvent type
+  when?: (state: GameState, ev: GameEvent, self: Entity) => boolean;
+  run: (state: GameState, ev: GameEvent, self: Entity) => Effect[];
+}
+
+/** A replacement effect: intercept a damage/heal event and rewrite its amount (0 cancels it). */
+export interface Replacement {
+  on: 'damage' | 'heal';
+  when: (state: GameState, ev: { target: EntityId; amount: number }, self: Entity) => boolean;
+  replace: (state: GameState, ev: { target: EntityId; amount: number }, self: Entity) => number;
+}
+
+/** Events flow through the resolution pipeline (triggers subscribe to these). */
+export type GameEvent =
+  | { type: 'damage'; target: EntityId; amount: number; source?: EntityId }
+  | { type: 'heal'; target: EntityId; amount: number; source?: EntityId }
+  | { type: 'death'; target: EntityId }
+  | { type: 'play'; card: EntityId; player: PlayerId }
+  | { type: 'summon'; target: EntityId; player: PlayerId }
+  | { type: 'attack'; attacker: EntityId; target: EntityId }
+  | { type: 'turnStart'; player: PlayerId }
+  | { type: 'turnEnd'; player: PlayerId };
 
 export type ActionResult = { ok: true; effects: Effect[] } | { ok: false; reason: string };

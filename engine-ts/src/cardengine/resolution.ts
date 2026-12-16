@@ -1,0 +1,226 @@
+// Resolution engine: layered stats (auras), triggered abilities, replacement effects, and an
+// event pipeline with deterministic, depth-first insertion resolution (SBA included).
+//
+// LAYERING: an entity's *effective* stat = base + permanent mods + Σ(auras) [− damageTaken, for hp].
+// Auras are pull-based (recomputed on read), so removing a source cleanly drops its contribution and
+// nothing is double-applied. Damage is a counter, so raising maxHp via an aura doesn't "heal".
+import {
+  type GameState, type Entity, type EntityId, type PlayerId, type StatKey, type Effect,
+  type GameEvent, type Aura, type Trigger, type Replacement,
+} from './core.js';
+import { entity, area, resolveTarget } from './state.js';
+
+// ---------------------------------------------------------------------------------------------------
+// Layered stats
+// ---------------------------------------------------------------------------------------------------
+/** Add a permanent modifier (a buff/debuff that persists with no source). */
+export function addMod(e: Entity, key: StatKey, amount: number) {
+  e.mods = e.mods ?? {};
+  e.mods[key] = (e.mods[key] ?? 0) + amount;
+}
+
+function auraApplies(src: Entity, target: Entity, scope: Aura['scope']): boolean {
+  switch (scope) {
+    case 'self': return src.id === target.id;
+    case 'allMinions': return target.data.kind === 'minion' && target.area === 'board';
+    case 'friendlyMinions': return target.data.kind === 'minion' && target.area === 'board' && target.owner === src.owner;
+    case 'enemyMinions': return target.data.kind === 'minion' && target.area === 'board' && target.owner !== src.owner;
+    case 'friendlyCharacters': return target.owner === src.owner && target.area === 'board';
+  }
+}
+
+/** Sum of all live auras in play that affect `target` for `stat`. */
+export function auraBonus(state: GameState, target: Entity, key: StatKey): number {
+  let sum = 0;
+  for (const src of state.entities.values()) {
+    if (!src.auras || src.auras.length === 0) continue;
+    if (src.area !== 'board' && src.area !== 'hero') continue;
+    if ((src.stats.hp ?? 1) - (src.damage ?? 0) <= 0) continue;
+    for (const a of src.auras) if (a.stat === key && auraApplies(src, target, a.scope)) sum += a.amount;
+  }
+  return sum;
+}
+
+/** Effective value of a stat (layered: base + permanent mods + auras [− damage for hp]). */
+export function stat(state: GameState, e: Entity, key: StatKey): number {
+  if (key === 'maxHp') return (e.stats.maxHp ?? e.stats.hp ?? 0) + (e.mods?.maxHp ?? 0) + auraBonus(state, e, 'maxHp');
+  if (key === 'hp') return stat(state, e, 'maxHp') - (e.damage ?? 0);
+  const base = e.stats[key] ?? 0;
+  return base + (e.mods?.[key] ?? 0) + auraBonus(state, e, key);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The pipeline. `resolve` applies an effect, emits events, drains triggers depth-first, then runs SBA.
+// ---------------------------------------------------------------------------------------------------
+const MAX_DEPTH = 32;
+
+export interface ResolveCtx {
+  /** deterministic order key for a trigger = its source entity id */
+  depth: number;
+}
+
+/** Low-level mutations that do NOT emit events (used by the pipeline itself). */
+function rawDamage(state: GameState, id: EntityId, amount: number) {
+  const e = entity(state, id); if (!e) return;
+  e.damage = (e.damage ?? 0) + amount;
+}
+function rawHeal(state: GameState, id: EntityId, amount: number) {
+  const e = entity(state, id); if (!e) return;
+  e.damage = Math.max(0, (e.damage ?? 0) - amount);
+}
+
+/** Collect triggers/replacements from live entities in a deterministic order. */
+function allTriggers(state: GameState) {
+  const live = [...state.entities.values()].filter((e) => (e.area === 'board' || e.area === 'hero') && (e.stats.hp ?? 1) > 0);
+  live.sort((a, b) => a.id - b.id);
+  return live;
+}
+
+/**
+ * Apply a single effect through the full pipeline: replacement → raw mutation → triggered resolution
+ * (depth-first) → state-based actions (deaths). Returns the events that were emitted (for logging/tests).
+ */
+export function resolveEffect(state: GameState, eff: Effect, ctx: ResolveCtx = { depth: 0 }, out: GameEvent[] = []): GameEvent[] {
+  if (ctx.depth > MAX_DEPTH) return out; // safety: runaway insertion chains stop here
+
+  switch (eff.kind) {
+    case 'damage': {
+      const t = resolveTarget(state, eff.target); if (!t) return out;
+      let amount = eff.amount;
+      // replacement layer: each live entity may rewrite the amount (applied in id order until stable)
+      for (const src of allTriggers(state)) {
+        for (const r of src.replacements ?? []) {
+          if (r.on !== 'damage') continue;
+          if (!r.when(state, { target: t.id, amount }, src)) continue;
+          amount = r.replace(state, { target: t.id, amount }, src);
+          if (amount <= 0) return out; // fully prevented
+        }
+      }
+      rawDamage(state, t.id, amount);
+      const ev: GameEvent = { type: 'damage', target: t.id, amount, ...(eff as { source?: number }).source !== undefined ? {} : {} };
+      out.push(ev);
+      drainTriggers(state, ev, ctx, out);
+      runSBA(state, ctx, out);
+      return out;
+    }
+    case 'heal': {
+      const t = resolveTarget(state, eff.target); if (!t) return out;
+      let amount = eff.amount;
+      for (const src of allTriggers(state)) {
+        for (const r of src.replacements ?? []) {
+          if (r.on !== 'heal') continue;
+          if (!r.when(state, { target: t.id, amount }, src)) continue;
+          amount = r.replace(state, { target: t.id, amount }, src);
+          if (amount <= 0) return out;
+        }
+      }
+      rawHeal(state, t.id, amount);
+      const ev: GameEvent = { type: 'heal', target: t.id, amount };
+      out.push(ev);
+      drainTriggers(state, ev, ctx, out);
+      return out;
+    }
+    default:
+      return plainApply(state, eff, ctx, out);
+  }
+}
+
+/** Effects that don't need the damage/heal replacement pipeline. */
+function plainApply(state: GameState, eff: Effect, ctx: ResolveCtx, out: GameEvent[]): GameEvent[] {
+  // delegate to the basic effect applier in effects.ts via a dynamic import-free call is circular;
+  // instead we re-implement the trivial ones here and let effects.ts call back for damage/heal.
+  switch (eff.kind) {
+    case 'move': { applyMove(state, eff.id, eff.to, eff.at); return out; }
+    case 'setStat': { const e = entity(state, eff.id); if (e) { e.stats[eff.stat] = eff.value; } return out; }
+    case 'addStat': { const e = entity(state, eff.id); if (e) addMod(e, eff.stat, eff.amount); return out; }
+    case 'destroy': {
+      const e = entity(state, eff.id); if (!e) return out;
+      e.damage = (e.stats.maxHp ?? e.stats.hp ?? 0) + 1; // lethal
+      runSBA(state, ctx, out); return out;
+    }
+    case 'setExhausted': { const e = entity(state, eff.id); if (e) e.exhausted = eff.value; return out; }
+    case 'addTag': { const e = entity(state, eff.id); if (e) e.tags.add(eff.tag); return out; }
+    case 'removeTag': { const e = entity(state, eff.id); if (e) e.tags.delete(eff.tag); return out; }
+    case 'gainMana': { const p = state.players[eff.player]!; p.maxMana = Math.min(10, p.maxMana + eff.n); p.mana = p.maxMana; return out; }
+    case 'spendMana': { const p = state.players[eff.player]!; p.mana = Math.max(0, p.mana - eff.n); return out; }
+    case 'draw': { drawCards(state, eff.player, eff.n); return out; }
+    case 'summon': { summon(state, eff.player, eff.def, eff.area ?? 'board', ctx, out); return out; }
+    default: return out;
+  }
+}
+
+function applyMove(state: GameState, id: EntityId, to: string, at?: 'top' | 'end') {
+  const e = entity(state, id); if (!e) return;
+  const p = state.players[e.owner]!;
+  const from = p.areas[e.area]; if (from) from.items = from.items.filter((x) => x !== id);
+  const dest = p.areas[to]; if (!dest) return;
+  if (at === 'top') dest.items.unshift(id); else dest.items.push(id);
+  e.area = to;
+}
+
+function drawCards(state: GameState, p: PlayerId, n: number) {
+  const pl = state.players[p]!; const deck = pl.areas.deck!; const hand = pl.areas.hand!;
+  for (let i = 0; i < n; i++) {
+    if (deck.items.length === 0) break;
+    if (hand.limit !== undefined && hand.items.length >= hand.limit) break;
+    const id = deck.items.shift()!; hand.items.push(id);
+    const e = entity(state, id); if (e) e.area = 'hand';
+  }
+}
+
+let summonSeq = 2_000_000;
+function summon(state: GameState, p: PlayerId, def: string, to: string, ctx: ResolveCtx, out: GameEvent[]) {
+  const d = state.cards[def]; if (!d) return;
+  if ((to === 'board') && !(state.players[p]!.areas.board!.limit === undefined || state.players[p]!.areas.board!.items.length < state.players[p]!.areas.board!.limit!)) return;
+  const t: Entity = { id: ++summonSeq, def, name: d.name, owner: p, area: to, stats: { atk: d.atk ?? 0, hp: d.hp ?? 0, maxHp: d.hp ?? 0 }, tags: new Set(), data: { kind: d.kind, ...(d.data ?? {}) } };
+  state.entities.set(t.id, t);
+  state.players[p]!.areas[to]!.items.push(t.id);
+  const ev: GameEvent = { type: 'summon', target: t.id, player: p };
+  out.push(ev);
+  drainTriggers(state, ev, ctx, out);
+}
+export function resetSummonSeq() { summonSeq = 2_000_000; }
+
+/** Run all triggers matching an event, in deterministic id order, depth-first (insert resolution). */
+function drainTriggers(state: GameState, ev: GameEvent, ctx: ResolveCtx, out: GameEvent[], alsoSource?: Entity) {
+  const live = allTriggers(state);
+  if (alsoSource) live.push(alsoSource); // the just-died entity still gets its own death triggers
+  for (const src of live) {
+    if (!src.triggers) continue;
+    const dyingSelf = alsoSource && src.id === alsoSource.id;
+    if (!dyingSelf && (!(src.area === 'board' || src.area === 'hero') || (src.stats.hp ?? 1) <= 0)) continue;
+    for (const tr of src.triggers) {
+      if (tr.on !== ev.type) continue;
+      if (tr.when && !tr.when(state, ev, src)) continue;
+      const effects = tr.run(state, ev, src);
+      for (const eff of effects) resolveEffect(state, eff, { depth: ctx.depth + 1 }, out);
+    }
+  }
+}
+
+/** State-based actions: move any entity at ≤0 effective hp (non-hero, non-graveyard) to the graveyard. */
+function runSBA(state: GameState, ctx: ResolveCtx, out: GameEvent[]) {
+  let again = true;
+  let guard = 0;
+  while (again && guard++ < MAX_DEPTH) {
+    again = false;
+    const dead: Entity[] = [];
+    for (const e of state.entities.values()) {
+      if (e.area !== 'board' && e.area !== 'weapon') continue; // only in-play entities die
+      if (stat(state, e, 'hp') <= 0) dead.push(e);
+    }
+    dead.sort((a, b) => a.id - b.id);
+    for (const e of dead) {
+      applyMove(state, e.id, 'graveyard');
+      const ev: GameEvent = { type: 'death', target: e.id };
+      out.push(ev);
+      // death triggers fire from the entity that just died (it has left play, so include it explicitly)
+      drainTriggers(state, ev, { depth: ctx.depth + 1 }, out, e);
+      again = true;
+    }
+  }
+}
+
+/** Camel: is the entity currently dead (effective hp <= 0)? */
+export function isDead(state: GameState, e: Entity): boolean { return e.area !== 'hero' && stat(state, e, 'hp') <= 0; }
+export { area, entity, resolveTarget };

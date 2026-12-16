@@ -63,6 +63,7 @@ export function newGame(opts, seed = 1) {
                 },
                 data: { kind: def.kind, ...(def.data ?? {}) },
             });
+            card.damage = 0;
             state.entities.set(card.id, card);
             areas.deck.items.push(card.id);
         }

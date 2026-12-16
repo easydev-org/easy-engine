@@ -1,4 +1,5 @@
 import { areaHasRoom, resolveTarget } from './state.js';
+import { stat } from './resolution.js';
 import { register } from './effects.js';
 const kind = (e) => String(e.data.kind ?? '');
 /** Destination area when a card is played — decided by the behaviour, per card kind. */
@@ -58,10 +59,10 @@ register('attack', {
             return { ok: false, reason: 'no target' };
         const fx = [
             { kind: 'setExhausted', id: actor.id, value: true },
-            { kind: 'damage', target: action.target, amount: actor.stats.atk ?? 0 },
+            { kind: 'damage', target: action.target, amount: stat(state, actor, 'atk') },
         ];
         if (t.area === 'board')
-            fx.push({ kind: 'damage', target: { kind: 'entity', id: actor.id }, amount: t.stats.atk ?? 0 });
+            fx.push({ kind: 'damage', target: { kind: 'entity', id: actor.id }, amount: stat(state, t, 'atk') });
         return { ok: true, effects: fx };
     },
 });
