@@ -184,6 +184,10 @@ function plainApply(state, eff, ctx, out) {
                 e.tags.delete(eff.tag);
             return out;
         }
+        case 'openPrompt': {
+            state.prompt = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}) };
+            return out;
+        }
         case 'gainMana': {
             const p = state.players[eff.player];
             p.maxMana = Math.min(10, p.maxMana + eff.n);
@@ -300,6 +304,18 @@ function runSBA(state, ctx, out) {
         }
     }
 }
+/** Resolve any effects left in state.pending (the paused continuation). Stops again if a prompt opens. */
+export function drainPending(state) {
+    const out = [];
+    let guard = 0;
+    while (state.pending.length > 0 && !state.prompt && guard++ < 10000) {
+        const eff = state.pending.shift();
+        resolveEffect(state, eff, { depth: 0 }, out);
+    }
+    return out;
+}
+/** The prompted player responds with an action; the window closes and pending resolution continues. */
+export function isPromptOpen(state) { return !!state.prompt; }
 /** Camel: is the entity currently dead (effective hp <= 0)? */
 export function isDead(state, e) { return e.area !== 'hero' && healthOf(state, e) <= 0; }
 export { area, entity, resolveTarget };

@@ -59,6 +59,7 @@ export function newGame(opts: NewGameOpts, seed = 1): GameState {
     statDefs: opts.statDefs,
     turn: { active: 0, number: 1 },
     log: [],
+    pending: [],
     rng: seed >>> 0,
   };
   opts.players.forEach((pcfg, idx) => {

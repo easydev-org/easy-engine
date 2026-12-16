@@ -159,6 +159,7 @@ function plainApply(state: GameState, eff: Effect, ctx: ResolveCtx, out: GameEve
     case 'setExhausted': { const e = entity(state, eff.id); if (e) e.exhausted = eff.value; return out; }
     case 'addTag': { const e = entity(state, eff.id); if (e) e.tags.add(eff.tag); return out; }
     case 'removeTag': { const e = entity(state, eff.id); if (e) e.tags.delete(eff.tag); return out; }
+    case 'openPrompt': { state.prompt = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}) }; return out; }
     case 'gainMana': { const p = state.players[eff.player]!; p.maxMana = Math.min(10, p.maxMana + eff.n); p.mana = p.maxMana; return out; }
     case 'spendMana': { const p = state.players[eff.player]!; p.mana = Math.max(0, p.mana - eff.n); return out; }
     case 'draw': { drawCards(state, eff.player, eff.n); return out; }
@@ -238,6 +239,20 @@ function runSBA(state: GameState, ctx: ResolveCtx, out: GameEvent[]) {
     }
   }
 }
+
+/** Resolve any effects left in state.pending (the paused continuation). Stops again if a prompt opens. */
+export function drainPending(state: GameState): GameEvent[] {
+  const out: GameEvent[] = [];
+  let guard = 0;
+  while (state.pending.length > 0 && !state.prompt && guard++ < 10000) {
+    const eff = state.pending.shift()!;
+    resolveEffect(state, eff, { depth: 0 }, out);
+  }
+  return out;
+}
+
+/** The prompted player responds with an action; the window closes and pending resolution continues. */
+export function isPromptOpen(state: GameState): boolean { return !!state.prompt; }
 
 /** Camel: is the entity currently dead (effective hp <= 0)? */
 export function isDead(state: GameState, e: Entity): boolean { return e.area !== 'hero' && healthOf(state, e) <= 0; }

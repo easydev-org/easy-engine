@@ -124,6 +124,10 @@ export interface GameState {
   log: LogEntry[];
   rng: number; // deterministic PRNG state
   over?: { winner: PlayerId | 'draw' };
+  /** an open response window: a player may act OUT OF TURN (e.g. play a spell on the opponent's turn) */
+  prompt?: Prompt | undefined;
+  /** remaining effects to resolve after the prompt closes (the paused continuation) */
+  pending: Effect[];
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -158,9 +162,18 @@ export type Effect =
   | { kind: 'spendMana'; player: PlayerId; n: number }
   | { kind: 'setExhausted'; id: EntityId; value: boolean }
   | { kind: 'addTag'; id: EntityId; tag: string }
-  | { kind: 'removeTag'; id: EntityId; tag: string };
+  | { kind: 'removeTag'; id: EntityId; tag: string }
+  | { kind: 'openPrompt'; player: PlayerId; reason: string; allow?: string[] };
 
 export interface LogEntry { turn: number; player: PlayerId; text: string; }
+
+/** A response window: `player` may take an action even though it is not their turn. `allow` limits which
+ *  behaviours are legal in the window (e.g. only 'play'). Cleared by responding or passing. */
+export interface Prompt {
+  player: PlayerId;
+  reason: string;
+  allow?: string[];
+}
 
 /** A continuous modifier an entity projects onto others (pull-based, recomputed on read). */
 export interface Aura {

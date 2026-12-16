@@ -39,6 +39,7 @@ export function newGame(opts, seed = 1) {
         statDefs: opts.statDefs,
         turn: { active: 0, number: 1 },
         log: [],
+        pending: [],
         rng: seed >>> 0,
     };
     opts.players.forEach((pcfg, idx) => {

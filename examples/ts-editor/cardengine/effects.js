@@ -1,11 +1,17 @@
 import { entity } from './state.js';
-import { resolveEffect, healthOf } from './resolution.js';
+import { resolveEffect, healthOf, drainPending } from './resolution.js';
 export function applyEffect(state, eff) {
     resolveEffect(state, eff);
 }
 export function applyEffects(state, effects) {
-    for (const eff of effects)
-        resolveEffect(state, eff);
+    for (let i = 0; i < effects.length; i++) {
+        resolveEffect(state, effects[i]);
+        // a behaviour opened a response window: stash the REST of this batch and stop (pause)
+        if (state.prompt) {
+            state.pending.push(...effects.slice(i + 1));
+            return;
+        }
+    }
 }
 /** Entities at <=0 effective hp (non-hero, non-graveyard) die — used by callers that mutate hp directly. */
 export function sweepDeaths(state) {
@@ -56,8 +62,15 @@ export function perform(state, action) {
         return { ok: false, reason: 'no such entity' };
     if (actor.owner !== action.player)
         return { ok: false, reason: 'not your entity' };
-    if (state.turn.active !== action.player)
+    // During a response window, the prompted player may act OUT OF TURN — but only the allowed behaviours.
+    const inResponse = state.prompt && state.prompt.player === action.player;
+    if (inResponse) {
+        if (state.prompt.allow && !state.prompt.allow.includes(action.type))
+            return { ok: false, reason: 'not allowed in this window' };
+    }
+    else if (state.turn.active !== action.player) {
         return { ok: false, reason: 'not your turn' };
+    }
     const b = behaviours.get(action.type);
     if (!b)
         return { ok: false, reason: 'unknown action' };
@@ -65,9 +78,26 @@ export function perform(state, action) {
     if (can !== true)
         return { ok: false, reason: can };
     const res = b.run(state, actor, action);
-    if (res.ok)
+    if (!res.ok)
+        return res;
+    if (inResponse) {
+        // responding closes the window, then the paused continuation runs (insert-before-continue)
+        state.prompt = undefined;
         applyEffects(state, res.effects);
+        drainPending(state);
+    }
+    else {
+        applyEffects(state, res.effects);
+    }
     return res;
+}
+/** The prompted player passes (declines to respond): close the window and continue the paused resolution. */
+export function pass(state, player) {
+    if (!state.prompt || state.prompt.player !== player)
+        return { ok: false, reason: 'no prompt for you' };
+    state.prompt = undefined;
+    drainPending(state);
+    return { ok: true };
 }
 export { entity, resolveEffect };
 //# sourceMappingURL=effects.js.map
