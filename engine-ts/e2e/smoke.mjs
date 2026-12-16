@@ -1128,6 +1128,32 @@ async function main() {
             ok(pages.every((p) => p.errors.length === 0), 'gofish no console errors');
             for (const p of pages) await p.page.close();
           }
+
+          // NINTH game: 炉石 Hearthstone 2 players
+          {
+            const room = `hs-${Date.now() % 100000}`;
+            const A = await loadDemo(browser, base, `ts-games/games.html?game=hearthstone&room=${room}&server=ws://127.0.0.1:${port}/`, '__game');
+            await A.page.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
+            const B = await loadDemo(browser, base, `ts-games/games.html?game=hearthstone&room=${room}&server=ws://127.0.0.1:${port}/`, '__game');
+            await B.page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats.length >= 2, null, { timeout: 8000 });
+            const v = await B.page.evaluate(() => window.__game.view);
+            ok(v.game === 'hearthstone' && v.seats.length >= 2, `hearthstone multiplayer: ${v.seats.length} seats (${v.game})`);
+            ok(A.errors.length === 0 && B.errors.length === 0, 'hearthstone no console errors');
+            await A.page.close(); await B.page.close();
+          }
+
+          // TENTH game: 自走棋 Autochess 2 players
+          {
+            const room = `ac-${Date.now() % 100000}`;
+            const A = await loadDemo(browser, base, `ts-games/games.html?game=autochess&room=${room}&server=ws://127.0.0.1:${port}/`, '__game');
+            await A.page.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
+            const B = await loadDemo(browser, base, `ts-games/games.html?game=autochess&room=${room}&server=ws://127.0.0.1:${port}/`, '__game');
+            await B.page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats.length >= 2, null, { timeout: 8000 });
+            const v = await B.page.evaluate(() => window.__game.view);
+            ok(v.game === 'autochess' && v.seats.length >= 2, `autochess multiplayer: ${v.seats.length} seats (${v.game})`);
+            ok(A.errors.length === 0 && B.errors.length === 0, 'autochess no console errors');
+            await A.page.close(); await B.page.close();
+          }
         } finally { launched.srv && launched.srv.kill(); }
       }
     }

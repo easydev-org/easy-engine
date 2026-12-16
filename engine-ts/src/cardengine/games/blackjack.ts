@@ -34,8 +34,8 @@ function buildDeck(g: GameState, copies: number) {
 function drawCard(g: GameState): number | undefined { const id = g.shared.shoe!.items.shift(); if (id === undefined) return undefined; entity(g, id)!.area = 'dealt'; return id; }
 
 /** Each seat owns a list of HANDS: { id, cards:number[], bet, done, doubled, fromSplit }. Stored in state.box.hands. */
-interface BHand { id: number; seat: number; cards: number[]; bet: number; done: boolean; doubled: boolean; split: boolean }
-interface Box { hands: BHand[]; dealer: number[]; active: number; phase: number; nextHandId: number }
+interface BHand { id: number; seat: number; cards: number[]; bet: number; done: boolean; doubled: boolean; split: boolean; surrendered?: boolean }
+interface Box { hands: BHand[]; dealer: number[]; active: number; phase: number; nextHandId: number; insuranceOpen: boolean; insurance: Record<number, number> }
 function box(g: GameState): Box { return g.box as Box; }
 
 export const blackjack: GameModule = {
@@ -43,7 +43,7 @@ export const blackjack: GameModule = {
   create(seed, seats = 2) {
     const g = buildGame({ seed, seats, cards: CARDS, areas: [{ id: 'deck', order: 'top' }, { id: 'hand', order: 'end' }, { id: 'discard' }], shared: ['shoe', 'dealer'], heroStats: () => ({}) });
     buildDeck(g, 4);
-    g.box = { hands: [], dealer: [], active: 0, phase: 0, nextHandId: 1 } as never;
+    g.box = { hands: [], dealer: [], active: 0, phase: 0, nextHandId: 1, insuranceOpen: false, insurance: {} } as never;
     for (const p of g.players) p.resources.chips = { cur: 100, max: 100 };
     // each seat antes one hand with a base bet of 10
     for (let i = 0; i < seats; i++) newHand(g, i, 10);
@@ -51,6 +51,8 @@ export const blackjack: GameModule = {
     const b = box(g);
     for (let round = 0; round < 2; round++) { for (const h of b.hands) { const c = drawCard(g); if (c !== undefined) h.cards.push(c); } const d = drawCard(g); if (d !== undefined) b.dealer.push(d); }
     b.phase = 0; g.flow.actor = 0; b.active = 0;
+    // dealer up card is dealer[0]; if it is an Ace, insurance is offered before play
+    b.insuranceOpen = b.dealer[0] !== undefined && String(entity(g, b.dealer[0])?.data.rank) === 'A';
     advanceToPlayableHand(g);
     return g;
   },
@@ -93,6 +95,17 @@ export const blackjack: GameModule = {
     const cur = b.hands[b.active];
     if (!cur || cur.seat !== seat || cur.done) return 'not your turn';
     const chips = g.players[seat]!.resources.chips!;
+    if (msg.type === 'insurance') {
+      if (!b.insuranceOpen) return 'insurance not offered';
+      if (b.insurance[seat]) return 'already insured';
+      const ins = Math.min(Math.floor(cur.bet / 2), chips.cur);
+      chips.cur -= ins; b.insurance[seat] = ins; return undefined;
+    }
+    if (msg.type === 'decline-insurance') { b.insuranceOpen = false; return undefined; }
+    if (msg.type === 'surrender') {
+      if (cur.cards.length !== 2 || cur.split) return 'surrender only on the first two cards of an unsplit hand';
+      cur.surrendered = true; cur.done = true; afterAction(g); return undefined;
+    }
     if (msg.type === 'hit') {
       const c = drawCard(g); if (c !== undefined) cur.cards.push(c);
       if (bjValue(g, cur.cards) >= 21) cur.done = true;
@@ -158,9 +171,13 @@ function resolveDealerAndPay(g: GameState) {
   while (bjValue(g, b.dealer) < 17) { const c = drawCard(g); if (c === undefined) break; b.dealer.push(c); }
   const dv = bjValue(g, b.dealer);
   const dBlackjack = b.dealer.length === 2 && dv === 21;
+  // INSURANCE: if the dealer has blackjack, insured players are paid 2:1 on their insurance stake
+  if (dBlackjack) { for (const [seatStr, ins] of Object.entries(b.insurance)) { if (ins > 0) g.players[Number(seatStr)]!.resources.chips!.cur += ins * 3; } } // return stake + 2:1 win
+  else { for (const [seatStr, ins] of Object.entries(b.insurance)) { if (ins > 0) g.players[Number(seatStr)]!.resources.chips!.cur += ins; } } // no blackjack: return stake
   let bestDelta = -Infinity, bestSeat: number | 'draw' = 'draw';
   for (const h of b.hands) {
     const v = bjValue(g, h.cards);
+    if (h.surrendered) { g.players[h.seat]!.resources.chips!.cur += Math.floor(h.bet / 2); const d0 = Math.floor(h.bet / 2) - h.bet; if (d0 > bestDelta) { bestDelta = d0; bestSeat = h.seat; } continue; }
     const pj = h.cards.length === 2 && v === 21 && !h.split;
     let payout = 0; // net change to chips
     if (v > 21) payout = 0; // bust: loses the already-committed bet

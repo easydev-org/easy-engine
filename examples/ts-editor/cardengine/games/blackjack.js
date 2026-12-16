@@ -52,7 +52,7 @@ export const blackjack = {
     create(seed, seats = 2) {
         const g = buildGame({ seed, seats, cards: CARDS, areas: [{ id: 'deck', order: 'top' }, { id: 'hand', order: 'end' }, { id: 'discard' }], shared: ['shoe', 'dealer'], heroStats: () => ({}) });
         buildDeck(g, 4);
-        g.box = { hands: [], dealer: [], active: 0, phase: 0, nextHandId: 1 };
+        g.box = { hands: [], dealer: [], active: 0, phase: 0, nextHandId: 1, insuranceOpen: false, insurance: {} };
         for (const p of g.players)
             p.resources.chips = { cur: 100, max: 100 };
         // each seat antes one hand with a base bet of 10
@@ -73,6 +73,8 @@ export const blackjack = {
         b.phase = 0;
         g.flow.actor = 0;
         b.active = 0;
+        // dealer up card is dealer[0]; if it is an Ace, insurance is offered before play
+        b.insuranceOpen = b.dealer[0] !== undefined && String(entity(g, b.dealer[0])?.data.rank) === 'A';
         advanceToPlayableHand(g);
         return g;
     },
@@ -120,6 +122,28 @@ export const blackjack = {
         if (!cur || cur.seat !== seat || cur.done)
             return 'not your turn';
         const chips = g.players[seat].resources.chips;
+        if (msg.type === 'insurance') {
+            if (!b.insuranceOpen)
+                return 'insurance not offered';
+            if (b.insurance[seat])
+                return 'already insured';
+            const ins = Math.min(Math.floor(cur.bet / 2), chips.cur);
+            chips.cur -= ins;
+            b.insurance[seat] = ins;
+            return undefined;
+        }
+        if (msg.type === 'decline-insurance') {
+            b.insuranceOpen = false;
+            return undefined;
+        }
+        if (msg.type === 'surrender') {
+            if (cur.cards.length !== 2 || cur.split)
+                return 'surrender only on the first two cards of an unsplit hand';
+            cur.surrendered = true;
+            cur.done = true;
+            afterAction(g);
+            return undefined;
+        }
         if (msg.type === 'hit') {
             const c = drawCard(g);
             if (c !== undefined)
@@ -220,9 +244,31 @@ function resolveDealerAndPay(g) {
     }
     const dv = bjValue(g, b.dealer);
     const dBlackjack = b.dealer.length === 2 && dv === 21;
+    // INSURANCE: if the dealer has blackjack, insured players are paid 2:1 on their insurance stake
+    if (dBlackjack) {
+        for (const [seatStr, ins] of Object.entries(b.insurance)) {
+            if (ins > 0)
+                g.players[Number(seatStr)].resources.chips.cur += ins * 3;
+        }
+    } // return stake + 2:1 win
+    else {
+        for (const [seatStr, ins] of Object.entries(b.insurance)) {
+            if (ins > 0)
+                g.players[Number(seatStr)].resources.chips.cur += ins;
+        }
+    } // no blackjack: return stake
     let bestDelta = -Infinity, bestSeat = 'draw';
     for (const h of b.hands) {
         const v = bjValue(g, h.cards);
+        if (h.surrendered) {
+            g.players[h.seat].resources.chips.cur += Math.floor(h.bet / 2);
+            const d0 = Math.floor(h.bet / 2) - h.bet;
+            if (d0 > bestDelta) {
+                bestDelta = d0;
+                bestSeat = h.seat;
+            }
+            continue;
+        }
         const pj = h.cards.length === 2 && v === 21 && !h.split;
         let payout = 0; // net change to chips
         if (v > 21)
