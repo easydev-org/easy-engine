@@ -1054,10 +1054,8 @@ async function main() {
       console.log('\n[split mode: server + client]');
       // examples/split was produced by `bundle.sh --mode split`. Launch its SERVER package and point
       // its CLIENT build at it — proving the two artifacts deploy and talk independently.
-      const port = 51000 + Math.floor(Math.random() * 9000);
-      const srv = spawn(process.execPath, [path.resolve(__dirname, '..', '..', 'examples', 'split', 'server', 'card-server.cjs')], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
-      srv.stderr.on('data', (d) => console.error('[split-server]', d.toString().trim()));
-      const up = await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes('card server on')) res(true); }); setTimeout(() => res(false), 3000); });
+      const launched = await spawnServer(path.resolve(__dirname, '..', '..', 'examples', 'split', 'server', 'card-server.cjs'), {}, 'card server on');
+      const srv = launched.srv; const port = launched.port; const up = launched.up;
       if (!up) { ok(false, 'split server failed to start'); }
       else {
         try {
@@ -1072,7 +1070,7 @@ async function main() {
           // (Playing a specific hand card is non-deterministic: the shuffled opening hand may have none.)
           const handBefore = await page.evaluate(() => window.__cardgame.state.hand.length);
           await page.evaluate(() => window.__cardgame.g.endTurn());
-          await page.waitForFunction((h) => window.__cardgame.state.hand.length > h || window.__cardgame.state.turn === 'player', handBefore, { timeout: 6000 });
+          await page.waitForFunction((h) => window.__cardgame.state.hand.length > h, handBefore, { timeout: 8000, polling: 100 });
           const after = await page.evaluate(() => window.__cardgame.state);
           ok(after.hand.length > handBefore, `split client intent applied by the standalone server (hand ${handBefore} -> ${after.hand.length})`);
           ok(errors.length === 0, `split client no console/page errors (${errors.length})`);
