@@ -3,11 +3,11 @@ import { registerGame } from './module.js';
 import { buildGame } from './lib.js';
 import { randInt } from '../state.js';
 const UNITS = [
-    { key: 'u_wolf', name: '狼', atk: 2, hp: 2, cost: 1, tribe: 'beast' },
-    { key: 'u_guard', name: '卫士', atk: 1, hp: 4, cost: 1, tribe: 'human' },
-    { key: 'u_mage', name: '法师', atk: 3, hp: 2, cost: 2, tribe: 'human' },
-    { key: 'u_knight', name: '骑士', atk: 2, hp: 5, cost: 3, tribe: 'human' },
-    { key: 'u_dragon', name: '巨龙', atk: 6, hp: 6, cost: 5, tribe: 'dragon' },
+    { key: 'u_wolf', name: '狼', atk: 2, hp: 2, cost: 1, tribe: 'beast', ability: 'frenzy' }, // 每次攻击 +1 攻
+    { key: 'u_guard', name: '卫士', atk: 1, hp: 4, cost: 1, tribe: 'human', ability: 'taunt' }, // 优先被攻击
+    { key: 'u_mage', name: '法师', atk: 3, hp: 2, cost: 2, tribe: 'human', ability: 'aoe' }, // 攻击溅射到相邻
+    { key: 'u_knight', name: '骑士', atk: 2, hp: 5, cost: 3, tribe: 'human', ability: 'shield' }, // 首次受伤减半
+    { key: 'u_dragon', name: '巨龙', atk: 6, hp: 6, cost: 5, tribe: 'dragon', ability: 'burn' }, // 攻击附带 2 真实伤害
 ];
 const DEFS = {};
 for (const u of UNITS)
@@ -19,7 +19,7 @@ function spawnUnit(g, p, def, star = 1) {
     let pos = 0;
     while (used.includes(pos))
         pos++;
-    g.entities.set(id, { id, def: def.key, name: def.name, owner: p, area: 'board', stats: { atk: def.atk * mult, maxHp: def.hp * mult }, tags: new Set(), data: { kind: 'unit', tribe: def.tribe ?? 'beast', star, pos }, damage: 0 });
+    g.entities.set(id, { id, def: def.key, name: def.name, owner: p, area: 'board', stats: { atk: def.atk * mult, maxHp: def.hp * mult }, tags: new Set(), data: { kind: 'unit', tribe: def.tribe ?? 'beast', star, pos, ability: def.ability ?? '' }, damage: 0 });
     area(g, p, 'board').items.push(id);
     return id;
 }
@@ -55,47 +55,80 @@ function refillShop(g) {
     for (let i = 0; i < 5; i++) {
         const u = UNITS[randInt(g, UNITS.length)];
         const id = g.counters.nextId++;
-        g.entities.set(id, { id, def: u.key, name: u.name, owner: 0, area: 'shop', stats: {}, tags: new Set(), data: { kind: 'unit', cost: u.cost, atk: u.atk, hp: u.hp, tribe: u.tribe }, damage: 0 });
+        g.entities.set(id, { id, def: u.key, name: u.name, owner: 0, area: 'shop', stats: {}, tags: new Set(), data: { kind: 'unit', cost: u.cost, atk: u.atk, hp: u.hp, tribe: u.tribe, ability: u.ability ?? '' }, damage: 0 });
         shop.items.push(id);
     }
 }
 function combat(g) {
-    // Positioned auto-battler combat: each unit repeatedly attacks the NEAREST living enemy (by board
-    // column). A round resolves by having all living units trade in initiative order; damage carries over.
+    // Positioned auto-battler combat for 2..N players. Each living unit attacks the NEAREST enemy across ALL
+    // opposing boards, applying its ABILITY on attack (frenzy/taunt/aoe/shield/burn). A round resolves by
+    // having all living units trade in initiative order; damage carries over.
     const living = (p) => inArea(g, p, 'board').filter((e) => (e.stats.maxHp ?? 0) - (e.damage ?? 0) > 0);
     const posOf = (e) => Number(e.data.pos ?? 0);
+    const enemiesOf = (side) => g.players.map((p) => p.id).filter((id) => id !== side && living(id).length > 0);
+    const hit = (t, amount) => {
+        let dmg = amount;
+        if (String(t.data.ability) === 'shield' && !t.data.shieldUsed) {
+            dmg = Math.ceil(dmg / 2);
+            t.data.shieldUsed = 1;
+        }
+        t.damage = (t.damage ?? 0) + dmg;
+    };
     let guard = 0;
-    while (living(0).length > 0 && living(1).length > 0 && guard++ < 500) {
-        for (const side of [0, 1]) {
+    let anyAlive = () => g.players.some((p) => living(p.id).length > 0);
+    while (guard++ < 500) {
+        const sides = g.players.map((p) => p.id).filter((id) => living(id).length > 0);
+        if (sides.length <= 1)
+            break;
+        for (const side of sides) {
             const me = living(side);
-            const foes = living(1 - side);
-            if (!me.length || !foes.length)
-                break;
             for (const a of me.slice()) {
                 if ((a.stats.maxHp ?? 0) - (a.damage ?? 0) <= 0)
-                    continue; // died earlier this swing
-                const curFoes = living(1 - side);
-                if (!curFoes.length)
+                    continue;
+                const foeIds = enemiesOf(side);
+                if (!foeIds.length)
                     break;
-                // target = nearest enemy by column distance
-                let target = curFoes[0];
+                // gather all foe units with positions; taunt units are preferred
+                const foes = foeIds.flatMap((id) => living(id));
+                const taunts = foes.filter((f) => String(f.data.ability) === 'taunt');
+                const pool = taunts.length ? taunts : foes;
+                let target = pool[0];
                 let best = Math.abs(posOf(a) - posOf(target));
-                for (const f of curFoes) {
+                for (const f of pool) {
                     const d = Math.abs(posOf(a) - posOf(f));
                     if (d < best) {
                         best = d;
                         target = f;
                     }
                 }
-                target.damage = (target.damage ?? 0) + (a.stats.atk ?? 1) + Number(a.data.synergy ?? 0);
+                const atk = (a.stats.atk ?? 1) + Number(a.data.synergy ?? 0);
+                hit(target, atk);
+                const ab = String(a.data.ability);
+                if (ab === 'frenzy')
+                    a.stats.atk = (a.stats.atk ?? 1) + 1; // 每次攻击成长
+                else if (ab === 'aoe') {
+                    for (const f of foes)
+                        if (f !== target && Math.abs(posOf(f) - posOf(target)) <= 1)
+                            hit(f, Math.ceil(atk / 2));
+                }
+                else if (ab === 'burn')
+                    hit(target, 2); // 真实伤害
             }
         }
     }
-    const a0 = living(0).length, a1 = living(1).length;
-    g.over = { winner: a0 === a1 ? 'draw' : (a0 > a1 ? 0 : 1) };
+    // sweep dead units off the boards (so the next round starts clean and membership == alive)
+    for (const p of g.players) {
+        const dead = inArea(g, p.id, 'board').filter((e) => (e.stats.maxHp ?? 0) - (e.damage ?? 0) <= 0).map((e) => e.id);
+        if (dead.length)
+            g.players[p.id].areas.board.items = g.players[p.id].areas.board.items.filter((x) => !dead.includes(x));
+    }
+    const survivors = g.players.map((p) => ({ id: p.id, n: living(p.id).length }));
+    const top = survivors.reduce((b, s) => (s.n > b.n ? s : b), survivors[0]);
+    const tied = survivors.filter((s) => s.n === top.n && s.n > 0).length;
+    g.over = { winner: top.n === 0 || tied > 1 ? 'draw' : top.id };
 }
 export const autochess = {
-    id: 'autochess', title: '自走棋 Auto-battler', minSeats: 2, maxSeats: 2,
+    id: 'autochess', title: '自走棋 Auto-battler', minSeats: 2, maxSeats: 4,
     create(seed, seats = 2) {
         const cards = {};
         for (const k of Object.keys(DEFS))
@@ -106,15 +139,12 @@ export const autochess = {
         refillShop(g);
         g.flow.actor = 0;
         g.vars.phase = 0;
-        g.vars.ready0 = 0;
-        g.vars.ready1 = 0;
         g.vars.round = 1;
-        g.vars.lives0 = 3;
-        g.vars.lives1 = 3;
-        g.vars.hp0 = 10;
-        g.vars.hp1 = 10;
-        g.vars.streak0 = 0;
-        g.vars.streak1 = 0;
+        for (const p of g.players) {
+            g.vars[`ready${p.id}`] = 0;
+            g.vars[`hp${p.id}`] = 10;
+            g.vars[`streak${p.id}`] = 0;
+        }
         return g;
     },
     view(g, viewer) {
@@ -153,7 +183,7 @@ export const autochess = {
                 return 'not enough gold';
             gold.cur -= cost;
             shop.items = shop.items.filter((x) => x !== id);
-            spawnUnit(g, seat, { key: String(e.def), name: e.name, atk: Number(e.data.atk), hp: Number(e.data.hp), tribe: String(e.data.tribe ?? 'beast') });
+            spawnUnit(g, seat, { key: String(e.def), name: e.name, atk: Number(e.data.atk), hp: Number(e.data.hp), tribe: String(e.data.tribe ?? 'beast'), ability: String(e.data.ability ?? '') });
             tryMerge(g, seat, String(e.def), String(e.data.tribe ?? 'beast'), Number(e.data.atk), Number(e.data.hp));
             applySynergy(g, seat);
             return undefined;
@@ -176,30 +206,25 @@ export const autochess = {
         }
         if (msg.type === 'ready') {
             g.vars[`ready${seat}`] = 1;
-            if ((g.vars.ready0 ?? 0) && (g.vars.ready1 ?? 0)) {
+            if (g.players.every((p) => (g.vars[`ready${p.id}`] ?? 0) === 1)) {
                 g.vars.phase = 1;
                 combat(g);
                 const w = g.over.winner;
-                // winner deals damage = surviving units to the loser's shared HP/life pool (auto-battler model)
                 const survivors = (side) => inArea(g, side, 'board').filter((e) => (e.stats.maxHp ?? 0) - (e.damage ?? 0) > 0).length;
-                let winner = -1;
-                if (w === 0)
-                    winner = 0;
-                else if (w === 1)
-                    winner = 1;
-                if (winner >= 0) {
-                    const loser = 1 - winner;
-                    const dmg = Math.max(1, survivors(winner)); // ≥1 chip of HP damage
-                    g.vars[`hp${loser}`] = (g.vars[`hp${loser}`] ?? g.vars[`lives${loser}`] ?? 3) - dmg;
-                    // streaks: winner +1, loser reset
-                    g.vars[`streak${winner}`] = (g.vars[`streak${winner}`] ?? 0) + 1;
-                    g.vars[`streak${loser}`] = 0;
+                // the round winner deals damage = its surviving units to every OTHER player; winner's streak up, others reset
+                if (typeof w === 'number') {
+                    const dmg = Math.max(1, survivors(w));
+                    for (const p of g.players)
+                        if (p.id !== w) {
+                            g.vars[`hp${p.id}`] = (g.vars[`hp${p.id}`] ?? 10) - dmg;
+                            g.vars[`streak${p.id}`] = 0;
+                        }
+                    g.vars[`streak${w}`] = (g.vars[`streak${w}`] ?? 0) + 1;
                 }
-                // eliminate when the shared HP pool hits 0
                 g.over = undefined;
-                if ((g.vars.hp0 ?? 0) <= 0 || (g.vars.hp1 ?? 0) <= 0) {
-                    const d0 = (g.vars.hp0 ?? 0) <= 0, d1 = (g.vars.hp1 ?? 0) <= 0;
-                    g.over = { winner: d0 && d1 ? 'draw' : (d0 ? 1 : 0) };
+                const alive = g.players.filter((p) => (g.vars[`hp${p.id}`] ?? 10) > 0);
+                if (alive.length <= 1) {
+                    g.over = { winner: alive.length === 1 ? alive[0].id : 'draw' };
                 }
                 else {
                     // next round: clear board damage, pay INCOME = base5 + interest(floor(gold/10)) + streak bonus
@@ -215,8 +240,8 @@ export const autochess = {
                     }
                     refillShop(g);
                     g.vars.phase = 0;
-                    g.vars.ready0 = 0;
-                    g.vars.ready1 = 0;
+                    for (const p of g.players)
+                        g.vars[`ready${p.id}`] = 0;
                 }
             }
             return undefined;
