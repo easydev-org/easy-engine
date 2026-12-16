@@ -110,6 +110,13 @@ export interface Entity {
   /** death interceptors: step in when a lethal entity WOULD die (e.g. a field effect that turns
    *  a lethal player into a 'dying' state with a rescue prompt instead of killing them) */
   interceptors?: DeathInterceptor[];
+  /** attached child entities (marks/enchantments/etc.) — a formal mount point so "attach an aura/mark
+   *  to THIS entity" has a real location instead of encoding it in data. Aura/trigger sources among them
+   *  project while the host is in play; anonymous stat aura projections go in `auraProjections`. */
+  attachments?: EntityId[];
+  /** mounted stat projections: stat auras contributed to the HOST by attached children (additive/layered).
+   *  Lets you "give a specific minion +N/+N" without a free-floating source entity. */
+  auraProjections?: Aura[];
 }
 
 /**
@@ -173,6 +180,11 @@ export interface GameState {
   seatOrder: PlayerId[];
   /** remaining effects to resolve after the prompt closes (the paused continuation) */
   pending: Effect[];
+  /** LIFO resolution stack (top = end). Empty in the direct/immediate model; used when a game pushes
+   *  spells/abilities intending LIFO resolution (MTG-style priority). */
+  stack: StackItem[];
+  /** monotonic id source for stack items */
+  nextStackId: number;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -223,9 +235,29 @@ export type Effect =
   /** mark an entity DYING and open a save-ask for each seat in `order` (the rescue protocol as data) */
   | { kind: 'enterDying'; entity: EntityId; order?: PlayerId[]; allow?: string[] }
   /** raise a RULESET-DEFINED event ('custom'); triggers with on === name fire, depth-first */
-  | { kind: 'raise'; name: string; data?: Record<string, number | string | boolean> };
+  | { kind: 'raise'; name: string; data?: Record<string, number | string | boolean> }
+  /** push effects onto the LIFO stack (does NOT resolve yet) */
+  | { kind: 'pushStack'; label: string; effects: Effect[]; source?: EntityId; controller?: PlayerId }
+  /** remove the stack item with this id (a counter resolving before its target) */
+  | { kind: 'counterStack'; id: number }
+  /** pop and resolve items LIFO until the stack is empty (or a prompt pauses it) */
+  | { kind: 'resolveStack' };
 
 export interface LogEntry { turn: number; player: PlayerId; text: string; }
+
+/** One entry on the LIFO resolution stack. `effects` run when this item RESOLVES (popped). Pushing is
+ *  not resolving: later pushes sit on top and resolve first (last-in-first-out), which is what lets a
+ *  counterspell resolve before — and cancel — the spell it targets. */
+export interface StackItem {
+  id: number;
+  label: string;
+  /** the effects that resolve when this item is popped; may itself push more items */
+  effects: Effect[];
+  /** who put it there (for targeting / logging) */
+  controller?: PlayerId;
+  /** the entity that created it (e.g. the spell card), for counter effects */
+  source?: EntityId;
+}
 
 /** A response window: `player` may take an action even though it is not their turn. `allow` limits which
  *  behaviours are legal in the window (e.g. only 'play'). Cleared by responding or passing. */
@@ -279,11 +311,18 @@ export interface Trigger {
   run: (state: GameState, ev: GameEvent, self: Entity) => Effect[];
 }
 
-/** A replacement effect: intercept a damage/heal event and rewrite its amount (0 cancels it). */
+/**
+ * A replacement effect: intercept an event BEFORE it applies and rewrite it (the "前/改为" hook).
+ *  - for damage/heal: `replace` returns the new amount (0 cancels).
+ *  - for any other event: return an object of effects to run INSTEAD, or void to let it through.
+ * `on` may be any built-in event type OR a custom event name (like Trigger).
+ */
+export type ReplacementReturn = number | void | Effect[];
 export interface Replacement {
-  on: 'damage' | 'heal';
-  when: (state: GameState, ev: { target: EntityId; amount: number }, self: Entity) => boolean;
-  replace: (state: GameState, ev: { target: EntityId; amount: number }, self: Entity) => number;
+  on: string;
+  when: (state: GameState, ev: GameEvent, self: Entity) => boolean;
+  /** damage/heal: new amount; other events: Effect[] to run instead (void = pass through). */
+  replace: (state: GameState, ev: GameEvent, self: Entity) => ReplacementReturn;
 }
 
 /** Events flow through the resolution pipeline (triggers subscribe to these). */

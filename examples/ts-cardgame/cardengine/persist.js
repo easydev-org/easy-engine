@@ -48,7 +48,7 @@ export function snapshot(state) {
         turn: { ...state.turn }, log: [...state.log], rng: state.rng,
         ...(state.over ? { over: state.over } : {}), ...(state.prompt ? { prompt: state.prompt } : {}),
         promptQueue: [...state.promptQueue], ...(state.dying !== undefined ? { dying: state.dying } : {}),
-        seatOrder: [...state.seatOrder], pending: [...state.pending],
+        seatOrder: [...state.seatOrder], pending: [...state.pending], stack: JSON.parse(JSON.stringify(state.stack)), nextStackId: state.nextStackId,
     };
 }
 /** Rebuild a GameState from a snapshot. Throws if the save's schemaVersion is newer than we understand. */
@@ -81,7 +81,7 @@ export function restore(snap) {
         turn: { ...snap.turn }, log: [...snap.log], rng: snap.rng,
         ...(snap.over ? { over: snap.over } : {}), ...(snap.prompt ? { prompt: snap.prompt } : {}),
         promptQueue: [...snap.promptQueue], ...(snap.dying !== undefined ? { dying: snap.dying } : {}),
-        seatOrder: [...snap.seatOrder], pending: [...snap.pending],
+        seatOrder: [...snap.seatOrder], pending: [...snap.pending], stack: JSON.parse(JSON.stringify(snap.stack ?? [])), nextStackId: snap.nextStackId ?? 1,
     };
     // rebuild closures from the ability registry
     for (const e of entities.values()) {

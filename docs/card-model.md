@@ -78,6 +78,7 @@ All effects are plain serializable records; the whole game is a sequence of them
 | **Players** | `draw`, `gainResource`, `setResource`, `spendResource`, `addVar`, `setVar` |
 | **Flow** | `setPhase`, `nextPhase` |
 | **Interaction** | `openPrompt`, `queuePrompt` (response windows + re-entrant chains) |
+| **Stack (LIFO)** | `pushStack`, `counterStack`, `resolveStack` — spells/abilities on a last-in-first-out stack; a counter resolves first and can remove its target |
 | **Death** | `sba` (run state-based deaths), `enterDying` (dying/rescue) |
 
 `openPrompt`/`queuePrompt` carry `allow` (which behaviours are legal) and `onPass: Effect[]` (the
@@ -156,6 +157,7 @@ Same engine, same pipeline, same primitives — only data + behaviours + reactio
 | ~~`exhausted: boolean`~~ | **resolved**: now per-entity `resources` (`actions`), cost is a ruleset policy | — (attacks spend 1 AP; grant N for multi-action) |
 | ~~`Trigger.on` fixed event name~~ | **resolved**: rulesets raise their own events (`raise` effect → `{type:'custom',name,data}`) and subscribe with `Trigger.on = '<name>'` | — (built-in events unchanged) |
 | ~~Aura layering flat `Σ`~~ | **resolved**: layered fold (`layer`/`order`/`op` add·set·mul·min·max, deterministic tie-break) | — (CDA-style set-value now expressible) |
+| ~~no LIFO priority stack~~ | **resolved**: `state.stack` + `pushStack`/`counterStack`/`resolveStack` (last-in-first-out; counterspell resolves before its target) | — |
 | Effects are a closed union | by design | new mechanics that are not a composition of the ~20 effects need a new kind |
 | Reactions return `Effect[]` (can't rewrite the event payload beyond damage/heal) | partial | generalise Replacement to any event |
 | `resources` are integers | int | fractional/serialized pools if needed |

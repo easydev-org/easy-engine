@@ -139,9 +139,12 @@ export function resolveEffect(state, eff, ctx = { depth: 0 }, out = []) {
                 for (const r of src.replacements ?? []) {
                     if (r.on !== 'damage')
                         continue;
-                    if (!r.when(state, { target: t.id, amount }, src))
+                    const dev = { type: 'damage', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
+                    if (!r.when(state, dev, src))
                         continue;
-                    amount = r.replace(state, { target: t.id, amount }, src);
+                    const rv = r.replace(state, dev, src);
+                    if (typeof rv === 'number')
+                        amount = rv;
                     if (amount <= 0)
                         return out; // fully prevented
                 }
@@ -162,9 +165,12 @@ export function resolveEffect(state, eff, ctx = { depth: 0 }, out = []) {
                 for (const r of src.replacements ?? []) {
                     if (r.on !== 'heal')
                         continue;
-                    if (!r.when(state, { target: t.id, amount }, src))
+                    const hev = { type: 'heal', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
+                    if (!r.when(state, hev, src))
                         continue;
-                    amount = r.replace(state, { target: t.id, amount }, src);
+                    const rv = r.replace(state, hev, src);
+                    if (typeof rv === 'number')
+                        amount = rv;
                     if (amount <= 0)
                         return out;
                 }
@@ -302,6 +308,26 @@ function plainApply(state, eff, ctx, out) {
         }
         case 'sba': {
             handleDeaths(state, ctx, out);
+            return out;
+        }
+        case 'pushStack': {
+            state.stack.push({ id: state.nextStackId++, label: eff.label, effects: eff.effects, ...(eff.source !== undefined ? { source: eff.source } : {}), ...(eff.controller !== undefined ? { controller: eff.controller } : {}) });
+            return out;
+        }
+        case 'counterStack': {
+            const i = state.stack.findIndex((it) => it.id === eff.id);
+            if (i >= 0)
+                state.stack.splice(i, 1);
+            return out;
+        }
+        case 'resolveStack': {
+            // LIFO: pop the TOP (last) and resolve its effects; those may push more (they resolve first).
+            let guard = 0;
+            while (state.stack.length > 0 && !state.prompt && guard++ < 10000) {
+                const item = state.stack.pop();
+                for (const e of item.effects)
+                    resolveEffect(state, e, { depth: ctx.depth + 1 }, out);
+            }
             return out;
         }
         case 'raise': {

@@ -73,6 +73,8 @@ export function newGame(opts: NewGameOpts, seed = 1): GameState {
     turn: { active: 0, number: 1, phase: (opts.phases && opts.phases[0]) || 'main' },
     log: [],
     pending: [],
+    stack: [],
+    nextStackId: 1,
     promptQueue: [],
     dying: null,
     seatOrder: opts.seatOrder ?? opts.players.map((_, i) => i as PlayerId),
