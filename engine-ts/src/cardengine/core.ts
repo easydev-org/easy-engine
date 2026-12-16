@@ -138,6 +138,14 @@ export interface GameState {
   over?: { winner: PlayerId | 'draw' };
   /** an open response window: a player may act OUT OF TURN (e.g. play a spell on the opponent's turn) */
   prompt?: Prompt | undefined;
+  /** further windows to open, in order, after the current one closes (multi-player queries / counter chains) */
+  promptQueue: Prompt[];
+  /** a lethal entity awaiting rescue (if death.rescue is on); it is NOT dead yet */
+  dying?: { entity: EntityId } | null;
+  /** how lethal damage resolves (immediate death by default) */
+  death: DeathConfig;
+  /** seating order used for ordered queries (dying rescue, 无懈可击 chains); defaults to 0..n-1 */
+  seatOrder: PlayerId[];
   /** remaining effects to resolve after the prompt closes (the paused continuation) */
   pending: Effect[];
 }
@@ -179,7 +187,11 @@ export type Effect =
   | { kind: 'setVar'; key: string; value: number; player?: PlayerId }
   | { kind: 'setPhase'; phase: string }
   | { kind: 'nextPhase' }
-  | { kind: 'openPrompt'; player: PlayerId; reason: string; allow?: string[] };
+  | { kind: 'openPrompt'; player: PlayerId; reason: string; allow?: string[] }
+  /** append another window after the current one (multi-player query / counter chain) */
+  | { kind: 'queuePrompt'; player: PlayerId; reason: string; allow?: string[] }
+  /** run state-based actions (deaths) again — used internally by the dying/rescue flow */
+  | { kind: 'sba' };
 
 export interface LogEntry { turn: number; player: PlayerId; text: string; }
 
@@ -189,6 +201,21 @@ export interface Prompt {
   player: PlayerId;
   reason: string;
   allow?: string[];
+  /** if this window belongs to a dying-rescue sequence, the entity being saved (cancelled if it's saved) */
+  dyingOf?: EntityId;
+}
+
+/** How lethal damage is handled. Default = immediate death (Hearthstone-like). With `rescue`, a lethal
+ *  entity first enters a 'dying' state and every player (in seat order) is asked to save it (三国杀's 濒死求桃). */
+export interface DeathConfig {
+  /** enable the dying/rescue protocol instead of immediate death */
+  rescue?: boolean;
+  /** behaviours legal in a rescue window (default ['rescue']) */
+  rescueFor?: string[];
+  /** areas whose entities can be rescued (default ['board','weapon','hero']) */
+  rescueAreas?: string[];
+  /** seat order to query (default: state.seatOrder) */
+  order?: PlayerId[];
 }
 
 /** A continuous modifier an entity projects onto others (pull-based, recomputed on read). */

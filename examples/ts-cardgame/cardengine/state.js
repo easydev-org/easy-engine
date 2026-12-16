@@ -47,6 +47,10 @@ export function newGame(opts, seed = 1) {
         turn: { active: 0, number: 1, phase: (opts.phases && opts.phases[0]) || 'main' },
         log: [],
         pending: [],
+        promptQueue: [],
+        dying: null,
+        death: opts.death ?? {},
+        seatOrder: opts.seatOrder ?? opts.players.map((_, i) => i),
         rng: seed >>> 0,
     };
     // create global shared areas once (not per player)

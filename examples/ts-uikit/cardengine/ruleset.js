@@ -1,5 +1,5 @@
 import { newGame as baseNewGame, inArea } from './state.js';
-import { applyEffects } from './effects.js';
+import { applyEffects, register } from './effects.js';
 /** Default areas for a Hearthstone-like game. Limits are DATA — change or add areas freely. */
 export const DEFAULT_AREAS = [
     { id: 'deck', order: 'top' },
@@ -36,6 +36,20 @@ export const CARDS = {
     versatile: { key: 'versatile', name: 'Versatile', kind: 'spell', stats: { cost: 2 }, data: { branches: 2, dmg0: 2, heal1: 4 } },
     blade: { key: 'blade', name: 'Blade', kind: 'weapon', stats: { cost: 2, atk: 3, durability: 2 } },
 };
+// A 'rescue' behaviour: legal only while an entity is dying (resulting from death.rescue). It heals the
+// dying entity (e.g. a 桃 in 三国杀). The engine's dying state supplies the window; this is the rule.
+register('rescue', {
+    can: (state, actor) => (state.dying && actor.area === 'hand') ? true : 'no rescue needed',
+    run: (state, actor) => {
+        const d = state.dying;
+        if (!d)
+            return { ok: false, reason: 'no rescue' };
+        return { ok: true, effects: [
+                { kind: 'heal', target: { kind: 'entity', id: d.entity }, amount: 1, source: actor.id },
+                { kind: 'move', id: actor.id, to: 'graveyard' },
+            ] };
+    },
+});
 export function createGame(opts = {}) {
     const deckList = opts.deck ?? ['wolf', 'wolf', 'guard', 'guard', 'golem', 'golem', 'dragon', 'bolt', 'bolt', 'fire', 'heal', 'heal'];
     const cards = {};
@@ -53,6 +67,8 @@ export function createGame(opts = {}) {
         statDefs,
         phases: opts.phases ?? DEFAULT_PHASES,
         ...(opts.vars ? { vars: opts.vars } : {}),
+        ...(opts.death ? { death: opts.death } : {}),
+        ...(opts.seatOrder ? { seatOrder: opts.seatOrder } : {}),
         players: [
             { name: 'Player 1', heroName: 'Hero 1', heroStats: { [healthCap]: heroHp, atk: 0 }, deck: deckList },
             { name: 'Player 2', heroName: 'Hero 2', heroStats: { [healthCap]: heroHp, atk: 0 }, deck: deckList },

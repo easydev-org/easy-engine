@@ -5,7 +5,7 @@ import {
   type GameState, type Entity, type Effect, type Action, type ActionResult, type PlayerId,
 } from './core.js';
 import { entity } from './state.js';
-import { resolveEffect, healthOf, drainPending } from './resolution.js';
+import { resolveEffect, healthOf, closePrompt } from './resolution.js';
 
 export function applyEffect(state: GameState, eff: Effect): void {
   resolveEffect(state, eff);
@@ -48,7 +48,12 @@ export function canPerform(state: GameState, action: { type: string; actor: numb
   const actor = entity(state, action.actor);
   if (!actor) return false;
   if (actor.owner !== action.player) return false;
-  if (state.turn.active !== action.player) return false;
+  const inResponse = state.prompt && state.prompt.player === action.player;
+  if (inResponse) {
+    if (state.prompt!.allow && !state.prompt!.allow.includes(action.type)) return false;
+  } else if (state.turn.active !== action.player) {
+    return false;
+  }
   const b = behaviours.get(action.type);
   if (!b) return false;
   return b.can(state, actor, action as Action) === true;
@@ -56,9 +61,15 @@ export function canPerform(state: GameState, action: { type: string; actor: numb
 
 export function availableActions(state: GameState, actorId: number, player: number): string[] {
   const actor = entity(state, actorId);
-  if (!actor || actor.owner !== player || state.turn.active !== player) return [];
+  if (!actor || actor.owner !== player) return [];
+  const inResponse = state.prompt && state.prompt.player === player;
+  if (!inResponse && state.turn.active !== player) return [];
+  const allow = inResponse ? state.prompt!.allow : undefined;
   const out: string[] = [];
-  for (const [name, b] of behaviours) if (b.can(state, actor, { type: name, actor: actorId, player }) === true) out.push(name);
+  for (const [name, b] of behaviours) {
+    if (allow && !allow.includes(name)) continue;
+    if (b.can(state, actor, { type: name, actor: actorId, player }) === true) out.push(name);
+  }
   return out;
 }
 
@@ -84,10 +95,11 @@ export function perform(state: GameState, action: Action): ActionResult {
   if (!res.ok) return res;
 
   if (inResponse) {
-    // responding closes the window, then the paused continuation runs (insert-before-continue)
+    // responding closes the window, applies its effects, then advances any queued windows / the
+    // paused continuation (insert-before-continue). If the response itself opened a new window, keep it.
     state.prompt = undefined;
     applyEffects(state, res.effects);
-    drainPending(state);
+    if (!state.prompt) closePrompt(state);
   } else {
     applyEffects(state, res.effects);
   }
@@ -97,8 +109,7 @@ export function perform(state: GameState, action: Action): ActionResult {
 /** The prompted player passes (declines to respond): close the window and continue the paused resolution. */
 export function pass(state: GameState, player: PlayerId): { ok: boolean; reason?: string } {
   if (!state.prompt || state.prompt.player !== player) return { ok: false, reason: 'no prompt for you' };
-  state.prompt = undefined;
-  drainPending(state);
+  closePrompt(state);
   return { ok: true };
 }
 

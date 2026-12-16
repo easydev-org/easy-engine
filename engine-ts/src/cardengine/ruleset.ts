@@ -2,7 +2,7 @@
 // Shows how the engine composes: stats/areas are declared as DATA (change them for a different game).
 import { type CardDef, type GameState, type PlayerId, type AreaDef, type StatDef } from './core.js';
 import { newGame as baseNewGame, inArea } from './state.js';
-import { perform, applyEffects } from './effects.js';
+import { perform, applyEffects, register } from './effects.js';
 
 /** Default areas for a Hearthstone-like game. Limits are DATA — change or add areas freely. */
 export const DEFAULT_AREAS: AreaDef[] = [
@@ -44,7 +44,21 @@ export const CARDS: Record<string, CardDef> = {
   blade:  { key: 'blade', name: 'Blade', kind: 'weapon', stats: { cost: 2, atk: 3, durability: 2 } },
 };
 
-export interface CreateGameOpts { seed?: number; deck?: string[]; heroHp?: number; stats?: StatDef[]; phases?: string[]; vars?: Record<string, number>; }
+// A 'rescue' behaviour: legal only while an entity is dying (resulting from death.rescue). It heals the
+// dying entity (e.g. a 桃 in 三国杀). The engine's dying state supplies the window; this is the rule.
+register('rescue', {
+  can: (state, actor) => (state.dying && actor.area === 'hand') ? true : 'no rescue needed',
+  run: (state, actor) => {
+    const d = state.dying;
+    if (!d) return { ok: false, reason: 'no rescue' };
+    return { ok: true, effects: [
+      { kind: 'heal', target: { kind: 'entity', id: d.entity }, amount: 1, source: actor.id },
+      { kind: 'move', id: actor.id, to: 'graveyard' },
+    ] };
+  },
+});
+
+export interface CreateGameOpts { seed?: number; deck?: string[]; heroHp?: number; stats?: StatDef[]; phases?: string[]; vars?: Record<string, number>; death?: import('./core.js').DeathConfig; seatOrder?: import('./core.js').PlayerId[]; }
 
 export function createGame(opts: CreateGameOpts = {}): GameState {
   const deckList = opts.deck ?? ['wolf','wolf','guard','guard','golem','golem','dragon','bolt','bolt','fire','heal','heal'];
@@ -62,6 +76,8 @@ export function createGame(opts: CreateGameOpts = {}): GameState {
     statDefs,
     phases: opts.phases ?? DEFAULT_PHASES,
     ...(opts.vars ? { vars: opts.vars } : {}),
+    ...(opts.death ? { death: opts.death } : {}),
+    ...(opts.seatOrder ? { seatOrder: opts.seatOrder } : {}),
     players: [
       { name: 'Player 1', heroName: 'Hero 1', heroStats: { [healthCap]: heroHp, atk: 0 }, deck: deckList },
       { name: 'Player 2', heroName: 'Hero 2', heroStats: { [healthCap]: heroHp, atk: 0 }, deck: deckList },

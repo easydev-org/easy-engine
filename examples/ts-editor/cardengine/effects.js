@@ -1,5 +1,5 @@
 import { entity } from './state.js';
-import { resolveEffect, healthOf, drainPending } from './resolution.js';
+import { resolveEffect, healthOf, closePrompt } from './resolution.js';
 export function applyEffect(state, eff) {
     resolveEffect(state, eff);
 }
@@ -38,8 +38,14 @@ export function canPerform(state, action) {
         return false;
     if (actor.owner !== action.player)
         return false;
-    if (state.turn.active !== action.player)
+    const inResponse = state.prompt && state.prompt.player === action.player;
+    if (inResponse) {
+        if (state.prompt.allow && !state.prompt.allow.includes(action.type))
+            return false;
+    }
+    else if (state.turn.active !== action.player) {
         return false;
+    }
     const b = behaviours.get(action.type);
     if (!b)
         return false;
@@ -47,12 +53,19 @@ export function canPerform(state, action) {
 }
 export function availableActions(state, actorId, player) {
     const actor = entity(state, actorId);
-    if (!actor || actor.owner !== player || state.turn.active !== player)
+    if (!actor || actor.owner !== player)
         return [];
+    const inResponse = state.prompt && state.prompt.player === player;
+    if (!inResponse && state.turn.active !== player)
+        return [];
+    const allow = inResponse ? state.prompt.allow : undefined;
     const out = [];
-    for (const [name, b] of behaviours)
+    for (const [name, b] of behaviours) {
+        if (allow && !allow.includes(name))
+            continue;
         if (b.can(state, actor, { type: name, actor: actorId, player }) === true)
             out.push(name);
+    }
     return out;
 }
 /** Resolve an action: capability check, then run, then apply effects through the resolution pipeline. */
@@ -81,10 +94,12 @@ export function perform(state, action) {
     if (!res.ok)
         return res;
     if (inResponse) {
-        // responding closes the window, then the paused continuation runs (insert-before-continue)
+        // responding closes the window, applies its effects, then advances any queued windows / the
+        // paused continuation (insert-before-continue). If the response itself opened a new window, keep it.
         state.prompt = undefined;
         applyEffects(state, res.effects);
-        drainPending(state);
+        if (!state.prompt)
+            closePrompt(state);
     }
     else {
         applyEffects(state, res.effects);
@@ -95,8 +110,7 @@ export function perform(state, action) {
 export function pass(state, player) {
     if (!state.prompt || state.prompt.player !== player)
         return { ok: false, reason: 'no prompt for you' };
-    state.prompt = undefined;
-    drainPending(state);
+    closePrompt(state);
     return { ok: true };
 }
 export { entity, resolveEffect };

@@ -107,7 +107,7 @@ export function resolveEffect(state, eff, ctx = { depth: 0 }, out = []) {
             const ev = { type: 'damage', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
             out.push(ev);
             drainTriggers(state, ev, ctx, out);
-            runSBA(state, ctx, out);
+            handleDeaths(state, ctx, out);
             return out;
         }
         case 'heal': {
@@ -163,7 +163,7 @@ function plainApply(state, eff, ctx, out) {
             if (!e)
                 return out;
             e.damage = (healthOf(state, e)) + 999; // lethal (exceed current health)
-            runSBA(state, ctx, out);
+            handleDeaths(state, ctx, out);
             return out;
         }
         case 'setExhausted': {
@@ -225,6 +225,18 @@ function plainApply(state, eff, ctx, out) {
         }
         case 'openPrompt': {
             state.prompt = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}) };
+            return out;
+        }
+        case 'queuePrompt': {
+            const pr = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}) };
+            if (state.prompt)
+                state.promptQueue.push(pr);
+            else
+                state.prompt = pr;
+            return out;
+        }
+        case 'sba': {
+            handleDeaths(state, ctx, out);
             return out;
         }
         case 'gainMana': {
@@ -324,29 +336,95 @@ function drainTriggers(state, ev, ctx, out, alsoSource) {
         }
     }
 }
-/** State-based actions: move any entity at ≤0 effective hp (non-hero, non-graveyard) to the graveyard. */
-function runSBA(state, ctx, out) {
-    let again = true;
+/** Which areas can contain entities that die. Rescue mode also covers heroes (三国杀). */
+function deathAreas(state) {
+    return state.death.rescue
+        ? (state.death.rescueAreas ?? ['board', 'weapon', 'hero'])
+        : ['board', 'weapon'];
+}
+/** Is this entity lethal (in a death area at ≤0 effective health)? */
+export function isLethal(state, e) {
+    return deathAreas(state).includes(e.area) && healthOf(state, e) <= 0;
+}
+/** All entities that are lethal, in deterministic id order, EXCLUDING one already in the dying state. */
+function lethalEntities(state) {
+    return [...state.entities.values()]
+        .filter((e) => isLethal(state, e) && !(state.dying && state.dying.entity === e.id))
+        .sort((a, b) => a.id - b.id);
+}
+/** Actually kill an entity: move it to the graveyard and fire its death triggers. */
+function commitDeath(state, e, ctx, out) {
+    applyMove(state, e.id, 'graveyard');
+    const ev = { type: 'death', target: e.id };
+    out.push(ev);
+    // death triggers fire from the entity that just died (it has left play, so include it explicitly)
+    drainTriggers(state, ev, { depth: ctx.depth + 1 }, out, e);
+}
+/**
+ * State-based death handling. With `death.rescue` ON, a lethal entity first enters a 'dying' state and
+ * every seat (in `seatOrder`) is asked, one at a time via promptQueue, to save it (三国杀 濒死求桃).
+ * Only when all decline is it actually killed. Default (rescue off) = immediate death, as before.
+ */
+function handleDeaths(state, ctx, out) {
     let guard = 0;
-    while (again && guard++ < MAX_DEPTH) {
-        again = false;
-        const dead = [];
-        for (const e of state.entities.values()) {
-            if (e.area !== 'board' && e.area !== 'weapon')
-                continue; // only in-play entities die
-            if (healthOf(state, e) <= 0)
-                dead.push(e);
-        }
-        dead.sort((a, b) => a.id - b.id);
-        for (const e of dead) {
-            applyMove(state, e.id, 'graveyard');
-            const ev = { type: 'death', target: e.id };
-            out.push(ev);
-            // death triggers fire from the entity that just died (it has left play, so include it explicitly)
-            drainTriggers(state, ev, { depth: ctx.depth + 1 }, out, e);
-            again = true;
-        }
+    while (guard++ < MAX_DEPTH) {
+        if (state.prompt || state.dying)
+            return; // paused mid-rescue
+        const dead = lethalEntities(state);
+        if (dead.length === 0)
+            return;
+        const e = dead[0];
+        if (state.death.rescue) {
+            enterDying(state, e);
+            return;
+        } // prompts now open (or it died if no seats)
+        commitDeath(state, e, ctx, out);
     }
+}
+/** Begin the rescue sequence: mark `e` dying and queue a save-ask for every seat (in seat order). */
+function enterDying(state, e) {
+    const order = state.death.order ?? state.seatOrder;
+    const allow = state.death.rescueFor ?? ['rescue'];
+    const saveable = isLethal(state, e);
+    if (!saveable || order.length === 0) { // nothing to ask — just die
+        state.dying = { entity: e.id };
+        return;
+    }
+    state.dying = { entity: e.id };
+    state.promptQueue = order.map((p) => ({ player: p, reason: `濒死求桃: save ${e.name}`, allow, dyingOf: e.id }));
+    state.prompt = state.promptQueue.shift();
+}
+/**
+ * Close the current window and advance: open the next queued window, or (when none remain) resolve a
+ * pending dying state, then continue the paused continuation (pending). Returns emitted events.
+ */
+export function closePrompt(state) {
+    const out = [];
+    state.prompt = undefined;
+    // advance through queued windows; skip rescue asks for an entity that is already saved/dead
+    while (state.promptQueue.length > 0) {
+        const next = state.promptQueue.shift();
+        if (next.dyingOf !== undefined) {
+            const de = entity(state, next.dyingOf);
+            if (!de || !isLethal(state, de))
+                continue;
+        }
+        state.prompt = next;
+        return out;
+    }
+    // no queued windows: commit a pending dying state if still lethal, else it was saved
+    if (state.dying) {
+        const d = state.dying;
+        state.dying = null;
+        const e = entity(state, d.entity);
+        if (e && isLethal(state, e))
+            commitDeath(state, e, { depth: 0 }, out);
+        handleDeaths(state, { depth: 0 }, out);
+        if (state.prompt)
+            return out; // another rescue opened
+    }
+    out.push(...drainPending(state));
+    return out;
 }
 /** Resolve any effects left in state.pending (the paused continuation). Stops again if a prompt opens. */
 export function drainPending(state) {

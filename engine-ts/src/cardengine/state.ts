@@ -53,6 +53,10 @@ export interface NewGameOpts {
   phases?: string[];
   /** initial global counters */
   vars?: Record<string, number>;
+  /** how lethal damage resolves (default immediate death) */
+  death?: import('./core.js').DeathConfig;
+  /** seating order for ordered queries (default 0..n-1) */
+  seatOrder?: PlayerId[];
   players: { name: string; heroName: string; heroStats: Stats; deck: string[] }[];
 }
 
@@ -72,6 +76,10 @@ export function newGame(opts: NewGameOpts, seed = 1): GameState {
     turn: { active: 0, number: 1, phase: (opts.phases && opts.phases[0]) || 'main' },
     log: [],
     pending: [],
+    promptQueue: [],
+    dying: null,
+    death: opts.death ?? {},
+    seatOrder: opts.seatOrder ?? opts.players.map((_, i) => i as PlayerId),
     rng: seed >>> 0,
   };
   // create global shared areas once (not per player)
