@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { WebSocketServer } from 'ws';
+import { spawn } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', '..', 'examples'); // repo/examples
@@ -740,6 +741,39 @@ async function main() {
       await page.close();
     }
 
+    // ---- online match: the real compiled TS card-server (shared cardrules) drives the client ----
+    {
+      console.log('\n[online match: real TS server]');
+      // launch the ACTUAL authoritative server (dist/server/card-server.js) on an ephemeral port
+      const port = 18100 + (Date.now() % 500);
+      const srv = spawn(process.execPath, ['dist/server/card-server.js'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+      srv.stderr.on('data', (d) => console.error('[card-server]', d.toString().trim()));
+      await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes('card server on')) res(undefined); }); setTimeout(res, 3000); });
+      try {
+        const { page, errors } = await loadDemo(browser, base, `ts-uikit/net-demo.html?server=ws://127.0.0.1:${port}/`, '__net');
+        await page.waitForFunction(() => window.__net && window.__net.state && window.__net.state.player, null, { timeout: 8000 });
+        const initial = await page.evaluate(() => ({ open: window.__net.open, hand: window.__net.state.player.hand.length, hp: window.__net.state.player.hp, turn: window.__net.state.turn }));
+        ok(initial.open === true && initial.hand === 4 && initial.hp === 30 && initial.turn === 'player', `client received authoritative opening from the real TS server (${JSON.stringify(initial)})`);
+        // play an affordable card via the authoritative uid; server applies the SHARED cardrules
+        const before = await page.evaluate(() => ({ hand: window.__net.state.player.hand.length, board: window.__net.state.player.board.length, mana: window.__net.state.player.mana, ehp: window.__net.state.enemy.hp }));
+        const played = await page.evaluate(() => window.__net.playFirst());
+        await page.waitForTimeout(250);
+        const afterPlay = await page.evaluate(() => ({ board: window.__net.state.player.board.length, hand: window.__net.state.player.hand.length, mana: window.__net.state.player.mana, ehp: window.__net.state.enemy.hp }));
+        // the card was consumed (hand shrank) and its effect applied (mana spent, board grew, or enemy hp dropped)
+        const consumed = afterPlay.hand === before.hand - 1;
+        const effect = afterPlay.mana < before.mana || afterPlay.board > before.board || afterPlay.ehp < before.ehp;
+        ok(played !== false && consumed && effect, `authoritative play applied by shared cardrules (hand ${before.hand}->${afterPlay.hand}, mana ${before.mana}->${afterPlay.mana}, board ${before.board}->${afterPlay.board}, ehp ${before.ehp}->${afterPlay.ehp})`);
+        // end turn -> server resolves AI and returns to player with more mana
+        await page.evaluate(() => window.__net.endTurn());
+        await page.waitForTimeout(250);
+        const afterEnd = await page.evaluate(() => ({ turn: window.__net.state.turn, mana: window.__net.state.player.mana }));
+        ok(afterEnd.turn === 'player' && afterEnd.mana >= 2, `end-turn resolved by the server, turn back to player with +mana (${JSON.stringify(afterEnd)})`);
+        ok(errors.length === 0, `no console/page errors (${errors.length})`);
+        if (errors.length) console.error('   errors:', errors.slice(0, 5));
+        await page.close();
+      } finally { srv.kill(); }
+    }
+
     // ---- network: engine NetClient <-> WebSocket server round-trip ----
     {
       console.log('\n[network round-trip]');
@@ -762,7 +796,8 @@ async function main() {
         await page.waitForFunction(() => window.__net && window.__net.state, null, { timeout: 8000 });
         const first = await page.evaluate(() => window.__net.state);
         ok(first && first.type === 'state' && Array.isArray(first.board), `client received initial authoritative state (${JSON.stringify(first.board)})`);
-        // client auto-sends a play on open; wait for the authoritative update reflecting it
+        // explicitly send a play; wait for the authoritative update reflecting it
+        await page.evaluate(() => window.__net.send({ type: 'play', card: 'Fireball' }));
         await page.waitForFunction(() => window.__net.state && window.__net.state.score >= 1, null, { timeout: 5000 }).catch(() => {});
         const after = await page.evaluate(() => window.__net.state);
         ok(after.score >= 1 && after.board.length >= 1, `move applied by server and state received (score ${after.score}, board ${after.board.length})`);
@@ -1314,6 +1349,7 @@ async function main() {
         try {
           const { page, errors } = await loadDemo(browser, base, `ts-uikit-prod/net-demo.html?server=ws://127.0.0.1:${wsPort}/net`, '__net');
           await page.waitForFunction(() => window.__net && window.__net.state, null, { timeout: 8000 });
+          await page.evaluate(() => window.__net.send({ type: 'play', card: 'Fireball' }));
           await page.waitForFunction(() => window.__net.state && window.__net.state.score >= 1, null, { timeout: 5000 }).catch(() => {});
           const after = await page.evaluate(() => window.__net.state);
           ok(after && after.score >= 1 && after.board.length >= 1, `[uikit-prod] network round-trip works on the minified bundle (score ${after && after.score}, board ${after && after.board.length})`);
