@@ -148,6 +148,22 @@ export interface Player {
   vars: Record<string, number>;
 }
 
+/** The game-flow state machine. A game can be strict turn-based (queue of seats, one actor at a time),
+ *  simultaneous (actor = null), phase-stepped (phases[]), or have no flow at all. The engine never assumes
+ *  a shape; it only offers `canAct` (a predicate) + `advanceFlow`. */
+export interface GameFlow {
+  /** ordered list of step/phase names for this game */
+  steps: string[];
+  /** index into steps (current step) */
+  step: number;
+  /** who may act now; null = simultaneous / anyone */
+  actor: PlayerId | null;
+  /** upcoming actors (turn order); popped by advanceFlow */
+  queue: PlayerId[];
+  /** monotonic turn counter (for display / "round N") */
+  round: number;
+}
+
 export interface GameState {
   version: 1;
   /** monotonic id counters kept IN the state (not module globals) so two games never collide and a
@@ -163,9 +179,13 @@ export interface GameState {
   vars: Record<string, number>;
   /** the game's pluggable stat table (atk/hp/mana/armor/… — whatever the ruleset declares) */
   statDefs: StatDef[];
-  /** the ordered list of turn phases for this game (e.g. ['start','main','end'] or
-   *  三国杀-style ['prepare','judge','draw','play','discard','end']). */
+  /** the ordered list of steps/phases for this game (e.g. ['start','main','end'] or
+   *  三国杀-style ['prepare','judge','draw','play','discard','end']). Data. */
   phases: string[];
+  /** GAME-FLOW primitive: who may act, in what step. `actor === null` = simultaneous (everyone may act).
+   *  This is the authority now; `turn` below is a convenience mirror kept for compatibility. */
+  flow: GameFlow;
+  /** convenience mirror of flow (active actor / turn number / current step). Do not treat as authority. */
   turn: { active: PlayerId; number: number; phase: string };
   log: LogEntry[];
   rng: number; // deterministic PRNG state
@@ -227,6 +247,8 @@ export type Effect =
   | { kind: 'setVar'; key: string; value: number; player?: PlayerId }
   | { kind: 'setPhase'; phase: string }
   | { kind: 'nextPhase' }
+  /** advance the flow primitive to its next step/actor (fires the flow's next step) */
+  | { kind: 'advanceFlow' }
   | { kind: 'openPrompt'; player: PlayerId; reason: string; allow?: string[]; onPass?: Effect[] }
   /** append another window after the current one (multi-player query / counter chain) */
   | { kind: 'queuePrompt'; player: PlayerId; reason: string; allow?: string[]; onPass?: Effect[] }

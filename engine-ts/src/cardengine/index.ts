@@ -10,4 +10,7 @@ export * from './resolution.js';
 export * from './behaviours.js';
 export * from './ruleset.js';
 export * from './persist.js';
+// combat (damage/heal/death) is a LIBRARY, not core — importing it registers those effect kinds
+export * from './combat.js';
+export * from './flow.js';
 export * as sanguosha from './sanguosha.js';

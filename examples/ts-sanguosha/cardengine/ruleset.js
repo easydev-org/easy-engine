@@ -1,3 +1,7 @@
+// A ready-to-use Hearthstone-like ruleset: areas, a pluggable stat table, a card library, turn logic.
+// Shows how the engine composes: stats/areas are declared as DATA (change them for a different game).
+// combat (damage/heal/death) is a LIBRARY — this ruleset opts into it
+import './combat.js';
 import { newGame as baseNewGame, inArea, resource, entityResource } from './state.js';
 import { applyEffects, register } from './effects.js';
 /** Default areas for a Hearthstone-like game. Limits are DATA — change or add areas freely. */

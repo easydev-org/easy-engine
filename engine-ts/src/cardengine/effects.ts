@@ -5,6 +5,7 @@ import {
   type GameState, type Entity, type Effect, type Action, type ActionResult, type PlayerId,
 } from './core.js';
 import { entity } from './state.js';
+import { canAct } from './flow.js';
 import { resolveEffect, healthOf, closePrompt } from './resolution.js';
 
 export function applyEffect(state: GameState, eff: Effect): void {
@@ -51,7 +52,7 @@ export function canPerform(state: GameState, action: { type: string; actor: numb
   const inResponse = state.prompt && state.prompt.player === action.player;
   if (inResponse) {
     if (state.prompt!.allow && !state.prompt!.allow.includes(action.type)) return false;
-  } else if (state.turn.active !== action.player) {
+  } else if (!canAct(state, action.player)) {
     return false;
   }
   const b = behaviours.get(action.type);
@@ -63,7 +64,7 @@ export function availableActions(state: GameState, actorId: number, player: numb
   const actor = entity(state, actorId);
   if (!actor || actor.owner !== player) return [];
   const inResponse = state.prompt && state.prompt.player === player;
-  if (!inResponse && state.turn.active !== player) return [];
+  if (!inResponse && !canAct(state, player)) return [];
   const allow = inResponse ? state.prompt!.allow : undefined;
   const out: string[] = [];
   for (const [name, b] of behaviours) {
@@ -88,7 +89,7 @@ export function perform(state: GameState, action: Action): ActionResult {
     }
   } else if (action.type === 'pass') {
     return { ok: false, reason: 'nothing to pass' };
-  } else if (state.turn.active !== action.player) {
+  } else if (!canAct(state, action.player)) {
     return { ok: false, reason: 'not your turn' };
   }
 

@@ -1,4 +1,5 @@
 import { entity } from './state.js';
+import { canAct } from './flow.js';
 import { resolveEffect, healthOf, closePrompt } from './resolution.js';
 export function applyEffect(state, eff) {
     resolveEffect(state, eff);
@@ -43,7 +44,7 @@ export function canPerform(state, action) {
         if (state.prompt.allow && !state.prompt.allow.includes(action.type))
             return false;
     }
-    else if (state.turn.active !== action.player) {
+    else if (!canAct(state, action.player)) {
         return false;
     }
     const b = behaviours.get(action.type);
@@ -56,7 +57,7 @@ export function availableActions(state, actorId, player) {
     if (!actor || actor.owner !== player)
         return [];
     const inResponse = state.prompt && state.prompt.player === player;
-    if (!inResponse && state.turn.active !== player)
+    if (!inResponse && !canAct(state, player))
         return [];
     const allow = inResponse ? state.prompt.allow : undefined;
     const out = [];
@@ -86,7 +87,7 @@ export function perform(state, action) {
     else if (action.type === 'pass') {
         return { ok: false, reason: 'nothing to pass' };
     }
-    else if (state.turn.active !== action.player) {
+    else if (!canAct(state, action.player)) {
         return { ok: false, reason: 'not your turn' };
     }
     const b = behaviours.get(action.type);

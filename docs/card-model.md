@@ -8,6 +8,24 @@ change is needed. If it cannot, the gap is listed in §7 (the honest "still bake
 
 ---
 
+## 0a. The minimal core (what the ENGINE owns) vs libraries
+
+The engine core is deliberately tiny — it knows only these, and nothing about "damage" or "turns":
+
+| Core primitive | What it is |
+|---|---|
+| **stat** | an entity's numbers (hp/atk/…, resources, the damage counter) |
+| **zone** | an entity's area (AreaState: ordered, limited, shared, in-play) |
+| **move** | transfer an entity between zones |
+| **raise** | emit a named event (built-in or custom) |
+| **flow** | the game-flow state machine (steps/actor/queue) + a pluggable `canAct` predicate |
+
+Everything else is an OPTIONAL **library** a game imports:
+
+- `combat.ts` — `damage` / `heal` / `destroy` / death sweep (SBA). A game with no damage never imports it.
+- `resources` — mana/energy/rage as keyed pools (built into `Player`/`Entity`).
+- turn helpers, draw helpers, etc. — compositions of move/stat/raise/advanceFlow.
+
 ## 0. The model in four sentences
 
 1. **State is** entities (each with exactly ONE `area` string + stats + free `data`) · areas · per-player

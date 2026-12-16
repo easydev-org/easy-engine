@@ -1,3 +1,15 @@
+// A MINIMAL but genuinely playable 三国杀-style ruleset, built entirely on the generic cardengine.
+// It exists to prove the engine can host a very different game than Hearthstone:
+//
+//  - 4 players, identity game (主公/忠臣/反贼/反贼), circular seating + DISTANCE,
+//  - cards carry suit/rank in `data` (judgement reads them — 判定 is RULESET code),
+//  - 杀 asks the target to play 闪 via a RESPONSE WINDOW whose onPass is the damage (放弃 = action),
+//  - 桃 heals; lethal heroes enter 濒死 via a FIELD-EFFECT interceptor (no engine death flag),
+//  - phases + win conditions.
+//
+// Nothing here is an engine special case: it is all data + behaviours + field effects over the core.
+// combat (damage/heal/death) is a LIBRARY — this ruleset opts into it
+import './combat.js';
 import { newGame, area, inArea, resolveTarget, entity, hero as heroEnt, randInt, entityResource } from './state.js';
 import { register, perform, applyEffects, pass as passFn } from './effects.js';
 import { resolveEffect } from './resolution.js';

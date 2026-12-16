@@ -54,7 +54,7 @@ export interface SerializedGame {
   players: { id: number; name: string; hero: EntityId; resources: Record<string, { cur: number; max: number }>; areas: Record<string, SerArea>; vars: Record<string, number> }[];
   entities: SerializedEntity[];
   cards: GameState['cards']; areaDefs: GameState['areaDefs']; shared: Record<string, SerArea>;
-  vars: Record<string, number>; statDefs: GameState['statDefs']; phases: string[];
+  vars: Record<string, number>; statDefs: GameState['statDefs']; phases: string[]; flow: GameState['flow'];
   turn: GameState['turn']; log: GameState['log']; rng: number; over?: GameState['over'];
   prompt?: GameState['prompt']; promptQueue: GameState['promptQueue']; dying?: GameState['dying'];
   seatOrder: number[]; pending: GameState['pending'];
@@ -97,7 +97,7 @@ export function snapshot(state: GameState): SerializedGame {
     })),
     entities, cards: state.cards, areaDefs: state.areaDefs,
     shared: mapAreas(state.shared),
-    vars: { ...state.vars }, statDefs: state.statDefs, phases: [...state.phases],
+    vars: { ...state.vars }, statDefs: state.statDefs, phases: [...state.phases], flow: JSON.parse(JSON.stringify(state.flow)),
     turn: { ...state.turn }, log: [...state.log], rng: state.rng,
     ...(state.over ? { over: state.over } : {}), ...(state.prompt ? { prompt: state.prompt } : {}),
     promptQueue: [...state.promptQueue], ...(state.dying !== undefined ? { dying: state.dying } : {}),
@@ -131,6 +131,7 @@ export function restore(snap: SerializedGame): GameState {
     entities, cards: snap.cards, areaDefs: snap.areaDefs,
     shared: mapAreas(snap.shared),
     vars: { ...snap.vars }, statDefs: snap.statDefs, phases: [...snap.phases],
+    flow: snap.flow ?? { steps: snap.phases ?? ['main'], step: 0, actor: snap.turn?.active ?? 0, queue: snap.seatOrder ?? [], round: snap.turn?.number ?? 1 },
     turn: { ...snap.turn }, log: [...snap.log], rng: snap.rng,
     ...(snap.over ? { over: snap.over } : {}), ...(snap.prompt ? { prompt: snap.prompt } : {}),
     promptQueue: [...snap.promptQueue], ...(snap.dying !== undefined ? { dying: snap.dying } : {}),

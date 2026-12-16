@@ -1,4 +1,5 @@
 import { entity, area, resolveTarget, resource, entityResource } from './state.js';
+import { advanceFlow } from './flow.js';
 // ---------------------------------------------------------------------------------------------------
 // Layered stats
 // ---------------------------------------------------------------------------------------------------
@@ -102,6 +103,14 @@ export function healthOf(state, e) {
 // The pipeline. `resolve` applies an effect, emits events, drains triggers depth-first, then runs SBA.
 // ---------------------------------------------------------------------------------------------------
 const MAX_DEPTH = 32;
+const effectHandlers = new Map();
+const promptClosedHooks = [];
+/** Combat (or any library) registers how to resolve a paused dying state when a prompt closes. */
+export function onPromptClosed(h) { promptClosedHooks.push(h); }
+function runPromptClosedHooks(state, out) { for (const h of promptClosedHooks)
+    h(state, out); }
+export function registerEffectHandler(kind, h) { effectHandlers.set(kind, h); }
+export function hasEffectHandler(kind) { return effectHandlers.has(kind); }
 /** Low-level mutations that do NOT emit events (used by the pipeline itself). */
 function rawDamage(state, id, amount) {
     const e = entity(state, id);
@@ -116,7 +125,7 @@ function rawHeal(state, id, amount) {
     e.damage = Math.max(0, (e.damage ?? 0) - amount);
 }
 /** Collect triggers/replacements from live entities in a deterministic order. */
-function allTriggers(state) {
+export function allTriggerEntities(state) {
     const live = [...state.entities.values()].filter((e) => isActive(state, e) && healthOf(state, e) > 0);
     live.sort((a, b) => a.id - b.id);
     return live;
@@ -128,62 +137,11 @@ function allTriggers(state) {
 export function resolveEffect(state, eff, ctx = { depth: 0 }, out = []) {
     if (ctx.depth > MAX_DEPTH)
         return out; // safety: runaway insertion chains stop here
-    switch (eff.kind) {
-        case 'damage': {
-            const t = resolveTarget(state, eff.target);
-            if (!t)
-                return out;
-            let amount = eff.amount;
-            // replacement layer: each live entity may rewrite the amount (applied in id order until stable)
-            for (const src of allTriggers(state)) {
-                for (const r of src.replacements ?? []) {
-                    if (r.on !== 'damage')
-                        continue;
-                    const dev = { type: 'damage', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
-                    if (!r.when(state, dev, src))
-                        continue;
-                    const rv = r.replace(state, dev, src);
-                    if (typeof rv === 'number')
-                        amount = rv;
-                    if (amount <= 0)
-                        return out; // fully prevented
-                }
-            }
-            rawDamage(state, t.id, amount);
-            const ev = { type: 'damage', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
-            out.push(ev);
-            drainTriggers(state, ev, ctx, out);
-            handleDeaths(state, ctx, out);
-            return out;
-        }
-        case 'heal': {
-            const t = resolveTarget(state, eff.target);
-            if (!t)
-                return out;
-            let amount = eff.amount;
-            for (const src of allTriggers(state)) {
-                for (const r of src.replacements ?? []) {
-                    if (r.on !== 'heal')
-                        continue;
-                    const hev = { type: 'heal', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
-                    if (!r.when(state, hev, src))
-                        continue;
-                    const rv = r.replace(state, hev, src);
-                    if (typeof rv === 'number')
-                        amount = rv;
-                    if (amount <= 0)
-                        return out;
-                }
-            }
-            rawHeal(state, t.id, amount);
-            const ev = { type: 'heal', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
-            out.push(ev);
-            drainTriggers(state, ev, ctx, out);
-            return out;
-        }
-        default:
-            return plainApply(state, eff, ctx, out);
-    }
+    // a registered library handler (e.g. combat's damage/heal) owns this effect kind
+    const h = effectHandlers.get(eff.kind);
+    if (h)
+        return h(state, eff, ctx, out);
+    return plainApply(state, eff, ctx, out);
 }
 /** Effects that don't need the damage/heal replacement pipeline. */
 function plainApply(state, eff, ctx, out) {
@@ -205,14 +163,6 @@ function plainApply(state, eff, ctx, out) {
             const e = entity(state, eff.id);
             if (e)
                 addMod(e, eff.stat, eff.amount);
-            return out;
-        }
-        case 'destroy': {
-            const e = entity(state, eff.id);
-            if (!e)
-                return out;
-            e.damage = (healthOf(state, e)) + 999; // lethal (exceed current health)
-            handleDeaths(state, ctx, out);
             return out;
         }
         case 'gainEntityResource': {
@@ -278,6 +228,10 @@ function plainApply(state, eff, ctx, out) {
             drainTriggers(state, ev, ctx, out);
             return out;
         }
+        case 'advanceFlow': {
+            advanceFlow(state);
+            return out;
+        }
         case 'setPhase': {
             state.turn.phase = eff.phase;
             const ev = { type: 'phaseStart', player: state.turn.active, phase: eff.phase };
@@ -304,10 +258,6 @@ function plainApply(state, eff, ctx, out) {
                 state.promptQueue.push(pr);
             else
                 state.prompt = pr;
-            return out;
-        }
-        case 'sba': {
-            handleDeaths(state, ctx, out);
             return out;
         }
         case 'pushStack': {
@@ -372,7 +322,7 @@ function plainApply(state, eff, ctx, out) {
         default: return out;
     }
 }
-function applyMove(state, id, to, at) {
+export function applyMove(state, id, to, at) {
     const e = entity(state, id);
     if (!e)
         return;
@@ -424,8 +374,8 @@ function summon(state, p, def, to, ctx, out) {
     drainTriggers(state, ev, ctx, out);
 }
 /** Run all triggers matching an event, in deterministic id order, depth-first (insert resolution). */
-function drainTriggers(state, ev, ctx, out, alsoSource) {
-    const live = allTriggers(state);
+export function drainTriggers(state, ev, ctx, out, alsoSource) {
+    const live = allTriggerEntities(state);
     if (alsoSource)
         live.push(alsoSource); // the just-died entity still gets its own death triggers
     for (const src of live) {
@@ -447,11 +397,11 @@ function drainTriggers(state, ev, ctx, out, alsoSource) {
     }
 }
 /** Areas that participate in death (AreaDef.inPlay) — data, not a hardcoded list. */
-function inPlayAreas(state) {
+export function inPlayAreas(state) {
     return state.areaDefs.filter((d) => d.inPlay).map((d) => d.id);
 }
 /** Is an entity ACTIVE — i.e. in an in-play area (its auras/triggers/interceptors are live)? */
-function isActive(state, e) {
+export function isActive(state, e) {
     return inPlayAreas(state).includes(e.area);
 }
 /** Is this entity lethal (in an in-play area at <=0 effective health)? */
@@ -459,13 +409,13 @@ export function isLethal(state, e) {
     return inPlayAreas(state).includes(e.area) && healthOf(state, e) <= 0;
 }
 /** All entities that are lethal, in deterministic id order, EXCLUDING one already dying. */
-function lethalEntities(state) {
+export function lethalEntities(state) {
     return [...state.entities.values()]
         .filter((e) => isLethal(state, e) && !(state.dying && state.dying.entity === e.id))
         .sort((a, b) => a.id - b.id);
 }
 /** Actually kill an entity: move it to the graveyard and fire its death triggers. */
-function commitDeath(state, e, ctx, out) {
+export function commitDeath(state, e, ctx, out) {
     applyMove(state, e.id, 'graveyard');
     const ev = { type: 'death', target: e.id };
     out.push(ev);
@@ -478,7 +428,7 @@ function commitDeath(state, e, ctx, out) {
  * opens a rescue prompt). If an interceptor returns effects, those run INSTEAD of dying; otherwise the
  * entity is killed immediately. This keeps rescue a RULESET effect, not an engine flag.
  */
-function handleDeaths(state, ctx, out) {
+export function handleDeaths(state, ctx, out) {
     let guard = 0;
     while (guard++ < MAX_DEPTH) {
         if (state.prompt || state.dying)
@@ -500,7 +450,7 @@ function handleDeaths(state, ctx, out) {
     }
 }
 /** Gather death-interception effects for a lethal victim from all live entities. */
-function collectInterceptions(state, victim) {
+export function collectInterceptions(state, victim) {
     const out = [];
     const live = [...state.entities.values()].filter((e) => e.interceptors && e.interceptors.length).sort((a, b) => a.id - b.id);
     for (const src of live) {
@@ -521,7 +471,7 @@ function collectInterceptions(state, victim) {
     return out;
 }
 /** Begin the rescue sequence: mark `e` dying and queue a save-ask for every seat (in seat order). */
-function enterDying(state, e, order, allow) {
+export function enterDying(state, e, order, allow) {
     state.dying = { entity: e.id };
     if (!isLethal(state, e) || order.length === 0)
         return; // nothing to ask — it will just die
@@ -546,17 +496,10 @@ export function closePrompt(state) {
         state.prompt = next;
         return out;
     }
-    // no queued windows: commit a pending dying state if still lethal, else it was saved
-    if (state.dying) {
-        const d = state.dying;
-        state.dying = null;
-        const e = entity(state, d.entity);
-        if (e && isLethal(state, e))
-            commitDeath(state, e, { depth: 0 }, out);
-        handleDeaths(state, { depth: 0 }, out);
-        if (state.prompt)
-            return out; // another rescue opened
-    }
+    // no queued windows: let registered libraries (e.g. combat) resolve a paused dying state / run SBA
+    runPromptClosedHooks(state, out);
+    if (state.prompt)
+        return out; // another rescue opened
     out.push(...drainPending(state));
     return out;
 }

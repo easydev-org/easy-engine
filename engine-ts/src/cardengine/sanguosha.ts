@@ -8,6 +8,8 @@
 //  - phases + win conditions.
 //
 // Nothing here is an engine special case: it is all data + behaviours + field effects over the core.
+// combat (damage/heal/death) is a LIBRARY — this ruleset opts into it
+import './combat.js';
 import {
   type GameState, type PlayerId, type EntityId, type CardDef, type AreaDef, type StatDef,
   type Effect, type Action, type ActionResult, type Entity,

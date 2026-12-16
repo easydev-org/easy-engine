@@ -70,6 +70,7 @@ export function newGame(opts: NewGameOpts, seed = 1): GameState {
     vars: { ...(opts.vars ?? {}) },
     statDefs: opts.statDefs,
     phases: opts.phases && opts.phases.length ? opts.phases : ['main'],
+    flow: { steps: opts.phases && opts.phases.length ? [...opts.phases] : ['main'], step: 0, actor: 0, queue: opts.players.map((_, i) => i), round: 1 },
     turn: { active: 0, number: 1, phase: (opts.phases && opts.phases[0]) || 'main' },
     log: [],
     pending: [],
