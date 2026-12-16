@@ -25,6 +25,12 @@ import path from 'node:path';
 const NUM_SEATS = 4;
 const SNAP_DIR = process.env.SG_SNAP_DIR || '/tmp/sanguosha-rooms';
 function snapPath(room: string) { return path.join(SNAP_DIR, encodeURIComponent(room) + '.json'); }
+const ARCHIVE_DIR = path.join(SNAP_DIR, 'archive');
+function archivePath(room: string) { return path.join(ARCHIVE_DIR, encodeURIComponent(room) + '.json'); }
+/** after this long with no live token/spectator/connection, a room is moved to archive/ then deleted. */
+const ARCHIVE_TTL_MS = Number(process.env.SG_ARCHIVE_TTL_MS) || 24 * 60 * 60 * 1000;
+/** after this long in the archive, the file is deleted entirely. */
+const DELETE_TTL_MS = Number(process.env.SG_DELETE_TTL_MS) || 7 * 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------------------------------
 // Structured logging (one JSON line per event) + a short request id per inbound message.
@@ -150,6 +156,8 @@ interface Room {
   reserved: (Reservation | undefined)[];
   /** read-only watchers (not seats; never receive private hands) */
   spectators: Set<WebSocket>;
+  /** epoch ms of the last activity (join/action) — drives idle/archival tiering */
+  lastActive: number;
 }
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
 /** how long a persisted seat token stays reclaimable (survives restart); default 60 min */
@@ -190,12 +198,17 @@ function broadcast(room: Room, action?: { seat: PlayerId; action: Action | { typ
   }
   const spec = JSON.stringify(room.match.snap(null));
   for (const w of room.spectators) { try { w.send(spec); if (delta) w.send(delta); } catch { /* ignore */ } }
+  room.lastActive = Date.now();
   saveRoom(room);
 }
 
 export function startServer(port = Number(process.env.PORT) || 8094) {
   const startedAt = Date.now();
   let peakConns = 0;
+  const counters = {
+    connectionsTotal: 0, messagesTotal: 0, actionsAccepted: 0, actionsRejected: 0,
+    joins: 0, spectatorsJoined: 0, resends: 0, badFrames: 0,
+  };
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
     if (url === '/health') {
@@ -210,12 +223,35 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         spectators += r.spectators.size;
         actions += r.match.replayFile.actions.length;
       }
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({
+      const m = {
         ok: true, uptimeMs: Date.now() - startedAt, rooms: rooms.size,
         connections: wss.clients.size, peakConnections: peakConns,
         seatedPlayers: seats, spectators, totalActions: actions,
-      }));
+        ...counters,
+      };
+      const fmt = (new URL(req.url || '/', 'http://x')).searchParams.get('format');
+      if (fmt === 'prometheus') {
+        const line = (k: string, v: number, help: string, type = 'gauge') => `# HELP ${k} ${help}\n# TYPE ${k} ${type}\n${k} ${v}\n`;
+        let out = '';
+        out += line('sanguosha_uptime_seconds', Math.round(m.uptimeMs / 1000), 'Server uptime in seconds', 'counter');
+        out += line('sanguosha_rooms', m.rooms, 'Number of rooms');
+        out += line('sanguosha_connections', m.connections, 'Current websocket connections');
+        out += line('sanguosha_peak_connections', m.peakConnections, 'Peak concurrent connections');
+        out += line('sanguosha_seated_players', m.seatedPlayers, 'Seated players across rooms');
+        out += line('sanguosha_spectators', m.spectators, 'Spectators across rooms');
+        out += line('sanguosha_total_actions', m.totalActions, 'Recorded actions across rooms');
+        out += line('sanguosha_connections_total', m.connectionsTotal, 'Total connections accepted', 'counter');
+        out += line('sanguosha_messages_total', m.messagesTotal, 'Total inbound messages', 'counter');
+        out += line('sanguosha_actions_accepted_total', m.actionsAccepted, 'Actions accepted', 'counter');
+        out += line('sanguosha_actions_rejected_total', m.actionsRejected, 'Actions rejected', 'counter');
+        out += line('sanguosha_resends_total', m.resends, 'Delta resends performed', 'counter');
+        out += line('sanguosha_bad_frames_total', m.badFrames, 'Malformed frames', 'counter');
+        res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' });
+        res.end(out);
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(m));
       return;
     }
     res.writeHead(200, { 'content-type': 'text/plain' }); res.end('sanguosha server\n');
@@ -225,6 +261,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
 
   wss.on('connection', (sock) => {
     peakConns = Math.max(peakConns, wss.clients.size);
+    counters.connectionsTotal++;
     let room: Room | undefined; let seat: PlayerId = 0; let spectating = false;
     // heartbeat + delta ack state
     const conn = sock as unknown as { isAlive?: boolean; lastAck?: number; deltaClient?: boolean; lastAckAt?: number };
@@ -235,15 +272,16 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
     sock.on('message', (buf) => {
       const reqId = newReqId();
       (conn as { reqId?: string }).reqId = reqId;
+      counters.messagesTotal++;
       let msg: { type?: string; room?: string; token?: string; action?: { type: string; actor: number; target?: Target; choice?: number } };
       let rawBytes = 0;
       try { rawBytes = Buffer.byteLength(buf.toString()); } catch { /* ignore */ }
-      try { msg = JSON.parse(buf.toString()); } catch { sock.send(JSON.stringify({ type: 'error', reason: 'bad json' })); logEvent('warn', 'msg.badjson', { reqId, bytes: rawBytes }); return; }
+      try { msg = JSON.parse(buf.toString()); } catch { counters.badFrames++; sock.send(JSON.stringify({ type: 'error', reason: 'bad json', reqId })); logEvent('warn', 'msg.badjson', { reqId, bytes: rawBytes }); return; }
 
       if (msg.type === 'join' || msg.type === 'spectate') {
         const name = (msg.room || 'default').slice(0, 32);
         let r = rooms.get(name);
-        if (!r && rooms.size >= limits.maxRooms) { sock.send(JSON.stringify({ type: 'error', reason: 'server at capacity' })); logEvent('warn', 'room.capacity', { reqId, rooms: rooms.size }); return; }
+        if (!r && rooms.size >= limits.maxRooms) { sock.send(JSON.stringify({ type: 'error', reqId, reason: 'server at capacity' })); logEvent('warn', 'room.capacity', { reqId, rooms: rooms.size }); return; }
         if (!r) {
           // try to restore the room from a disk snapshot (survives server restarts)
           let match = createSGMatch();
@@ -251,7 +289,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
           let tokenUntil: number[] = new Array(NUM_SEATS).fill(0);
           let reserved: (Reservation | undefined)[] = new Array(NUM_SEATS).fill(undefined);
           try {
-            const file = snapPath(name);
+            const file = fs.existsSync(snapPath(name)) ? snapPath(name) : archivePath(name);
             if (fs.existsSync(file)) {
               const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { state?: SerializedGame; replay?: SGReplayFile; tokens?: (string | undefined)[]; tokenUntil?: number[]; reserved?: (Reservation | undefined)[] };
               if (data.state && data.replay) match = matchFromJSON({ state: data.state, replay: data.replay });
@@ -260,7 +298,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
               if (Array.isArray(data.tokenUntil)) tokenUntil = data.tokenUntil.slice(0, NUM_SEATS);
             }
           } catch { /* corrupt snapshot -> fresh match */ }
-          r = { name, match, tokens, tokenUntil, seats: new Array(NUM_SEATS).fill(undefined), reserved, spectators: new Set() };
+          r = { name, match, tokens, tokenUntil, seats: new Array(NUM_SEATS).fill(undefined), reserved, spectators: new Set(), lastActive: Date.now() };
           rooms.set(name, r);
         }
         const now = Date.now();
@@ -269,7 +307,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         // SPECTATOR: join read-only, take no seat, receive masked views
         if (msg.type === 'spectate') {
           spectating = true; room = r; r.spectators.add(sock);
-          sock.send(JSON.stringify({ type: 'joined', room: name, spectator: true }));
+          counters.spectatorsJoined++; sock.send(JSON.stringify({ type: 'joined', room: name, spectator: true, reqId }));
           try { sock.send(JSON.stringify(room.match.snap(null))); } catch { /* ignore */ }
           saveRoom(r);
           return;
@@ -282,7 +320,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
             if (ownsSeat && r.seats[i] === undefined) {
               seat = i; r.seats[i] = sock; const tok = msg.token; seatToken.set(sock, tok);
               r.tokens[seat] = tok; r.tokenUntil[seat] = Date.now() + TOKEN_TTL_MS; r.reserved[i] = undefined; room = r;
-              sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token: tok, reconnected: true, seq: r.match.seq }));
+              counters.joins++; sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token: tok, reconnected: true, seq: r.match.seq, reqId }));
               try { sock.send(JSON.stringify(r.match.snap(seat))); } catch { /* ignore */ }
               broadcast(r); saveRoom(r); return;
             }
@@ -291,15 +329,15 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         // take a free, unreserved seat
         let free: PlayerId | undefined;
         for (let i = 0 as PlayerId; i < NUM_SEATS; i++) if (r.seats[i] === undefined && r.reserved[i] === undefined) { free = i; break; }
-        if (free === undefined) { sock.send(JSON.stringify({ type: 'error', reason: 'room full' })); logEvent('warn', 'join.full', { reqId, room: name }); return; }
+        if (free === undefined) { sock.send(JSON.stringify({ type: 'error', reqId, reason: 'room full' })); logEvent('warn', 'join.full', { reqId, room: name }); return; }
         seat = free;
         const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
         seatToken.set(sock, token); r.tokens[seat] = token; r.tokenUntil[seat] = Date.now() + TOKEN_TTL_MS; r.seats[seat] = sock; room = r;
-        sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token, seq: r.match.seq }));
+        counters.joins++; sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token, seq: r.match.seq, reqId }));
         try { sock.send(JSON.stringify(r.match.snap(seat))); } catch { /* ignore */ }
         broadcast(r); saveRoom(r); return;
       }
-      if (!room) { sock.send(JSON.stringify({ type: 'error', reason: 'join a room first' })); return; }
+      if (!room) { sock.send(JSON.stringify({ type: 'error', reqId, reason: 'join a room first' })); return; }
       // ACK: a delta client reports the highest seq it has applied (loss detection / future resend)
       if (msg.type === 'ack') {
         const seqv = (msg as { seq?: number }).seq;
@@ -308,6 +346,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
           // immediate resend if the client is 2+ behind (don't wait for the periodic sweep)
           if (room.match.seq - seqv >= 2) {
             try { sock.send(JSON.stringify(room.match.since(seqv + 1))); } catch { /* ignore */ }
+            counters.resends++;
             logEvent('info', 'ack.resend', { reqId: (conn as { reqId?: string }).reqId, room: room.name, seat, ack: seqv, seq: room.match.seq });
           }
         }
@@ -320,9 +359,9 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         try { sock.send(JSON.stringify(room.match.since(since))); } catch { /* ignore */ }
         return;
       }
-      if (spectating) { sock.send(JSON.stringify({ type: 'error', reason: 'spectators cannot act' })); return; }
+      if (spectating) { sock.send(JSON.stringify({ type: 'error', reqId, reason: 'spectators cannot act' })); return; }
       const err = room.match.apply({ ...msg, seat } as { type?: string; action?: { type: string; actor: number; target?: Target; choice?: number } });
-      if (err) sock.send(JSON.stringify({ type: 'error', reason: err }));
+      if (err) { counters.actionsRejected++; sock.send(JSON.stringify({ type: 'error', reason: err, reqId })); } else counters.actionsAccepted++;
       const la = err ? undefined : room.match.takeLastAction();
       if (err) logEvent('info', 'action.rejected', { reqId, room: room.name, seat, reason: err });
       broadcast(room, la);
@@ -345,12 +384,24 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
   // periodic snapshot: persist every room so a restart can restore them. A room with nobody connected
   // and expired reservations is deleted (no stale files).
   const saveAll = () => {
-    try { fs.mkdirSync(SNAP_DIR, { recursive: true }); } catch { /* ignore */ }
+    try { fs.mkdirSync(SNAP_DIR, { recursive: true }); fs.mkdirSync(ARCHIVE_DIR, { recursive: true }); } catch { /* ignore */ }
+    const now = Date.now();
     for (const r of rooms.values()) {
-      const noLiveToken = r.tokens.every((t, i) => !t || !r.tokenUntil[i] || r.tokenUntil[i]! < Date.now());
-      if (occupants(r) === 0 && r.spectators.size === 0 && noLiveToken && r.reserved.every((rv) => !rv || rv.until < Date.now())) {
+      const idle = occupants(r) === 0 && r.spectators.size === 0;
+      const noLiveToken = r.tokens.every((t, i) => !t || !r.tokenUntil[i] || r.tokenUntil[i]! < now);
+      const noReservation = r.reserved.every((rv) => !rv || rv.until < now);
+      if (idle && noLiveToken && noReservation) {
+        // tiered: recent-but-idle -> archive/ (still restorable); too old -> delete both files
+        const age = now - r.lastActive;
+        const payload = (() => { try { return JSON.stringify({ ...r.match.toJSON(), tokens: r.tokens, tokenUntil: r.tokenUntil, reserved: r.reserved }); } catch { return undefined; } })();
         try { fs.unlinkSync(snapPath(r.name)); } catch { /* ignore */ }
+        if (age <= DELETE_TTL_MS && payload) {
+          try { fs.writeFileSync(archivePath(r.name), payload); } catch { /* ignore */ }
+        } else {
+          try { fs.unlinkSync(archivePath(r.name)); } catch { /* ignore */ }
+        }
         rooms.delete(r.name);
+        logEvent('info', 'room.archived', { room: r.name, ageMs: age, deleted: age > DELETE_TTL_MS });
         continue;
       }
       try {
@@ -358,6 +409,13 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         fs.writeFileSync(snapPath(r.name), JSON.stringify({ ...base, tokens: r.tokens, tokenUntil: r.tokenUntil, reserved: r.reserved }));
       } catch { /* ignore */ }
     }
+    // prune expired archive files (no longer worth keeping at all)
+    try {
+      for (const f of fs.readdirSync(ARCHIVE_DIR)) {
+        const p = path.join(ARCHIVE_DIR, f);
+        try { if (now - fs.statSync(p).mtimeMs > DELETE_TTL_MS) fs.unlinkSync(p); } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
   };
   const timer = setInterval(saveAll, Number(process.env.SG_SNAP_MS) || 5000);
   timer.unref?.();

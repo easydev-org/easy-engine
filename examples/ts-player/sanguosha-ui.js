@@ -308,7 +308,7 @@ function startOnline(url, room) {
                 render();
             }
         },
-        onError: (e) => { log('错误：' + String(e?.reason ?? e)); },
+        onError: (e) => { const er = e; log('错误：' + String(er?.reason ?? e) + (er?.reqId ? ` [${er.reqId}]` : '')); },
         onClose: () => log('连接断开（自动重连中…）'),
     }, undefined, { autoReconnect: true, jitter: 0.3, stallTimeoutMs: 45000 });
     window.__sg = {
