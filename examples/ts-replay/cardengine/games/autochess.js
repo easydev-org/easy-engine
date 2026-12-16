@@ -111,6 +111,10 @@ export const autochess = {
         g.vars.round = 1;
         g.vars.lives0 = 3;
         g.vars.lives1 = 3;
+        g.vars.hp0 = 10;
+        g.vars.hp1 = 10;
+        g.vars.streak0 = 0;
+        g.vars.streak1 = 0;
         return g;
     },
     view(g, viewer) {
@@ -118,7 +122,7 @@ export const autochess = {
             const board = inArea(g, p.id, 'board');
             return {
                 seat: p.id, name: p.name, alive: true,
-                status: [`金币 ${p.resources.gold?.cur ?? 0}`, `命 ${g.vars['lives' + p.id] ?? 3}`], handCount: 0, hand: [],
+                status: [`金币 ${p.resources.gold?.cur ?? 0}`, `HP ${g.vars['hp' + p.id] ?? 10}`, `连胜 ${g.vars['streak' + p.id] ?? 0}`], handCount: 0, hand: [],
                 zones: { 战场: board.map((e) => ({ uid: e.id, name: `${e.name} ${e.stats.atk}/${(e.stats.maxHp ?? 0) - (e.damage ?? 0)}` })) },
             };
         });
@@ -176,27 +180,38 @@ export const autochess = {
                 g.vars.phase = 1;
                 combat(g);
                 const w = g.over.winner;
-                // loser(s) lose a life; winner deals damage equal to surviving units (simplified)
+                // winner deals damage = surviving units to the loser's shared HP/life pool (auto-battler model)
+                const survivors = (side) => inArea(g, side, 'board').filter((e) => (e.stats.maxHp ?? 0) - (e.damage ?? 0) > 0).length;
+                let winner = -1;
                 if (w === 0)
-                    g.vars.lives1 = (g.vars.lives1 ?? 3) - 1;
+                    winner = 0;
                 else if (w === 1)
-                    g.vars.lives0 = (g.vars.lives0 ?? 3) - 1;
-                else {
-                    g.vars.lives0 = (g.vars.lives0 ?? 3) - 1;
-                    g.vars.lives1 = (g.vars.lives1 ?? 3) - 1;
+                    winner = 1;
+                if (winner >= 0) {
+                    const loser = 1 - winner;
+                    const dmg = Math.max(1, survivors(winner)); // ≥1 chip of HP damage
+                    g.vars[`hp${loser}`] = (g.vars[`hp${loser}`] ?? g.vars[`lives${loser}`] ?? 3) - dmg;
+                    // streaks: winner +1, loser reset
+                    g.vars[`streak${winner}`] = (g.vars[`streak${winner}`] ?? 0) + 1;
+                    g.vars[`streak${loser}`] = 0;
                 }
-                // eliminate at 0 lives -> real game over; else start the next round (economy loop)
+                // eliminate when the shared HP pool hits 0
                 g.over = undefined;
-                if ((g.vars.lives0 ?? 0) <= 0 || (g.vars.lives1 ?? 0) <= 0) {
-                    g.over = { winner: (g.vars.lives0 ?? 0) <= 0 && (g.vars.lives1 ?? 0) <= 0 ? 'draw' : ((g.vars.lives0 ?? 0) <= 0 ? 1 : 0) };
+                if ((g.vars.hp0 ?? 0) <= 0 || (g.vars.hp1 ?? 0) <= 0) {
+                    const d0 = (g.vars.hp0 ?? 0) <= 0, d1 = (g.vars.hp1 ?? 0) <= 0;
+                    g.over = { winner: d0 && d1 ? 'draw' : (d0 ? 1 : 0) };
                 }
                 else {
-                    // next round: clear board damage, grant income, refill shop
+                    // next round: clear board damage, pay INCOME = base5 + interest(floor(gold/10)) + streak bonus
                     g.vars.round = (g.vars.round ?? 1) + 1;
                     for (const p of g.players) {
                         for (const e of inArea(g, p.id, 'board'))
                             e.damage = 0;
-                        p.resources.gold.cur = Math.min(99, p.resources.gold.cur + 5); // round income
+                        const gold = p.resources.gold.cur;
+                        const interest = Math.min(5, Math.floor(gold / 10)); // interest = gold/10, capped 5
+                        const streak = g.vars[`streak${p.id}`] ?? 0;
+                        const streakBonus = streak >= 3 ? 3 : streak >= 2 ? 2 : 0; // win/loss streak bonus (2+ → 2, 3+ → 3)
+                        p.resources.gold.cur = Math.min(99, gold + 5 + interest + streakBonus);
                     }
                     refillShop(g);
                     g.vars.phase = 0;

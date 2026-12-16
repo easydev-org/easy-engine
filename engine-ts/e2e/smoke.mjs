@@ -1064,6 +1064,20 @@ async function main() {
           ok(dv2.turn.step === '出牌', `doudizhu bidding completed -> play phase (${dv2.turn.step})`);
           ok(D1.errors.length === 0 && D2.errors.length === 0 && D3.errors.length === 0, `doudizhu no console errors (${D1.errors.length}/${D2.errors.length}/${D3.errors.length})`);
           await D1.page.close(); await D2.page.close(); await D3.page.close();
+
+          // FOURTH game: 德州扑克 — two clients; blinds visible in the pot and each seat's status.
+          const hroom = `he-${Date.now() % 100000}`;
+          const H1 = await loadDemo(browser, base, `ts-games/games.html?game=holdem&room=${hroom}&seats=2&server=ws://127.0.0.1:${port}/`, '__game');
+          await H1.page.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
+          const H2 = await loadDemo(browser, base, `ts-games/games.html?game=holdem&room=${hroom}&seats=2&server=ws://127.0.0.1:${port}/`, '__game');
+          await H2.page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats.length >= 2, null, { timeout: 8000 });
+          const hv = await H2.page.evaluate(() => window.__game.view);
+          ok(hv.game === 'holdem' && hv.seats.length >= 2, `holdem multiplayer: ${hv.seats.length} seats (${hv.game})`);
+          const potChip = hv.chips.find((c) => /底池/.test(c));
+          ok(potChip && /\d+/.test(potChip) && Number((potChip.match(/\d+/) || [0])[0]) >= 10, `holdem blinds posted to the pot (${potChip})`);
+          ok(hv.seats.every((s) => s.status.some((x) => /筹码/.test(x))), 'holdem seats show chip stacks');
+          ok(H1.errors.length === 0 && H2.errors.length === 0, `holdem no console errors (${H1.errors.length}/${H2.errors.length})`);
+          await H1.page.close(); await H2.page.close();
         } finally { launched.srv && launched.srv.kill(); }
       }
     }

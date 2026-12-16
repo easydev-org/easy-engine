@@ -89,7 +89,7 @@ export const doudizhu: GameModule = {
       prompt: isTurn ? (bidding
         ? { yours: true, text: '叫地主（0=不叫，1-3 分）', actions: [{ type: 'bid', label: '不叫' }, { type: 'bid1', label: '1 分' }, { type: 'bid2', label: '2 分' }, { type: 'bid3', label: '3 分' }] }
         : { yours: true, text: `${last} · 出牌或过`, actions: [{ type: 'pass', label: '过' }] }) : null,
-      over: g.over ? { winner: g.over.winner as never, text: g.over.winner === 'draw' ? '平局' : `${g.players[g.over.winner as number]?.name} 胜` } : null,
+      over: g.over ? { winner: g.over.winner as never, text: (g.over.winner === 'draw' ? '平局' : `${g.players[g.over.winner as number]?.name} 胜`) + ((g.vars.score ?? 0) > 0 ? ` (底分 ${g.vars.base ?? 1} × 倍数 ${g.vars.multiplier ?? 1} = ${g.vars.score})` : '') } : null,
     };
   },
   intent(g, msg, seat) {
@@ -113,7 +113,7 @@ export const doudizhu: GameModule = {
         const landlord = g.vars.landlord as number;
         for (const id of g.shared.bottom!.items.slice()) { area(g, landlord, 'hand').items.push(id); entity(g, id)!.owner = landlord; entity(g, id)!.area = 'hand'; }
         g.shared.bottom!.items = [];
-        g.vars.phase = 1; g.flow.actor = landlord;
+        g.vars.phase = 1; g.flow.actor = landlord; g.vars.base = Math.max(1, g.vars.highBid ?? 1); g.vars.multiplier = 1; g.vars.plays0 = 0; g.vars.plays1 = 0; g.vars.plays2 = 0;
       } else {
         g.flow.actor = (seat + 1) % 3;
       }
@@ -141,7 +141,22 @@ export const doudizhu: GameModule = {
       // remove from hand
       for (const id of uids) { area(g, seat, 'hand').items = area(g, seat, 'hand').items.filter((x) => x !== id); entity(g, id)!.area = 'discard'; g.shared.bottom!.items.push(id); }
       g.vars.lastType = 1; g.vars.lastPlayType = play.type as never; g.vars.lastRank = play.rank; g.vars.lastLen = play.len; g.vars.passCount = 0;
-      if (inArea(g, seat, 'hand').length === 0) { g.over = { winner: seat }; return undefined; }
+      g.vars[`plays${seat}`] = (g.vars[`plays${seat}`] ?? 0) + 1;
+      // bomb / rocket double the multiplier
+      if (play.type === 'bomb' || play.type === 'rocket') g.vars.multiplier = (g.vars.multiplier ?? 1) * 2;
+      if (inArea(g, seat, 'hand').length === 0) {
+        // SPRING: landlord wins with farmers having played 0 cards, or a farmer wins with landlord only
+        // having played once (反春). Both add ×2.
+        const landlord = g.vars.landlord as number;
+        const farmers = [0, 1, 2].filter((i) => i !== landlord);
+        let spring = false;
+        if (seat === landlord && farmers.every((f) => (g.vars[`plays${f}`] ?? 0) === 0)) spring = true;
+        if (seat !== landlord && (g.vars[`plays${landlord}`] ?? 0) <= 1) spring = true;
+        if (spring) g.vars.multiplier = (g.vars.multiplier ?? 1) * 2;
+        g.vars.score = (g.vars.base ?? 1) * (g.vars.multiplier ?? 1);
+        g.over = { winner: seat };
+        return undefined;
+      }
       g.flow.actor = (seat + 1) % 3; return undefined;
     }
     return 'unknown';
