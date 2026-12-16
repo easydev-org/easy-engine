@@ -1078,6 +1078,20 @@ async function main() {
           ok(hv.seats.every((s) => s.status.some((x) => /筹码/.test(x))), 'holdem seats show chip stacks');
           ok(H1.errors.length === 0 && H2.errors.length === 0, `holdem no console errors (${H1.errors.length}/${H2.errors.length})`);
           await H1.page.close(); await H2.page.close();
+
+          // FIFTH game: 三国杀 — 4 clients in one room (multiplayer for a full-ruleset game).
+          const sroom2 = `sgs-${Date.now() % 100000}`;
+          const S1 = await loadDemo(browser, base, `ts-games/games.html?game=sanguosha&room=${sroom2}&seats=4&server=ws://127.0.0.1:${port}/`, '__game');
+          await S1.page.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
+          const S2 = await loadDemo(browser, base, `ts-games/games.html?game=sanguosha&room=${sroom2}&server=ws://127.0.0.1:${port}/`, '__game');
+          const S3 = await loadDemo(browser, base, `ts-games/games.html?game=sanguosha&room=${sroom2}&server=ws://127.0.0.1:${port}/`, '__game');
+          const S4 = await loadDemo(browser, base, `ts-games/games.html?game=sanguosha&room=${sroom2}&server=ws://127.0.0.1:${port}/`, '__game');
+          await S4.page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats.length >= 4, null, { timeout: 8000 });
+          const sv = await S4.page.evaluate(() => window.__game.view);
+          ok(sv.game === 'sanguosha' && sv.seats.length === 4, `sanguosha multiplayer: 4 seats (${sv.game})`);
+          ok(sv.seats.every((x) => x.status.some((s) => /\//.test(s))), 'sanguosha seats show hp (e.g. 4/4)');
+          ok(S1.errors.length === 0 && S2.errors.length === 0 && S3.errors.length === 0 && S4.errors.length === 0, `sanguosha no console errors`);
+          await S1.page.close(); await S2.page.close(); await S3.page.close(); await S4.page.close();
         } finally { launched.srv && launched.srv.kill(); }
       }
     }

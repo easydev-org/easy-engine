@@ -20,26 +20,39 @@ function newLL(g: GameState, _seats: number) {
     shoe.items.push(id);
   }
   shuffleIds(g, shoe.items);
-  g.vars.setAside = shoe.items.pop() ?? 0;     // one card removed face-down
-  for (let i = 0; i < 2; i++) drawLL(g, i);    // 2 players, 1 card each
+  const seats = g.players.length;
+  const burn = seats === 2 ? 1 : seats === 3 ? 1 : 1; // face-down set-aside (official: 1 for 2-4p here)
+  for (let b = 0; b < burn; b++) g.vars[`setAside${b}`] = shoe.items.pop() ?? 0;
+  for (let i = 0; i < seats; i++) drawLL(g, i);   // one card each
   g.flow.actor = 0;
-  g.vars.prot0 = 0; g.vars.prot1 = 0;          // Handmaid protection flags
-  g.vars.peek0 = 0; g.vars.peek1 = 0;          // Priest peek results (card value the opponent holds)
-  g.vars.peekTurn0 = 0; g.vars.peekTurn1 = 0;  // when the peek was made (for clearing)
+  drawLL(g, g.flow.actor);                          // seat 0 draws to 2 to start
+  for (let i = 0; i < seats; i++) { g.vars[`prot${i}`] = 0; g.vars[`peek${i}`] = 0; g.vars[`elim${i}`] = 0; }
 }
 function drawLL(g: GameState, p: PlayerId): number | undefined { const id = g.shared.shoe!.items.pop(); if (id === undefined) return undefined; area(g, p, 'hand').items.push(id); entity(g, id)!.area = 'hand'; return id; }
-function alive(g: GameState, p: PlayerId): boolean { return inArea(g, p, 'hand').length > 0; }
+function alive(g: GameState, p: PlayerId): boolean { return (g.vars[`elim${p}`] ?? 0) === 0; }
 function val(g: GameState, id: number): number { return Number(entity(g, id)!.data.value); }
 function discardCard(g: GameState, p: PlayerId, id: number) { area(g, p, 'hand').items = area(g, p, 'hand').items.filter((x) => x !== id); g.shared.pile!.items.push(id); entity(g, id)!.area = 'discard'; }
 function protectedOf(g: GameState, p: PlayerId): boolean { return (g.vars[`prot${p}`] ?? 0) === 1; }
-function eliminate(g: GameState, p: PlayerId) { for (const id of inArea(g, p, 'hand').map((e) => e.id)) discardCard(g, p, id); g.over = { winner: (p === 0 ? 1 : 0) }; }
+function eliminate(g: GameState, p: PlayerId) {
+  g.vars[`elim${p}`] = 1;
+  for (const id of inArea(g, p, 'hand').map((e) => e.id)) discardCard(g, p, id);
+  const aliveSeats = g.players.map((x) => x.id).filter((id) => alive(g, id));
+  if (aliveSeats.length === 1) g.over = { winner: aliveSeats[0]! };
+  else if (aliveSeats.length === 0) g.over = { winner: 'draw' };
+}
+function nextAlive(g: GameState, from: PlayerId): PlayerId {
+  const n = g.players.length;
+  for (let i = 1; i <= n; i++) { const s = (from + i) % n; if (alive(g, s)) return s; }
+  return from;
+}
 
 export const loveletter: GameModule = {
-  id: 'loveletter', title: '情书 Love Letter', minSeats: 2, maxSeats: 2,
-  create(seed) {
+  id: 'loveletter', title: '情书 Love Letter', minSeats: 2, maxSeats: 4,
+  create(seed, seats = 2) {
+    seats = Math.max(2, Math.min(4, seats));
     const cards: Record<string, never> = {}; for (const k of Object.keys(DEFS)) cards[k] = DEFS[k] as never;
-    const g = buildGame({ seed, seats: 2, cards: cards as never, areas: [{ id: 'deck' }, { id: 'hand' }, { id: 'discard' }], shared: ['shoe', 'pile'], heroStats: () => ({}) });
-    newLL(g, 2); return g;
+    const g = buildGame({ seed, seats, cards: cards as never, areas: [{ id: 'deck' }, { id: 'hand' }, { id: 'discard' }], shared: ['shoe', 'pile'], heroStats: () => ({}) });
+    newLL(g, seats); return g;
   },
   view(g, viewer): GameView {
     const seats = g.players.map((p) => {
@@ -59,7 +72,7 @@ export const loveletter: GameModule = {
       table: g.shared.pile!.items.slice(-3).map((id) => cardView(entity(g, id) as never)),
       chips: [`牌堆 ${g.shared.shoe!.items.length}`],
       turn: { actor: g.flow.actor ?? null, step: '出牌', round: 1 },
-      prompt: isTurn ? { yours: true, text: myHand.length === 2 ? '打出一张牌（守卫可猜 2-8）' : '打出你的牌', actions: myHand.map((e) => ({ type: 'play', label: `出 ${e.name}` })) } : null,
+      prompt: isTurn ? { yours: true, text: `打出一张牌（守卫可猜 2-8${myHand.some((e) => [1,2,3,5,6].includes(Number(e.data.value))) ? '，需选目标' : ''}）`, actions: myHand.map((e) => ({ type: 'play', label: `出 ${e.name}` })) } : null,
       over: g.over ? { winner: g.over.winner as never, text: g.over.winner === 'draw' ? '平局' : `${g.players[g.over.winner as number]?.name} 胜` } : null,
     };
   },
@@ -70,8 +83,13 @@ export const loveletter: GameModule = {
     // clear a peek from a previous turn before resolving a new card (peek lasts until your next play)
     g.vars[`peek${seat}`] = 0;
     const id = Number(msg.uid); const e = entity(g, id);
-    if (!e || e.area !== 'hand' || e.owner !== seat) return 'not your card';
-    const other = seat === 0 ? 1 : 0;
+    // trust AREA membership (a King trade moves cards between hands; area is authoritative)
+    if (!e || !inArea(g, seat, 'hand').some((x) => x.id === id)) return 'not your card';
+    // choose a target among other alive players (needed for Guard/Priest/Baron/Prince/King)
+    const aliveOthers = g.players.map((x) => x.id).filter((id) => id !== seat && alive(g, id));
+    let other = msg.target !== undefined ? Number(msg.target) : -1;
+    if (other < 0) other = aliveOthers[0] ?? -1;
+    if (other === seat || !alive(g, other)) return 'bad target';
     const v = val(g, id);
     const handVals = inArea(g, seat, 'hand').map((x) => val(g, x.id));
     // Countess rule (official): if you hold Countess(7) with King(6) or Prince(5), you MUST play Countess.
@@ -97,13 +115,12 @@ export const loveletter: GameModule = {
       if (!protectedOther) { const mh = inArea(g, seat, 'hand'), oh = inArea(g, other, 'hand'); const a = mh[0]?.id, b = oh[0]?.id; if (a !== undefined && b !== undefined) { area(g, seat, 'hand').items = [b]; area(g, other, 'hand').items = [a]; entity(g, a)!.owner = other; entity(g, b)!.owner = seat; } }
     } else if (v === 8) { eliminate(g, seat); } // Princess: you lose
     if (g.over) return undefined;
-    // draw back to 1 card; if deck exhausted, the round ends (higher card wins; tie => off-turn player)
-    if (inArea(g, seat, 'hand').length < 2) {
-      if (!drawLL(g, seat)) { endRound(g); return undefined; }
-    }
-    // Handmaid protection expires at your next turn; clear the OTHER player's protection now that it's their turn
-    g.vars[`prot${other}`] = 0;
-    g.flow.actor = other;
+    // if the deck is exhausted and a player cannot draw to 2 next turn, the round ends; handled at turn start
+    if (g.shared.shoe!.items.length === 0) { endRound(g); return undefined; }
+    g.vars[`prot${seat}`] = 0;
+    const nxt = nextAlive(g, seat);
+    g.flow.actor = nxt;
+    if (alive(g, nxt) && inArea(g, nxt, 'hand').length < 2 && g.shared.shoe!.items.length > 0) drawLL(g, nxt); // draw to 2
     return undefined;
   },
 };
@@ -116,8 +133,12 @@ function restoreAndError(g: GameState, seat: PlayerId, id: number, reason: strin
 }
 
 function endRound(g: GameState) {
-  const a = inArea(g, 0, 'hand'), b = inArea(g, 1, 'hand');
-  const av = a[0] ? val(g, a[0].id) : 0, bv = b[0] ? val(g, b[0].id) : 0;
-  g.over = { winner: av > bv ? 0 : bv > av ? 1 : 'draw' };
+  let best = -1, bestId: number | 'draw' = 'draw';
+  for (const p of g.players) {
+    if (!alive(g, p.id)) continue;
+    const h = inArea(g, p.id, 'hand'); const v = h[0] ? val(g, h[0].id) : 0;
+    if (v > best) { best = v; bestId = p.id; } else if (v === best) bestId = 'draw';
+  }
+  g.over = { winner: bestId };
 }
 registerGame(loveletter);
