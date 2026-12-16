@@ -49,7 +49,6 @@ export function newGame(opts, seed = 1) {
         pending: [],
         promptQueue: [],
         dying: null,
-        death: opts.death ?? {},
         seatOrder: opts.seatOrder ?? opts.players.map((_, i) => i),
         rng: seed >>> 0,
     };

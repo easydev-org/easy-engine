@@ -22,10 +22,10 @@ export function auraBonus(state, target, key) {
     for (const src of state.entities.values()) {
         if (!src.auras || src.auras.length === 0)
             continue;
-        if (src.area !== 'board' && src.area !== 'hero')
+        if (!isActive(state, src))
             continue;
         // liveness check WITHOUT aura recursion: raw base hp − damage
-        if ((src.area === 'board' || src.area === 'hero') && ((src.stats.maxHp ?? src.stats.hp ?? 1) - (src.damage ?? 0)) <= 0)
+        if (((src.stats.maxHp ?? src.stats.hp ?? 1) - (src.damage ?? 0)) <= 0)
             continue;
         for (const a of src.auras)
             if (a.stat === key && auraApplies(src, target, a.scope))
@@ -74,7 +74,7 @@ function rawHeal(state, id, amount) {
 }
 /** Collect triggers/replacements from live entities in a deterministic order. */
 function allTriggers(state) {
-    const live = [...state.entities.values()].filter((e) => (e.area === 'board' || e.area === 'hero') && healthOf(state, e) > 0);
+    const live = [...state.entities.values()].filter((e) => isActive(state, e) && healthOf(state, e) > 0);
     live.sort((a, b) => a.id - b.id);
     return live;
 }
@@ -224,11 +224,11 @@ function plainApply(state, eff, ctx, out) {
             return out;
         }
         case 'openPrompt': {
-            state.prompt = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}) };
+            state.prompt = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}), ...(eff.onPass ? { onPass: eff.onPass } : {}) };
             return out;
         }
         case 'queuePrompt': {
-            const pr = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}) };
+            const pr = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}), ...(eff.onPass ? { onPass: eff.onPass } : {}) };
             if (state.prompt)
                 state.promptQueue.push(pr);
             else
@@ -237,6 +237,12 @@ function plainApply(state, eff, ctx, out) {
         }
         case 'sba': {
             handleDeaths(state, ctx, out);
+            return out;
+        }
+        case 'enterDying': {
+            const e = entity(state, eff.entity);
+            if (e)
+                enterDying(state, e, eff.order ?? state.seatOrder, eff.allow ?? ['rescue']);
             return out;
         }
         case 'gainMana': {
@@ -323,7 +329,7 @@ function drainTriggers(state, ev, ctx, out, alsoSource) {
         if (!src.triggers)
             continue;
         const dyingSelf = alsoSource && src.id === alsoSource.id;
-        if (!dyingSelf && (!(src.area === 'board' || src.area === 'hero') || healthOf(state, src) <= 0))
+        if (!dyingSelf && (!isActive(state, src) || healthOf(state, src) <= 0))
             continue;
         for (const tr of src.triggers) {
             if (tr.on !== ev.type)
@@ -336,17 +342,19 @@ function drainTriggers(state, ev, ctx, out, alsoSource) {
         }
     }
 }
-/** Which areas can contain entities that die. Rescue mode also covers heroes (三国杀). */
-function deathAreas(state) {
-    return state.death.rescue
-        ? (state.death.rescueAreas ?? ['board', 'weapon', 'hero'])
-        : ['board', 'weapon'];
+/** Areas that participate in death (AreaDef.inPlay) — data, not a hardcoded list. */
+function inPlayAreas(state) {
+    return state.areaDefs.filter((d) => d.inPlay).map((d) => d.id);
 }
-/** Is this entity lethal (in a death area at ≤0 effective health)? */
+/** Is an entity ACTIVE — i.e. in an in-play area (its auras/triggers/interceptors are live)? */
+function isActive(state, e) {
+    return inPlayAreas(state).includes(e.area);
+}
+/** Is this entity lethal (in an in-play area at <=0 effective health)? */
 export function isLethal(state, e) {
-    return deathAreas(state).includes(e.area) && healthOf(state, e) <= 0;
+    return inPlayAreas(state).includes(e.area) && healthOf(state, e) <= 0;
 }
-/** All entities that are lethal, in deterministic id order, EXCLUDING one already in the dying state. */
+/** All entities that are lethal, in deterministic id order, EXCLUDING one already dying. */
 function lethalEntities(state) {
     return [...state.entities.values()]
         .filter((e) => isLethal(state, e) && !(state.dying && state.dying.entity === e.id))
@@ -361,9 +369,10 @@ function commitDeath(state, e, ctx, out) {
     drainTriggers(state, ev, { depth: ctx.depth + 1 }, out, e);
 }
 /**
- * State-based death handling. With `death.rescue` ON, a lethal entity first enters a 'dying' state and
- * every seat (in `seatOrder`) is asked, one at a time via promptQueue, to save it (三国杀 濒死求桃).
- * Only when all decline is it actually killed. Default (rescue off) = immediate death, as before.
+ * State-based death handling. For each lethal entity, first give every live entity's DEATH INTERCEPTORS
+ * a chance to substitute the death (e.g. a field effect puts a lethal player into a 'dying' state and
+ * opens a rescue prompt). If an interceptor returns effects, those run INSTEAD of dying; otherwise the
+ * entity is killed immediately. This keeps rescue a RULESET effect, not an engine flag.
  */
 function handleDeaths(state, ctx, out) {
     let guard = 0;
@@ -374,23 +383,44 @@ function handleDeaths(state, ctx, out) {
         if (dead.length === 0)
             return;
         const e = dead[0];
-        if (state.death.rescue) {
-            enterDying(state, e);
-            return;
-        } // prompts now open (or it died if no seats)
+        // ask interceptors (deterministic order); the first that reacts substitutes the death
+        const subs = collectInterceptions(state, e);
+        if (subs.length > 0) {
+            for (const eff of subs)
+                resolveEffect(state, eff, { depth: ctx.depth + 1 }, out);
+            if (state.prompt || state.dying)
+                return; // rescue opened — pause
+            continue; // interceptor didn't save it; loop will re-check (it may still be lethal)
+        }
         commitDeath(state, e, ctx, out);
     }
 }
-/** Begin the rescue sequence: mark `e` dying and queue a save-ask for every seat (in seat order). */
-function enterDying(state, e) {
-    const order = state.death.order ?? state.seatOrder;
-    const allow = state.death.rescueFor ?? ['rescue'];
-    const saveable = isLethal(state, e);
-    if (!saveable || order.length === 0) { // nothing to ask — just die
-        state.dying = { entity: e.id };
-        return;
+/** Gather death-interception effects for a lethal victim from all live entities. */
+function collectInterceptions(state, victim) {
+    const out = [];
+    const live = [...state.entities.values()].filter((e) => e.interceptors && e.interceptors.length).sort((a, b) => a.id - b.id);
+    for (const src of live) {
+        // an interceptor only works while it is ACTIVE (in an in-play area) and not itself dead.
+        // a field effect in a shared in-play area qualifies; one in the graveyard does not.
+        if (!isActive(state, src))
+            continue;
+        if (healthOf(state, src) <= 0)
+            continue;
+        for (const ic of src.interceptors ?? []) {
+            if (!ic.when(state, victim, src))
+                continue;
+            const effs = ic.intercept(state, victim, src);
+            if (effs && effs.length)
+                out.push(...effs);
+        }
     }
+    return out;
+}
+/** Begin the rescue sequence: mark `e` dying and queue a save-ask for every seat (in seat order). */
+function enterDying(state, e, order, allow) {
     state.dying = { entity: e.id };
+    if (!isLethal(state, e) || order.length === 0)
+        return; // nothing to ask — it will just die
     state.promptQueue = order.map((p) => ({ player: p, reason: `濒死求桃: save ${e.name}`, allow, dyingOf: e.id }));
     state.prompt = state.promptQueue.shift();
 }
@@ -401,7 +431,7 @@ function enterDying(state, e) {
 export function closePrompt(state) {
     const out = [];
     state.prompt = undefined;
-    // advance through queued windows; skip rescue asks for an entity that is already saved/dead
+    // advance through queued windows; skip dying-rescue asks for an entity already saved/dead
     while (state.promptQueue.length > 0) {
         const next = state.promptQueue.shift();
         if (next.dyingOf !== undefined) {

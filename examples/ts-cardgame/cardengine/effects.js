@@ -75,11 +75,16 @@ export function perform(state, action) {
         return { ok: false, reason: 'no such entity' };
     if (actor.owner !== action.player)
         return { ok: false, reason: 'not your entity' };
-    // During a response window, the prompted player may act OUT OF TURN — but only the allowed behaviours.
+    // During a response window the prompted player may act OUT OF TURN — restricted to `allow`, except
+    // that 'pass' (declining) is always legal while a window is open for them.
     const inResponse = state.prompt && state.prompt.player === action.player;
     if (inResponse) {
-        if (state.prompt.allow && !state.prompt.allow.includes(action.type))
+        if (action.type !== 'pass' && state.prompt.allow && !state.prompt.allow.includes(action.type)) {
             return { ok: false, reason: 'not allowed in this window' };
+        }
+    }
+    else if (action.type === 'pass') {
+        return { ok: false, reason: 'nothing to pass' };
     }
     else if (state.turn.active !== action.player) {
         return { ok: false, reason: 'not your turn' };
@@ -106,12 +111,23 @@ export function perform(state, action) {
     }
     return res;
 }
-/** The prompted player passes (declines to respond): close the window and continue the paused resolution. */
+/**
+ * The prompted player declines. Declining is itself an ACTION ('pass'): it goes through the same
+ * capability + effects pipeline as everything else, so a pass can carry consequences (prompt.onPass,
+ * e.g. "didn't play 闪 → take this damage"). `pass()` is just a convenience wrapper around perform.
+ */
 export function pass(state, player) {
     if (!state.prompt || state.prompt.player !== player)
         return { ok: false, reason: 'no prompt for you' };
-    closePrompt(state);
-    return { ok: true };
+    const hero = state.players[player].hero;
+    const res = perform(state, { type: 'pass', actor: hero, player });
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
 }
+// The built-in 'pass' behaviour: legal only while a window is open for the player. Its effects are the
+// window's `onPass` consequences; the generic in-response flow then closes the window and advances.
+register('pass', {
+    can: (state, _actor, action) => (state.prompt && state.prompt.player === action.player) ? true : 'no window to pass',
+    run: (state, _actor, action) => ({ ok: true, effects: [...(state.prompt?.onPass ?? [])] }),
+});
 export { entity, resolveEffect };
 //# sourceMappingURL=effects.js.map

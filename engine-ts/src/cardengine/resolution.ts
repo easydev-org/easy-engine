@@ -34,9 +34,9 @@ export function auraBonus(state: GameState, target: Entity, key: StatKey): numbe
   let sum = 0;
   for (const src of state.entities.values()) {
     if (!src.auras || src.auras.length === 0) continue;
-    if (src.area !== 'board' && src.area !== 'hero') continue;
+    if (!isActive(state, src)) continue;
     // liveness check WITHOUT aura recursion: raw base hp − damage
-    if ((src.area === 'board' || src.area === 'hero') && ((src.stats.maxHp ?? src.stats.hp ?? 1) - (src.damage ?? 0)) <= 0) continue;
+    if (((src.stats.maxHp ?? src.stats.hp ?? 1) - (src.damage ?? 0)) <= 0) continue;
     for (const a of src.auras) if (a.stat === key && auraApplies(src, target, a.scope)) sum += a.amount;
   }
   return sum;
@@ -89,7 +89,7 @@ function rawHeal(state: GameState, id: EntityId, amount: number) {
 
 /** Collect triggers/replacements from live entities in a deterministic order. */
 function allTriggers(state: GameState) {
-  const live = [...state.entities.values()].filter((e) => (e.area === 'board' || e.area === 'hero') && healthOf(state, e) > 0);
+  const live = [...state.entities.values()].filter((e) => isActive(state, e) && healthOf(state, e) > 0);
   live.sort((a, b) => a.id - b.id);
   return live;
 }
@@ -184,13 +184,18 @@ function plainApply(state: GameState, eff: Effect, ctx: ResolveCtx, out: GameEve
       const ev: GameEvent = { type: 'phaseStart', player: state.turn.active, phase: next };
       out.push(ev); drainTriggers(state, ev, ctx, out); return out;
     }
-    case 'openPrompt': { state.prompt = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}) }; return out; }
+    case 'openPrompt': { state.prompt = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}), ...(eff.onPass ? { onPass: eff.onPass } : {}) }; return out; }
     case 'queuePrompt': {
-      const pr = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}) };
+      const pr = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}), ...(eff.onPass ? { onPass: eff.onPass } : {}) };
       if (state.prompt) state.promptQueue.push(pr); else state.prompt = pr;
       return out;
     }
     case 'sba': { handleDeaths(state, ctx, out); return out; }
+    case 'enterDying': {
+      const e = entity(state, eff.entity);
+      if (e) enterDying(state, e, eff.order ?? state.seatOrder, eff.allow ?? ['rescue']);
+      return out;
+    }
     case 'gainMana': { const p = state.players[eff.player]!; p.maxMana = Math.min(10, p.maxMana + eff.n); p.mana = p.maxMana; return out; }
     case 'spendMana': { const p = state.players[eff.player]!; p.mana = Math.max(0, p.mana - eff.n); return out; }
     case 'draw': { drawCards(state, eff.player, eff.n); return out; }
@@ -244,7 +249,7 @@ function drainTriggers(state: GameState, ev: GameEvent, ctx: ResolveCtx, out: Ga
   for (const src of live) {
     if (!src.triggers) continue;
     const dyingSelf = alsoSource && src.id === alsoSource.id;
-    if (!dyingSelf && (!(src.area === 'board' || src.area === 'hero') || healthOf(state, src) <= 0)) continue;
+    if (!dyingSelf && (!isActive(state, src) || healthOf(state, src) <= 0)) continue;
     for (const tr of src.triggers) {
       if (tr.on !== ev.type) continue;
       if (tr.when && !tr.when(state, ev, src)) continue;
@@ -254,19 +259,22 @@ function drainTriggers(state: GameState, ev: GameEvent, ctx: ResolveCtx, out: Ga
   }
 }
 
-/** Which areas can contain entities that die. Rescue mode also covers heroes (三国杀). */
-function deathAreas(state: GameState): string[] {
-  return state.death.rescue
-    ? (state.death.rescueAreas ?? ['board', 'weapon', 'hero'])
-    : ['board', 'weapon'];
+/** Areas that participate in death (AreaDef.inPlay) — data, not a hardcoded list. */
+function inPlayAreas(state: GameState): string[] {
+  return state.areaDefs.filter((d) => d.inPlay).map((d) => d.id);
 }
 
-/** Is this entity lethal (in a death area at ≤0 effective health)? */
+/** Is an entity ACTIVE — i.e. in an in-play area (its auras/triggers/interceptors are live)? */
+function isActive(state: GameState, e: Entity): boolean {
+  return inPlayAreas(state).includes(e.area);
+}
+
+/** Is this entity lethal (in an in-play area at <=0 effective health)? */
 export function isLethal(state: GameState, e: Entity): boolean {
-  return deathAreas(state).includes(e.area) && healthOf(state, e) <= 0;
+  return inPlayAreas(state).includes(e.area) && healthOf(state, e) <= 0;
 }
 
-/** All entities that are lethal, in deterministic id order, EXCLUDING one already in the dying state. */
+/** All entities that are lethal, in deterministic id order, EXCLUDING one already dying. */
 function lethalEntities(state: GameState): Entity[] {
   return [...state.entities.values()]
     .filter((e) => isLethal(state, e) && !(state.dying && state.dying.entity === e.id))
@@ -283,9 +291,10 @@ function commitDeath(state: GameState, e: Entity, ctx: ResolveCtx, out: GameEven
 }
 
 /**
- * State-based death handling. With `death.rescue` ON, a lethal entity first enters a 'dying' state and
- * every seat (in `seatOrder`) is asked, one at a time via promptQueue, to save it (三国杀 濒死求桃).
- * Only when all decline is it actually killed. Default (rescue off) = immediate death, as before.
+ * State-based death handling. For each lethal entity, first give every live entity's DEATH INTERCEPTORS
+ * a chance to substitute the death (e.g. a field effect puts a lethal player into a 'dying' state and
+ * opens a rescue prompt). If an interceptor returns effects, those run INSTEAD of dying; otherwise the
+ * entity is killed immediately. This keeps rescue a RULESET effect, not an engine flag.
  */
 function handleDeaths(state: GameState, ctx: ResolveCtx, out: GameEvent[]) {
   let guard = 0;
@@ -294,21 +303,39 @@ function handleDeaths(state: GameState, ctx: ResolveCtx, out: GameEvent[]) {
     const dead = lethalEntities(state);
     if (dead.length === 0) return;
     const e = dead[0]!;
-    if (state.death.rescue) { enterDying(state, e); return; } // prompts now open (or it died if no seats)
+    // ask interceptors (deterministic order); the first that reacts substitutes the death
+    const subs = collectInterceptions(state, e);
+    if (subs.length > 0) {
+      for (const eff of subs) resolveEffect(state, eff, { depth: ctx.depth + 1 }, out);
+      if (state.prompt || state.dying) return; // rescue opened — pause
+      continue; // interceptor didn't save it; loop will re-check (it may still be lethal)
+    }
     commitDeath(state, e, ctx, out);
   }
 }
 
-/** Begin the rescue sequence: mark `e` dying and queue a save-ask for every seat (in seat order). */
-function enterDying(state: GameState, e: Entity) {
-  const order = state.death.order ?? state.seatOrder;
-  const allow = state.death.rescueFor ?? ['rescue'];
-  const saveable = isLethal(state, e);
-  if (!saveable || order.length === 0) { // nothing to ask — just die
-    state.dying = { entity: e.id };
-    return;
+/** Gather death-interception effects for a lethal victim from all live entities. */
+function collectInterceptions(state: GameState, victim: Entity): Effect[] {
+  const out: Effect[] = [];
+  const live = [...state.entities.values()].filter((e) => e.interceptors && e.interceptors.length).sort((a, b) => a.id - b.id);
+  for (const src of live) {
+    // an interceptor only works while it is ACTIVE (in an in-play area) and not itself dead.
+    // a field effect in a shared in-play area qualifies; one in the graveyard does not.
+    if (!isActive(state, src)) continue;
+    if (healthOf(state, src) <= 0) continue;
+    for (const ic of src.interceptors ?? []) {
+      if (!ic.when(state, victim, src)) continue;
+      const effs = ic.intercept(state, victim, src);
+      if (effs && effs.length) out.push(...effs);
+    }
   }
+  return out;
+}
+
+/** Begin the rescue sequence: mark `e` dying and queue a save-ask for every seat (in seat order). */
+function enterDying(state: GameState, e: Entity, order: PlayerId[], allow: string[]) {
   state.dying = { entity: e.id };
+  if (!isLethal(state, e) || order.length === 0) return; // nothing to ask — it will just die
   state.promptQueue = order.map((p) => ({ player: p, reason: `濒死求桃: save ${e.name}`, allow, dyingOf: e.id }));
   state.prompt = state.promptQueue.shift()!;
 }
@@ -320,7 +347,7 @@ function enterDying(state: GameState, e: Entity) {
 export function closePrompt(state: GameState): GameEvent[] {
   const out: GameEvent[] = [];
   state.prompt = undefined;
-  // advance through queued windows; skip rescue asks for an entity that is already saved/dead
+  // advance through queued windows; skip dying-rescue asks for an entity already saved/dead
   while (state.promptQueue.length > 0) {
     const next = state.promptQueue.shift()!;
     if (next.dyingOf !== undefined) {

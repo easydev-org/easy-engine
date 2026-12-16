@@ -8,14 +8,15 @@ import { perform, applyEffects, register } from './effects.js';
 export const DEFAULT_AREAS: AreaDef[] = [
   { id: 'deck', order: 'top' },
   { id: 'hand', limit: 10, order: 'end' },
-  { id: 'board', limit: 7, order: 'end' },
-  { id: 'hero' },
-  { id: 'weapon', limit: 1 },
+  // inPlay: true = entities here die at lethal health (state-based actions)
+  { id: 'board', limit: 7, order: 'end', inPlay: true },
+  { id: 'hero', inPlay: true },
+  { id: 'weapon', limit: 1, inPlay: true },
   { id: 'secret', limit: 5 },
   { id: 'graveyard' },
   { id: 'exile' },
   // a GLOBAL shared area (not owned by any player) — e.g. an enchantment/field row visible to both
-  { id: 'field', limit: 10, shared: true },
+  { id: 'field', limit: 10, shared: true, inPlay: true },
 ];
 
 /** Default turn phases (Hearthstone is effectively one main phase; 三国杀 would use more). */
@@ -58,7 +59,7 @@ register('rescue', {
   },
 });
 
-export interface CreateGameOpts { seed?: number; deck?: string[]; heroHp?: number; stats?: StatDef[]; phases?: string[]; vars?: Record<string, number>; death?: import('./core.js').DeathConfig; seatOrder?: import('./core.js').PlayerId[]; }
+export interface CreateGameOpts { seed?: number; deck?: string[]; heroHp?: number; stats?: StatDef[]; phases?: string[]; vars?: Record<string, number>; seatOrder?: import('./core.js').PlayerId[]; }
 
 export function createGame(opts: CreateGameOpts = {}): GameState {
   const deckList = opts.deck ?? ['wolf','wolf','guard','guard','golem','golem','dragon','bolt','bolt','fire','heal','heal'];
@@ -76,7 +77,6 @@ export function createGame(opts: CreateGameOpts = {}): GameState {
     statDefs,
     phases: opts.phases ?? DEFAULT_PHASES,
     ...(opts.vars ? { vars: opts.vars } : {}),
-    ...(opts.death ? { death: opts.death } : {}),
     ...(opts.seatOrder ? { seatOrder: opts.seatOrder } : {}),
     players: [
       { name: 'Player 1', heroName: 'Hero 1', heroStats: { [healthCap]: heroHp, atk: 0 }, deck: deckList },

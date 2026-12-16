@@ -28,6 +28,9 @@ export interface AreaDef {
   /** a GLOBAL area not owned by any player (battlefield, judgement zone, shared discard, …).
    *  Omitted/false = one instance per player. Shared areas are visible to all and owned by none. */
   shared?: boolean;
+  /** entities in this area are IN PLAY and participate in death (state-based actions). Areas like
+   *  hand/deck/graveyard are not. This is how "where can something die" becomes data, not a constant. */
+  inPlay?: boolean;
 }
 
 export interface AreaState {
@@ -103,6 +106,21 @@ export interface Entity {
   triggers?: Trigger[];
   /** replacement effects (interception): rewrite or cancel damage/heal before it happens */
   replacements?: Replacement[];
+  /** death interceptors: step in when a lethal entity WOULD die (e.g. a field effect that turns
+   *  a lethal player into a 'dying' state with a rescue prompt instead of killing them) */
+  interceptors?: DeathInterceptor[];
+}
+
+/**
+ * A death interceptor lets any live entity (typically a FIELD effect living in a shared area) react
+ * to a lethal entity instead of it dying. Returning effects substitutes the death — e.g. a 三国杀
+ * field effect returns [{kind:'enterDying',...}] when the victim has tag 'player'. Returning nothing
+ * lets the death proceed. This keeps "rescue" as RULESET DATA, not an engine flag.
+ */
+export interface DeathInterceptor {
+  when: (state: GameState, victim: Entity, self: Entity) => boolean;
+  /** effects to run INSTEAD of dying (may open prompts); empty/undefined = allow the death */
+  intercept: (state: GameState, victim: Entity, self: Entity) => Effect[] | undefined;
 }
 
 /** A player: id, name, hero entity, mana, and their areas. */
@@ -140,11 +158,9 @@ export interface GameState {
   prompt?: Prompt | undefined;
   /** further windows to open, in order, after the current one closes (multi-player queries / counter chains) */
   promptQueue: Prompt[];
-  /** a lethal entity awaiting rescue (if death.rescue is on); it is NOT dead yet */
+  /** a lethal entity mid-rescue (a death interceptor entered the dying state); it is NOT dead yet */
   dying?: { entity: EntityId } | null;
-  /** how lethal damage resolves (immediate death by default) */
-  death: DeathConfig;
-  /** seating order used for ordered queries (dying rescue, 无懈可击 chains); defaults to 0..n-1 */
+  /** seating order used for ordered queries (rescue, 无懈可击 chains); defaults to 0..n-1 */
   seatOrder: PlayerId[];
   /** remaining effects to resolve after the prompt closes (the paused continuation) */
   pending: Effect[];
@@ -187,11 +203,13 @@ export type Effect =
   | { kind: 'setVar'; key: string; value: number; player?: PlayerId }
   | { kind: 'setPhase'; phase: string }
   | { kind: 'nextPhase' }
-  | { kind: 'openPrompt'; player: PlayerId; reason: string; allow?: string[] }
+  | { kind: 'openPrompt'; player: PlayerId; reason: string; allow?: string[]; onPass?: Effect[] }
   /** append another window after the current one (multi-player query / counter chain) */
-  | { kind: 'queuePrompt'; player: PlayerId; reason: string; allow?: string[] }
+  | { kind: 'queuePrompt'; player: PlayerId; reason: string; allow?: string[]; onPass?: Effect[] }
   /** run state-based actions (deaths) again — used internally by the dying/rescue flow */
-  | { kind: 'sba' };
+  | { kind: 'sba' }
+  /** mark an entity DYING and open a save-ask for each seat in `order` (the rescue protocol as data) */
+  | { kind: 'enterDying'; entity: EntityId; order?: PlayerId[]; allow?: string[] };
 
 export interface LogEntry { turn: number; player: PlayerId; text: string; }
 
@@ -203,20 +221,11 @@ export interface Prompt {
   allow?: string[];
   /** if this window belongs to a dying-rescue sequence, the entity being saved (cancelled if it's saved) */
   dyingOf?: EntityId;
+  /** effects applied if the prompted player DECLINES (passes). Passing is itself an action; these are
+   *  its consequences — e.g. "if you don't play 闪, take this damage". */
+  onPass?: Effect[];
 }
 
-/** How lethal damage is handled. Default = immediate death (Hearthstone-like). With `rescue`, a lethal
- *  entity first enters a 'dying' state and every player (in seat order) is asked to save it (三国杀's 濒死求桃). */
-export interface DeathConfig {
-  /** enable the dying/rescue protocol instead of immediate death */
-  rescue?: boolean;
-  /** behaviours legal in a rescue window (default ['rescue']) */
-  rescueFor?: string[];
-  /** areas whose entities can be rescued (default ['board','weapon','hero']) */
-  rescueAreas?: string[];
-  /** seat order to query (default: state.seatOrder) */
-  order?: PlayerId[];
-}
 
 /** A continuous modifier an entity projects onto others (pull-based, recomputed on read). */
 export interface Aura {

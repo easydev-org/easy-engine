@@ -8,14 +8,28 @@ import { perform, pass } from '../dist/cardengine/effects.js';
 let seq = 910000;
 function spawn(g, p, fields = {}) {
   const id = ++seq;
-  const e = { id, name: fields.name ?? 'X', owner: p, area: fields.area ?? 'board', stats: { atk: 1, maxHp: 5, hp: 5, cost: 0, ...(fields.stats ?? {}) }, tags: new Set(), data: { kind: fields.kind ?? 'minion', ...(fields.data ?? {}) }, damage: 0 };
+  const e = { id, name: fields.name ?? 'X', owner: p, area: fields.area ?? 'board', stats: { atk: 1, maxHp: 5, hp: 5, cost: 0, ...(fields.stats ?? {}) }, tags: new Set(fields.tags ?? []), data: { kind: fields.kind ?? 'minion', ...(fields.data ?? {}) }, damage: 0 };
   g.entities.set(id, e); area(g, p, e.area).items.push(id); return e;
 }
 
+// A field effect that rescues: a shared entity whose death interceptor turns a lethal *player* into a
+// dying state with a seat-ordered rescue prompt. This is RULESET DATA living in the shared 'field' area,
+// not an engine flag.
+function installRescueField(g, order) {
+  const id = ++seq;
+  const fe = { id, name: 'RescueField', owner: 0, area: 'field', stats: {}, tags: new Set(), data: { kind: 'field' }, damage: 0,
+    interceptors: [{
+      when: (_s, victim) => victim.tags.has('player'),
+      intercept: (_s, victim) => [{ kind: 'enterDying', entity: victim.id, order, allow: ['rescue'] }],
+    }] };
+  g.entities.set(id, fe); g.shared.field.items.push(id); return fe;
+}
+
 // ---------------------------------------------------------------- dying / rescue (三国杀 濒死求桃)
-test('rescue mode: lethal damage marks the entity DYING (not dead) and asks every seat in order', () => {
-  const g = createGame({ seed: 1, death: { rescue: true }, seatOrder: [1, 0] });
-  const m = spawn(g, 0, { stats: { hp: 2, maxHp: 2 } });
+test('field-effect rescue: a lethal player entity enters DYING (not dead) and seats are asked in order', () => {
+  const g = createGame({ seed: 1, seatOrder: [1, 0] });
+  installRescueField(g, [1, 0]);
+  const m = spawn(g, 0, { stats: { hp: 2, maxHp: 2 }, tags: ['player'] });
   resolveEffect(g, { kind: 'damage', target: { kind: 'entity', id: m.id }, amount: 2 });
   assert.equal(entity(g, m.id).area, 'board', 'NOT dead yet — dying');
   assert.ok(g.dying && g.dying.entity === m.id, 'marked dying');
@@ -24,9 +38,10 @@ test('rescue mode: lethal damage marks the entity DYING (not dead) and asks ever
   assert.deepEqual(g.prompt.allow, ['rescue']);
 });
 
-test('rescue mode: a player rescues the dying entity -> it survives, remaining asks are skipped', () => {
-  const g = createGame({ seed: 1, death: { rescue: true }, seatOrder: [1, 0] });
-  const m = spawn(g, 0, { stats: { hp: 2, maxHp: 2 } });
+test('field-effect rescue: a player rescues the dying entity -> it survives, remaining asks are skipped', () => {
+  const g = createGame({ seed: 1, seatOrder: [1, 0] });
+  installRescueField(g, [1, 0]);
+  const m = spawn(g, 0, { stats: { hp: 2, maxHp: 2 }, tags: ['player'] });
   const peach = spawn(g, 1, { area: 'hand', kind: 'spell' }); // the 桃
   resolveEffect(g, { kind: 'damage', target: { kind: 'entity', id: m.id }, amount: 2 });
   assert.equal(g.prompt.player, 1, 'player 1 asked');
@@ -39,9 +54,10 @@ test('rescue mode: a player rescues the dying entity -> it survives, remaining a
   assert.equal(entity(g, peach.id).area, 'graveyard', 'the 桃 was consumed');
 });
 
-test('rescue mode: everyone declines -> the entity actually dies', () => {
-  const g = createGame({ seed: 1, death: { rescue: true }, seatOrder: [1, 0] });
-  const m = spawn(g, 0, { stats: { hp: 1, maxHp: 1 } });
+test('field-effect rescue: everyone declines -> the entity actually dies', () => {
+  const g = createGame({ seed: 1, seatOrder: [1, 0] });
+  installRescueField(g, [1, 0]);
+  const m = spawn(g, 0, { stats: { hp: 1, maxHp: 1 }, tags: ['player'] });
   resolveEffect(g, { kind: 'damage', target: { kind: 'entity', id: m.id }, amount: 1 });
   assert.equal(g.prompt.player, 1);
   assert.equal(pass(g, 1).ok, true, 'seat 1 declines');
@@ -51,9 +67,10 @@ test('rescue mode: everyone declines -> the entity actually dies', () => {
   assert.equal(g.dying, null);
 });
 
-test('rescue mode: multi-player chain — a later seat can still rescue', () => {
-  const g = createGame({ seed: 1, death: { rescue: true }, seatOrder: [1, 0] });
-  const m = spawn(g, 1, { stats: { hp: 1, maxHp: 1 } });
+test('field-effect rescue: multi-player chain — a later seat can still rescue', () => {
+  const g = createGame({ seed: 1, seatOrder: [1, 0] });
+  installRescueField(g, [1, 0]);
+  const m = spawn(g, 1, { stats: { hp: 1, maxHp: 1 }, tags: ['player'] });
   const peach = spawn(g, 0, { area: 'hand', kind: 'spell' });
   resolveEffect(g, { kind: 'damage', target: { kind: 'entity', id: m.id }, amount: 1 });
   assert.equal(g.prompt.player, 1);
@@ -64,9 +81,10 @@ test('rescue mode: multi-player chain — a later seat can still rescue', () => 
   assert.equal(entity(g, m.id).area, 'board', 'saved by the later seat');
 });
 
-test('rescue OFF (default): lethal damage still kills immediately (Hearthstone behaviour preserved)', () => {
+test('non-player entities (no matching interceptor) still die immediately', () => {
   const g = createGame({ seed: 1 });
-  const m = spawn(g, 0, { stats: { hp: 2, maxHp: 2 } });
+  installRescueField(g, [1, 0]); // field is present but only intercepts tag 'player'
+  const m = spawn(g, 0, { stats: { hp: 2, maxHp: 2 } }); // no 'player' tag
   resolveEffect(g, { kind: 'damage', target: { kind: 'entity', id: m.id }, amount: 2 });
   assert.equal(entity(g, m.id).area, 'graveyard');
   assert.equal(g.dying, null);
@@ -113,8 +131,9 @@ test('counter-the-counter: a response can itself open a new window (re-entrant)'
 });
 
 test('queuePrompt: advance skips rescue asks for an entity that is already saved', () => {
-  const g = createGame({ seed: 1, death: { rescue: true }, seatOrder: [1, 0] });
-  const m = spawn(g, 0, { stats: { hp: 1, maxHp: 1 } });
+  const g = createGame({ seed: 1, seatOrder: [1, 0] });
+  installRescueField(g, [1, 0]);
+  const m = spawn(g, 0, { stats: { hp: 1, maxHp: 1 }, tags: ['player'] });
   const peach = spawn(g, 1, { area: 'hand' });
   resolveEffect(g, { kind: 'damage', target: { kind: 'entity', id: m.id }, amount: 1 });
   assert.equal(g.prompt.player, 1);
