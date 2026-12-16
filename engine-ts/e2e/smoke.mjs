@@ -1092,6 +1092,42 @@ async function main() {
           ok(sv.seats.every((x) => x.status.some((s) => /\//.test(s))), 'sanguosha seats show hp (e.g. 4/4)');
           ok(S1.errors.length === 0 && S2.errors.length === 0 && S3.errors.length === 0 && S4.errors.length === 0, `sanguosha no console errors`);
           await S1.page.close(); await S2.page.close(); await S3.page.close(); await S4.page.close();
+
+          // SIXTH game: 情书 Love Letter 3 players
+          {
+            const room = `ll-${Date.now() % 100000}`;
+            const pages = [];
+            for (let i = 0; i < 3; i++) { const p = await loadDemo(browser, base, `ts-games/games.html?game=loveletter&room=${room}${i === 0 ? '&seats=3' : ''}&server=ws://127.0.0.1:${port}/`, '__game'); pages.push(p); }
+            await pages[2].page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats.length === 3, null, { timeout: 8000 });
+            const v = await pages[2].page.evaluate(() => window.__game.view);
+            ok(v.game === 'loveletter' && v.seats.length === 3, `loveletter multiplayer: 3 seats (${v.game})`);
+            ok(pages.every((p) => p.errors.length === 0), 'loveletter no console errors');
+            for (const p of pages) await p.page.close();
+          }
+
+          // SEVENTH game: 狼人杀 Werewolf 6 players (roles assigned, chips show identity)
+          {
+            const room = `ww-${Date.now() % 100000}`;
+            const pages = [];
+            for (let i = 0; i < 6; i++) { const p = await loadDemo(browser, base, `ts-games/games.html?game=werewolf&room=${room}${i === 0 ? '&seats=6' : ''}&server=ws://127.0.0.1:${port}/`, '__game'); pages.push(p); }
+            await pages[5].page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats.length === 6, null, { timeout: 8000 });
+            const v = await pages[5].page.evaluate(() => window.__game.view);
+            ok(v.game === 'werewolf' && v.seats.length === 6, `werewolf multiplayer: 6 seats (${v.game})`);
+            ok(pages.every((p) => p.errors.length === 0), 'werewolf no console errors');
+            for (const p of pages) await p.page.close();
+          }
+
+          // EIGHTH game: 钓鱼 Go Fish 3 players
+          {
+            const room = `gf-${Date.now() % 100000}`;
+            const pages = [];
+            for (let i = 0; i < 3; i++) { const p = await loadDemo(browser, base, `ts-games/games.html?game=gofish&room=${room}${i === 0 ? '&seats=3' : ''}&server=ws://127.0.0.1:${port}/`, '__game'); pages.push(p); }
+            await pages[2].page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats.length === 3, null, { timeout: 8000 });
+            const v = await pages[2].page.evaluate(() => window.__game.view);
+            ok(v.game === 'gofish' && v.seats.length === 3, `gofish multiplayer: 3 seats (${v.game})`);
+            ok(pages.every((p) => p.errors.length === 0), 'gofish no console errors');
+            for (const p of pages) await p.page.close();
+          }
         } finally { launched.srv && launched.srv.kill(); }
       }
     }
