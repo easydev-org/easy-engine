@@ -8,7 +8,7 @@ import { I18n } from './i18n.js';
 const W = 640, H = 480;
 const HERO_R = 34;
 // ---------- card model (shared, unit-tested rules in cardrules.ts) ----------
-import { freshDeck, shuffle } from './cardrules.js';
+import { freshDeck, shuffle, playMinion as rulePlayMinion, castDamage as ruleCastDamage, castHeal as ruleCastHeal, attack as ruleAttack, draw as ruleDraw, winner as ruleWinner, enemyTurn } from './cardrules.js';
 // ---------- game ----------
 class CardGame {
     game;
@@ -91,60 +91,31 @@ class CardGame {
         }
         return undefined;
     }
-    // ----- model ops -----
-    removeHand(card) { const i = this.player.hand.indexOf(card); if (i >= 0)
-        this.player.hand.splice(i, 1); }
+    // ----- model ops (delegate to the pure, unit-tested rules in cardrules.ts) -----
+    /** Events bridging pure-rule outcomes to on-canvas animation (pop text / sfx). */
+    events(tx = 0, ty = 0) {
+        return {
+            pop: (t) => this.pop(t, tx, ty, t.startsWith('+') ? 0x7ee787 : 0xff6b6b),
+            sound: (n) => this.sfx.play(n),
+        };
+    }
     playMinion(card) {
-        if (this.player.board.length >= 7)
+        if (card.cost > this.player.mana || this.player.board.length >= 7)
             return;
-        this.removeHand(card);
-        this.player.mana -= card.cost;
-        this.sfx.play('play');
-        this.player.board.push({ uid: card.uid, name: card.name, atk: card.atk ?? 0, hp: card.hp ?? 0, color: card.color, exhausted: true, born: this.T });
+        rulePlayMinion(this.player, card.uid, this.T, this.events());
     }
     castDamage(card, tx, ty, target) {
-        this.removeHand(card);
-        this.player.mana -= card.cost;
-        this.sfx.play('hit');
-        const d = card.dmg ?? 0;
-        if (target.type === 'hero') {
-            this.enemy.hp -= d;
-            this.pop(`-${d}`, this.enemyHeroPos().x, 44, 0xffd27a);
-        }
-        else {
-            target.minion.hp -= d;
-            this.pop(`-${d}`, tx, ty, 0xffd27a);
-            if (target.minion.hp <= 0)
-                this.enemy.board = this.enemy.board.filter(m => m !== target.minion);
-        }
+        ruleCastDamage(this.player, this.enemy, card.uid, target, this.events(tx, ty));
     }
     castHeal(card) {
-        this.removeHand(card);
-        this.player.mana -= card.cost;
-        this.sfx.play('heal');
-        this.player.hp = Math.min(30, this.player.hp + (card.heal ?? 0));
-        this.pop(`+${card.heal ?? 0}`, this.playerHeroPos().x, this.playerHeroPos().y, 0x7ee787);
+        ruleCastHeal(this.player, card.uid, this.events(this.playerHeroPos().x, this.playerHeroPos().y));
     }
     playerAttack(m, target) {
         if (m.exhausted)
             return;
-        m.exhausted = true;
-        this.sfx.play('attack');
-        if (target.type === 'hero') {
-            this.enemy.hp -= m.atk;
-            this.pop(`-${m.atk}`, this.enemyHeroPos().x, 44, 0xff6b6b);
-        }
-        else {
-            const e = target.minion;
-            e.hp -= m.atk;
-            m.hp -= e.atk;
-            const ep = this.boardPos(target.idx + 1, this.enemy.board.length, 'enemy');
-            this.pop(`-${m.atk}`, ep.x, ep.y, 0xff6b6b);
-            if (e.hp <= 0)
-                this.enemy.board = this.enemy.board.filter(x => x !== e);
-            if (m.hp <= 0)
-                this.player.board = this.player.board.filter(x => x !== m);
-        }
+        const tx = target.type === 'hero' ? this.enemyHeroPos().x : this.boardPos(target.idx + 1, this.enemy.board.length, 'enemy').x;
+        const ty = target.type === 'hero' ? 44 : this.boardPos(target.idx + 1, this.enemy.board.length, 'enemy').y;
+        ruleAttack(this.player, this.enemy, m, (target.type === 'hero' ? { type: 'hero' } : { type: 'minion', minion: target.minion }), this.events(tx, ty));
     }
     endTurn() {
         if (this.turn !== 'player')
@@ -154,44 +125,14 @@ class CardGame {
         this.sfx.play('turn');
         for (const m of this.player.board)
             m.exhausted = false;
-        this.enemy.maxmana = Math.min(10, this.enemy.maxmana + 1);
-        this.enemy.mana = this.enemy.maxmana;
-        this.drawFrom(this.enemy, 1);
-        const idx = this.enemy.hand.findIndex(c => c.kind === 'minion' && c.cost <= this.enemy.mana);
-        if (idx >= 0 && this.enemy.board.length < 7) {
-            const c = this.enemy.hand.splice(idx, 1)[0];
-            this.enemy.mana -= c.cost;
-            this.enemy.board.push({ uid: c.uid, name: c.name, atk: c.atk ?? 0, hp: c.hp ?? 0, color: c.color, exhausted: true, born: this.T });
-        }
-        for (let i = this.enemy.board.length - 1; i >= 0; i--) {
-            const m = this.enemy.board[i];
-            if (!m.exhausted) {
-                m.exhausted = true;
-                if (this.player.board.length > 0) {
-                    const t = this.player.board[0];
-                    t.hp -= m.atk;
-                    m.hp -= t.atk;
-                    const bp = this.boardPos(1, this.player.board.length, 'player');
-                    this.pop(`-${m.atk}`, bp.x, bp.y, 0xff6b6b);
-                    if (t.hp <= 0)
-                        this.player.board.shift();
-                    if (m.hp <= 0)
-                        this.enemy.board.splice(i, 1);
-                }
-                else {
-                    this.player.hp -= m.atk;
-                    this.pop(`-${m.atk}`, this.playerHeroPos().x, this.playerHeroPos().y, 0xff6b6b);
-                }
-            }
-        }
+        // AI turn: gain mana, draw, play a minion, attack — the shared enemyTurn rule drives it.
+        enemyTurn(this.enemy, this.player, this.T, this.events());
         this.player.maxmana = Math.min(10, this.player.maxmana + 1);
         this.player.mana = this.player.maxmana;
-        this.drawFrom(this.player, 1);
+        ruleDraw(this.player, 1);
         this.turn = 'player';
     }
-    drawFrom(side, n) { for (let i = 0; i < n; i++)
-        if (side.deck.length && side.hand.length < 7)
-            side.hand.push(side.deck.pop()); }
+    drawFrom(side, n) { ruleDraw(side, n); }
     // ----- input -----
     press(x, y) {
         if (this.over) {
@@ -568,13 +509,10 @@ class CardGame {
             // process the release after computing drag-moved (dragging cleared on endFrame)
         }
         if (!this.over) {
-            if (this.enemy.hp <= 0) {
-                this.over = 'win';
-                this.sfx.play('win');
-            }
-            else if (this.player.hp <= 0) {
-                this.over = 'lose';
-                this.sfx.play('lose');
+            const w = ruleWinner(this.player, this.enemy);
+            if (w) {
+                this.over = w;
+                this.sfx.play(w);
             }
         }
         this.draw(dt);
