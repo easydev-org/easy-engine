@@ -15,6 +15,8 @@ import http from 'node:http';
 import { getGame, listGames, type GameModule } from '../cardengine/games/module.js';
 import { snapshot, restore, type SerializedGame } from '../cardengine/persist.js';
 import '../cardengine/games/blackjack.js'; // register built-in games
+import '../cardengine/games/uno.js';
+import '../cardengine/games/loveletter.js';
 import type { GameState, PlayerId } from '../cardengine/core.js';
 
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
