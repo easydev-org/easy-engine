@@ -26,6 +26,7 @@ function build(g, seats) {
     for (const p of g.players) {
         p.resources.chips = { cur: 100, max: 100 };
         g.vars[`fold${p.id}`] = 0;
+        g.vars[`contrib${p.id}`] = 0;
     }
     // deal 2 hole cards each
     for (let i = 0; i < seats; i++)
@@ -129,19 +130,52 @@ function street(g) {
 }
 function dealBoard(g) { const id = g.shared.shoe.items.pop(); g.shared.board.items.push(id); entity(g, id).area = 'board'; }
 function showdown(g) {
-    let best = -1, bestSeat = -1;
-    for (const id of aliveSeats(g)) {
-        const sc = evalHand(cardsOf(g, id));
-        if (bestSeat < 0 || cmp(sc, evalHand(cardsOf(g, bestSeat))) > 0) {
-            best = 0;
-            bestSeat = id;
+    const seats = g.players.map((p) => p.id);
+    const contrib = (id) => g.vars[`contrib${id}`] ?? 0;
+    const folded = (id) => (g.vars[`fold${id}`] ?? 0) === 1;
+    // build side pots: sort distinct contribution levels among ALL contributors
+    const levels = [...new Set(seats.map(contrib).filter((c) => c > 0))].sort((a, b) => a - b);
+    const scoreOf = new Map();
+    for (const id of seats)
+        scoreOf.set(id, folded(id) ? [-1] : evalHand(cardsOf(g, id)));
+    const winnings = {};
+    let prev = 0;
+    let bestOverall = -1;
+    for (const level of levels) {
+        // pot slice = (level - prev) * number of players who contributed at least `level`
+        const contributors = seats.filter((id) => contrib(id) >= level).length;
+        const slice = (level - prev) * contributors;
+        // eligible winners: not folded AND contributed >= level
+        const eligible = seats.filter((id) => contrib(id) >= level && !folded(id));
+        if (eligible.length && slice > 0) {
+            let win = eligible[0];
+            for (const id of eligible)
+                if (cmp(scoreOf.get(id), scoreOf.get(win)) > 0)
+                    win = id;
+            winnings[win] = (winnings[win] ?? 0) + slice;
         }
+        prev = level;
     }
-    g.over = { winner: bestSeat >= 0 ? bestSeat : 'draw' };
+    // award
+    for (const [id, amt] of Object.entries(winnings)) {
+        g.players[Number(id)].resources.chips.cur += amt;
+    }
+    // overall winner = seat that won the most chips (for the `over` projection)
+    let best = -1, bestAmt = 0;
+    for (const [id, amt] of Object.entries(winnings))
+        if (amt > bestAmt) {
+            bestAmt = amt;
+            best = Number(id);
+        }
+    for (const id of seats)
+        if (scoreOf.get(id)[0] >= 0 && cmp(scoreOf.get(id), scoreOf.get(best >= 0 ? best : seats[0])) >= 0 && best < 0)
+            best = id;
+    bestOverall = best;
+    g.over = { winner: bestOverall >= 0 ? bestOverall : 'draw' };
 }
 export const holdem = {
     id: 'holdem', title: '德州扑克 Texas Hold\'em', minSeats: 2, maxSeats: 6,
-    create(seed, seats) {
+    create(seed, seats = 2) {
         const cards = {};
         for (const k of Object.keys(DEFS))
             cards[k] = DEFS[k];
@@ -184,6 +218,7 @@ export const holdem = {
             chips.cur -= toCall;
             g.vars.pot = (g.vars.pot ?? 0) + toCall;
             g.vars.bet = (g.vars.bet ?? 0) + toCall;
+            g.vars[`contrib${seat}`] = (g.vars[`contrib${seat}`] ?? 0) + toCall;
         }
         else if (msg.type === 'raise') {
             const add = Math.min(chips.cur, (g.vars.currentBet ?? 0) - (g.vars.bet ?? 0) + 10);
@@ -192,6 +227,7 @@ export const holdem = {
             g.vars.bet = (g.vars.bet ?? 0) + add;
             g.vars.currentBet = g.vars.bet;
             g.vars.actedCount = 0;
+            g.vars[`contrib${seat}`] = (g.vars[`contrib${seat}`] ?? 0) + add;
         }
         else
             return 'unknown';

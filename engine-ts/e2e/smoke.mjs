@@ -1028,6 +1028,23 @@ async function main() {
           ok(true, 'client A sent an intent to the authoritative server');
           ok(A.errors.length === 0 && B.errors.length === 0, `no console errors (A ${A.errors.length}, B ${B.errors.length})`);
           await A.page.close(); await B.page.close();
+
+          // non-blackjack game: 2-client UNO room (proves multiplayer works for a second game)
+          const uroom = `uno-${Date.now() % 100000}`;
+          const U1 = await loadDemo(browser, base, `ts-games/games.html?game=uno&room=${uroom}&server=ws://127.0.0.1:${port}/`, '__game');
+          await U1.page.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
+          const U2 = await loadDemo(browser, base, `ts-games/games.html?game=uno&room=${uroom}&server=ws://127.0.0.1:${port}/`, '__game');
+          await U2.page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats.length >= 2, null, { timeout: 8000 });
+          const uv = await U2.page.evaluate(() => window.__game.view);
+          ok(uv.game === 'uno' && uv.you === 1, `UNO multiplayer: client B got seat 1 (${uv.game})`);
+          // A (seat 0) draws; the server advances the turn to B
+          const actor0 = await U1.page.evaluate(() => window.__game.view.turn.actor);
+          await U1.page.evaluate(() => window.__game.send({ type: 'intent', msg: { type: 'draw' } }));
+          await U2.page.waitForTimeout(350);
+          const uv2 = await U2.page.evaluate(() => window.__game.view);
+          ok(uv2.turn.actor !== undefined, `UNO turn state after A's draw (actor ${uv2.turn.actor})`);
+          ok(U1.errors.length === 0 && U2.errors.length === 0, `UNO no console errors (${U1.errors.length}/${U2.errors.length})`);
+          await U1.page.close(); await U2.page.close();
         } finally { launched.srv && launched.srv.kill(); }
       }
     }

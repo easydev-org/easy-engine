@@ -1,16 +1,28 @@
 // Game 8 — 炉石传说-style (wraps the default Hearthstone-like ruleset: hp/atk/mana, minions on board,
 // weapons, spells, hero power). 2 players. Adapts the existing ruleset to the generic contract.
 import type { GameState, PlayerId } from '../core.js';
+import '../behaviours.js'; // registers play/attack/heroPower/chooseOne
+import '../combat.js';    // registers damage/heal/death
 import { createGame, endTurn, act, inArea } from '../ruleset.js';
 import { stat } from '../resolution.js';
 import { resource } from '../state.js';
 import { registerGame, type GameModule, type GameView } from './module.js';
 import { cardView } from './lib.js';
 
+function checkOver(g: GameState): void {
+  if (g.over) return;
+  const hp0 = stat(g, g.entities.get(g.players[0]!.hero)!, 'hp');
+  const hp1 = stat(g, g.entities.get(g.players[1]!.hero)!, 'hp');
+  if (hp0 <= 0 && hp1 <= 0) g.over = { winner: 'draw' };
+  else if (hp0 <= 0) g.over = { winner: 1 };
+  else if (hp1 <= 0) g.over = { winner: 0 };
+}
+
 export const hearthstoneMod: GameModule = {
   id: 'hearthstone', title: '炉石传说 (Hearthstone-like)', minSeats: 2, maxSeats: 2,
   create(seed) { return createGame({ seed: seed >>> 0 }); },
   view(g, viewer): GameView {
+    checkOver(g);
     const seats = g.players.map((p) => {
       const hero = g.entities.get(p.hero)!;
       const board = inArea(g, p.id, 'board');
@@ -32,10 +44,11 @@ export const hearthstoneMod: GameModule = {
     };
   },
   intent(g, msg, seat) {
-    if (msg.type === 'end') { if (g.turn.active !== seat) return 'not your turn'; endTurn(g); return undefined; }
+    const finish = (r?: string) => { checkOver(g); return r; };
+    if (msg.type === 'end') { if (g.turn.active !== seat) return 'not your turn'; endTurn(g); return finish(); }
     if (msg.type === 'play' || msg.type === 'attack' || msg.type === 'heroPower' || msg.type === 'chooseOne') {
       const r = act(g, { type: msg.type, actor: Number(msg.actor), player: seat, ...(msg.target ? { target: msg.target as never } : {}), ...(msg.choice !== undefined ? { choice: Number(msg.choice) } : {}) });
-      return r.ok ? undefined : r.reason;
+      return finish(r.ok ? undefined : r.reason);
     }
     return 'unknown';
   },

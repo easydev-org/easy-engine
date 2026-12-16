@@ -54,25 +54,31 @@ test('holdem: folding everyone down to one seat ends the hand', () => {
   assert.ok(g.over, 'hand resolved (fold-out)');
 });
 
-test('werewolf: night→day→resolution loop can end the game', () => {
+test('werewolf: night→day plurality vote→resolution loop can end the game', () => {
   const m = getGame('werewolf');
   const g = m.create(5, 5);
+  const roleOf = (id) => String(g.entities.get(1000 + id)?.data.role ?? '');
+  const aliveOf = (id) => !!g.entities.get(1000 + id)?.data.alive;
   let guard = 0;
-  while (!g.over && guard++ < 200) {
+  while (!g.over && guard++ < 400) {
     const phase = g.vars.phase;
-    if (phase === 0) { // a wolf kills someone (find a wolf)
-      const wolf = g.players.find((p) => g.entities.get(1000 + p.id)?.data.role === '狼人' && g.entities.get(1000 + p.id)?.data.alive);
-      const target = g.players.find((p) => g.entities.get(1000 + p.id)?.data.alive && g.entities.get(1000 + p.id)?.data.role !== '狼人');
-      if (wolf && target) m.intent(g, { type: 'kill', target: target.id }, wolf.id); else g.vars.phase = 1;
+    if (phase === 0) {
+      const wolf = g.players.find((p) => roleOf(p.id) === '狼人' && aliveOf(p.id));
+      const t = g.players.find((p) => aliveOf(p.id) && roleOf(p.id) !== '狼人');
+      if (wolf && t) m.intent(g, { type: 'kill', target: t.id }, wolf.id); else g.vars.phase = 1;
     } else if (phase === 1) {
-      const seer = g.players.find((p) => g.entities.get(1000 + p.id)?.data.role === '预言家' && g.entities.get(1000 + p.id)?.data.alive);
-      const target = g.players.find((p) => g.entities.get(1000 + p.id)?.data.alive);
-      if (seer && target) m.intent(g, { type: 'check', target: target.id }, seer.id); else g.vars.phase = 2;
+      const seer = g.players.find((p) => roleOf(p.id) === '预言家' && aliveOf(p.id));
+      const t = g.players.find((p) => aliveOf(p.id) && p.id !== seer?.id);
+      if (seer && t) m.intent(g, { type: 'check', target: t.id }, seer.id); else g.vars.phase = 2;
     } else {
-      const voter = g.players.find((p) => g.entities.get(1000 + p.id)?.data.alive);
-      const target = g.players.find((p) => g.entities.get(1000 + p.id)?.data.alive && p.id !== voter?.id);
-      if (voter && target) m.intent(g, { type: 'vote', target: target.id }, voter.id); else g.vars.phase = 0;
+      // everyone alive votes for the first other alive player (collective plurality)
+      for (const p of g.players) {
+        if (!aliveOf(p.id)) continue;
+        const t = g.players.find((q) => aliveOf(q.id) && q.id !== p.id);
+        if (t) m.intent(g, { type: 'vote', target: t.id }, p.id);
+      }
+      if (!g.over && g.vars.phase === 2) g.vars.phase = 0; // safety if tally didn't reset
     }
   }
-  assert.ok(g.over, 'werewolf reached a win condition');
+  assert.ok(g.over, 'werewolf reached a win condition via plurality voting');
 });

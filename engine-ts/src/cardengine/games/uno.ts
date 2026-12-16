@@ -16,7 +16,8 @@ def('wild4', 'wild4');
 const ALL = Object.keys(CARD_DEFS);
 
 function newUno(g: GameState, seats: number) {
-  for (let c = 0; c < 2; c++) for (const key of ALL) {
+  const copies = seats <= 2 ? 2 : seats <= 4 ? 3 : 4; // enough cards for the seat count
+  for (let c = 0; c < copies; c++) for (const key of ALL) {
     const d = CARD_DEFS[key]!;
     const id = g.counters.nextId++;
     g.entities.set(id, { id, def: key, name: d.name, owner: 0, area: 'deck', stats: {}, tags: new Set(), data: { kind: 'uno', color: key === 'wild' || key === 'wild4' ? 'wild' : COLORS[randInt(g, 4)]! }, damage: 0 });
@@ -27,8 +28,10 @@ function newUno(g: GameState, seats: number) {
   // deal 7 each
   for (let i = 0; i < seats; i++) for (let k = 0; k < 7; k++) drawShared(g, i);
   // flip first non-wild
-  let top = deck.items.pop()!;
-  for (let guard = 0; guard < 20 && String(entity(g, top)!.data.color) === 'wild'; guard++) { deck.items.unshift(top); top = deck.items.pop()!; }
+  let top = deck.items.pop();
+  let guard = 0;
+  while (top !== undefined && String(entity(g, top)!.data.color) === 'wild' && guard++ < 30) { deck.items.unshift(top); top = deck.items.pop(); }
+  if (top === undefined) return; // pathological: no cards
   discard(g).push(top); entity(g, top)!.area = 'discard';
   g.vars.topColor = 0; // color tracked on card data; legacy var unused
   g.flow.actor = 0; g.flow.queue = [];
@@ -47,7 +50,7 @@ function nextSeat(g: GameState): number { const n = g.players.length; let a = g.
 
 export const uno: GameModule = {
   id: 'uno', title: 'UNO', minSeats: 2, maxSeats: 6,
-  create(seed, seats) {
+  create(seed, seats = 2) {
     const cards: Record<string, never> = {}; for (const k of ALL) cards[k] = { key: k, name: CARD_DEFS[k]!.name, kind: 'uno' } as never;
     const g = buildGame({ seed, seats, cards: cards as never, areas: [{ id: 'deck' }, { id: 'hand' }, { id: 'discard' }], shared: ['shoe', 'pile'], heroStats: () => ({}) });
     g.vars.dir = 1; g.vars.topColor = 0;

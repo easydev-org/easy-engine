@@ -3,20 +3,47 @@ import { registerGame } from './module.js';
 import { buildGame } from './lib.js';
 import { randInt } from '../state.js';
 const UNITS = [
-    { key: 'u_wolf', name: '狼', atk: 2, hp: 2, cost: 1 },
-    { key: 'u_guard', name: '卫士', atk: 1, hp: 4, cost: 1 },
-    { key: 'u_mage', name: '法师', atk: 3, hp: 2, cost: 2 },
-    { key: 'u_knight', name: '骑士', atk: 2, hp: 5, cost: 3 },
-    { key: 'u_dragon', name: '巨龙', atk: 6, hp: 6, cost: 5 },
+    { key: 'u_wolf', name: '狼', atk: 2, hp: 2, cost: 1, tribe: 'beast' },
+    { key: 'u_guard', name: '卫士', atk: 1, hp: 4, cost: 1, tribe: 'human' },
+    { key: 'u_mage', name: '法师', atk: 3, hp: 2, cost: 2, tribe: 'human' },
+    { key: 'u_knight', name: '骑士', atk: 2, hp: 5, cost: 3, tribe: 'human' },
+    { key: 'u_dragon', name: '巨龙', atk: 6, hp: 6, cost: 5, tribe: 'dragon' },
 ];
 const DEFS = {};
 for (const u of UNITS)
     DEFS[u.key] = { key: u.key, name: u.name, kind: 'unit' };
-function spawnUnit(g, p, def) {
+function spawnUnit(g, p, def, star = 1) {
     const id = g.counters.nextId++;
-    g.entities.set(id, { id, def: def.key, name: def.name, owner: p, area: 'board', stats: { atk: def.atk, maxHp: def.hp }, tags: new Set(), data: { kind: 'unit' }, damage: 0 });
+    const mult = star === 1 ? 1 : star === 2 ? 2 : 4; // 2★ doubles, 3★ quadruples
+    g.entities.set(id, { id, def: def.key, name: def.name, owner: p, area: 'board', stats: { atk: def.atk * mult, maxHp: def.hp * mult }, tags: new Set(), data: { kind: 'unit', tribe: def.tribe ?? 'beast', star }, damage: 0 });
     area(g, p, 'board').items.push(id);
     return id;
+}
+/** Merge rule: 3 identical units at the same star upgrade into 1 unit at star+1 (2★×2, 3★×4). */
+function tryMerge(g, p, key, _tribe, atk, hp) {
+    for (let star = 1; star <= 2; star++) {
+        const same = inArea(g, p, 'board').filter((e) => String(e.def) === key && Number(e.data.star ?? 1) === star);
+        if (same.length >= 3) {
+            // remove three, spawn one at star+1
+            for (const e of same.slice(0, 3)) {
+                area(g, p, 'board').items = area(g, p, 'board').items.filter((x) => x !== e.id);
+                g.entities.delete(e.id);
+            }
+            spawnUnit(g, p, { key, name: same[0].name, atk, hp }, star + 1);
+            return;
+        }
+    }
+}
+/** Tribe synergy: 2+ of a tribe buffs all units of that tribe (+1/+1 per extra beyond 1). */
+function applySynergy(g, p) {
+    const board = inArea(g, p, 'board');
+    const tribes = {};
+    for (const e of board)
+        tribes[String(e.data.tribe)] = (tribes[String(e.data.tribe)] ?? 0) + 1;
+    for (const e of board) {
+        const n = tribes[String(e.data.tribe)] ?? 0;
+        e.data.synergy = n >= 2 ? n - 1 : 0;
+    }
 }
 function refillShop(g) {
     const shop = g.shared.shop;
@@ -24,7 +51,7 @@ function refillShop(g) {
     for (let i = 0; i < 5; i++) {
         const u = UNITS[randInt(g, UNITS.length)];
         const id = g.counters.nextId++;
-        g.entities.set(id, { id, def: u.key, name: u.name, owner: 0, area: 'shop', stats: {}, tags: new Set(), data: { kind: 'unit', cost: u.cost, atk: u.atk, hp: u.hp }, damage: 0 });
+        g.entities.set(id, { id, def: u.key, name: u.name, owner: 0, area: 'shop', stats: {}, tags: new Set(), data: { kind: 'unit', cost: u.cost, atk: u.atk, hp: u.hp, tribe: u.tribe }, damage: 0 });
         shop.items.push(id);
     }
 }
@@ -41,7 +68,7 @@ function combat(g) {
                 continue;
             const a = atk[0];
             const t = foe[0];
-            t.damage = (t.damage ?? 0) + (a.stats.atk ?? 1);
+            t.damage = (t.damage ?? 0) + (a.stats.atk ?? 1) + Number(a.data.synergy ?? 0);
         }
     }
     const a0 = inArea(g, 0, 'board').filter((e) => (e.stats.maxHp ?? 0) - (e.damage ?? 0) > 0).length;
@@ -50,7 +77,7 @@ function combat(g) {
 }
 export const autochess = {
     id: 'autochess', title: '自走棋 Auto-battler', minSeats: 2, maxSeats: 2,
-    create(seed, seats) {
+    create(seed, seats = 2) {
         const cards = {};
         for (const k of Object.keys(DEFS))
             cards[k] = DEFS[k];
@@ -100,7 +127,9 @@ export const autochess = {
                 return 'not enough gold';
             gold.cur -= cost;
             shop.items = shop.items.filter((x) => x !== id);
-            spawnUnit(g, seat, { key: String(e.def), name: e.name, atk: Number(e.data.atk), hp: Number(e.data.hp) });
+            spawnUnit(g, seat, { key: String(e.def), name: e.name, atk: Number(e.data.atk), hp: Number(e.data.hp), tribe: String(e.data.tribe ?? 'beast') });
+            tryMerge(g, seat, String(e.def), String(e.data.tribe ?? 'beast'), Number(e.data.atk), Number(e.data.hp));
+            applySynergy(g, seat);
             return undefined;
         }
         if (msg.type === 'refresh') {

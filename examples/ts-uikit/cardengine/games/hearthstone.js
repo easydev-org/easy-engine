@@ -1,12 +1,27 @@
+import '../behaviours.js'; // registers play/attack/heroPower/chooseOne
+import '../combat.js'; // registers damage/heal/death
 import { createGame, endTurn, act, inArea } from '../ruleset.js';
 import { stat } from '../resolution.js';
 import { resource } from '../state.js';
 import { registerGame } from './module.js';
 import { cardView } from './lib.js';
+function checkOver(g) {
+    if (g.over)
+        return;
+    const hp0 = stat(g, g.entities.get(g.players[0].hero), 'hp');
+    const hp1 = stat(g, g.entities.get(g.players[1].hero), 'hp');
+    if (hp0 <= 0 && hp1 <= 0)
+        g.over = { winner: 'draw' };
+    else if (hp0 <= 0)
+        g.over = { winner: 1 };
+    else if (hp1 <= 0)
+        g.over = { winner: 0 };
+}
 export const hearthstoneMod = {
     id: 'hearthstone', title: '炉石传说 (Hearthstone-like)', minSeats: 2, maxSeats: 2,
     create(seed) { return createGame({ seed: seed >>> 0 }); },
     view(g, viewer) {
+        checkOver(g);
         const seats = g.players.map((p) => {
             const hero = g.entities.get(p.hero);
             const board = inArea(g, p.id, 'board');
@@ -28,15 +43,16 @@ export const hearthstoneMod = {
         };
     },
     intent(g, msg, seat) {
+        const finish = (r) => { checkOver(g); return r; };
         if (msg.type === 'end') {
             if (g.turn.active !== seat)
                 return 'not your turn';
             endTurn(g);
-            return undefined;
+            return finish();
         }
         if (msg.type === 'play' || msg.type === 'attack' || msg.type === 'heroPower' || msg.type === 'chooseOne') {
             const r = act(g, { type: msg.type, actor: Number(msg.actor), player: seat, ...(msg.target ? { target: msg.target } : {}), ...(msg.choice !== undefined ? { choice: Number(msg.choice) } : {}) });
-            return r.ok ? undefined : r.reason;
+            return finish(r.ok ? undefined : r.reason);
         }
         return 'unknown';
     },

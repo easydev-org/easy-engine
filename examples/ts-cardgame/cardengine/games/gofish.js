@@ -34,7 +34,7 @@ function scoreBooks(g, p) { const m = ranksOf(g, p); let b = 0; for (const r of 
 function rankList(g, p) { return [...new Set(inArea(g, p, 'hand').map((e) => String(e.data.rank)))]; }
 export const gofish = {
     id: 'gofish', title: '钓鱼 Go Fish', minSeats: 2, maxSeats: 4,
-    create(seed, seats) {
+    create(seed, seats = 2) {
         const cards = {};
         for (const k of Object.keys(DEFS))
             cards[k] = DEFS[k];

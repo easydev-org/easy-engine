@@ -64,7 +64,7 @@ function dealTo(g, seat, toDealer = false) {
 }
 export const blackjack = {
     id: 'blackjack', title: '21点 Blackjack', minSeats: 1, maxSeats: 6,
-    create(seed, seats) {
+    create(seed, seats = 2) {
         const g = buildGame({
             seed, seats,
             cards: CARDS,

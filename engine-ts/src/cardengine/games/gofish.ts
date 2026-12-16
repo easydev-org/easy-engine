@@ -23,7 +23,7 @@ function rankList(g: GameState, p: PlayerId): string[] { return [...new Set(inAr
 
 export const gofish: GameModule = {
   id: 'gofish', title: '钓鱼 Go Fish', minSeats: 2, maxSeats: 4,
-  create(seed, seats) {
+  create(seed, seats = 2) {
     const cards: Record<string, never> = {}; for (const k of Object.keys(DEFS)) cards[k] = DEFS[k] as never;
     const g = buildGame({ seed, seats, cards: cards as never, areas: [{ id: 'deck' }, { id: 'hand' }], shared: ['shoe'], heroStats: () => ({}) });
     build(g, seats); return g;

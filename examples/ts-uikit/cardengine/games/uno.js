@@ -14,7 +14,8 @@ def('wild', 'wild');
 def('wild4', 'wild4');
 const ALL = Object.keys(CARD_DEFS);
 function newUno(g, seats) {
-    for (let c = 0; c < 2; c++)
+    const copies = seats <= 2 ? 2 : seats <= 4 ? 3 : 4; // enough cards for the seat count
+    for (let c = 0; c < copies; c++)
         for (const key of ALL) {
             const d = CARD_DEFS[key];
             const id = g.counters.nextId++;
@@ -29,10 +30,13 @@ function newUno(g, seats) {
             drawShared(g, i);
     // flip first non-wild
     let top = deck.items.pop();
-    for (let guard = 0; guard < 20 && String(entity(g, top).data.color) === 'wild'; guard++) {
+    let guard = 0;
+    while (top !== undefined && String(entity(g, top).data.color) === 'wild' && guard++ < 30) {
         deck.items.unshift(top);
         top = deck.items.pop();
     }
+    if (top === undefined)
+        return; // pathological: no cards
     discard(g).push(top);
     entity(g, top).area = 'discard';
     g.vars.topColor = 0; // color tracked on card data; legacy var unused
@@ -56,7 +60,7 @@ function legal(g, id) {
 function nextSeat(g) { const n = g.players.length; let a = g.flow.actor; a = (a + (g.vars.dir === -1 ? n - 1 : 1)) % n; return a; }
 export const uno = {
     id: 'uno', title: 'UNO', minSeats: 2, maxSeats: 6,
-    create(seed, seats) {
+    create(seed, seats = 2) {
         const cards = {};
         for (const k of ALL)
             cards[k] = { key: k, name: CARD_DEFS[k].name, kind: 'uno' };

@@ -16,7 +16,7 @@ function build(g: GameState, seats: number) {
   for (const s of SUITS) for (const r of RANKS) { const id = g.counters.nextId++; g.entities.set(id, { id, def: `c${s}${r}`, name: r, owner: 0, area: 'deck', stats: {}, tags: new Set(), data: { kind: 'holdem', rank: r, v: RV[r]!, suit: s }, damage: 0 }); shoe.items.push(id); }
   shuffleIds(g, shoe.items);
   g.vars.pot = 0; g.vars.street = 0; g.vars.bet = 0; g.vars.currentBet = 0; g.vars.actedCount = 0; g.vars.dealer = 0;
-  for (const p of g.players) { p.resources.chips = { cur: 100, max: 100 }; g.vars[`fold${p.id}`] = 0; }
+  for (const p of g.players) { p.resources.chips = { cur: 100, max: 100 }; g.vars[`fold${p.id}`] = 0; g.vars[`contrib${p.id}`] = 0; }
   // deal 2 hole cards each
   for (let i = 0; i < seats; i++) for (let k = 0; k < 2; k++) hole(g, i);
   g.flow.actor = (g.vars.dealer + 1) % seats; // small blind acts first (simplified)
@@ -76,15 +76,43 @@ function street(g: GameState) {
 }
 function dealBoard(g: GameState) { const id = g.shared.shoe!.items.pop()!; g.shared.board!.items.push(id); entity(g, id)!.area = 'board'; }
 
-function showdown(g: GameState) {
-  let best = -1, bestSeat = -1;
-  for (const id of aliveSeats(g)) { const sc = evalHand(cardsOf(g, id)); if (bestSeat < 0 || cmp(sc, evalHand(cardsOf(g, bestSeat))) > 0) { best = 0; bestSeat = id; } }
-  g.over = { winner: bestSeat >= 0 ? bestSeat : 'draw' };
+function showdown(g: GameState): void {
+  const seats = g.players.map((p) => p.id);
+  const contrib = (id: number) => g.vars[`contrib${id}`] ?? 0;
+  const folded = (id: number) => (g.vars[`fold${id}`] ?? 0) === 1;
+  // build side pots: sort distinct contribution levels among ALL contributors
+  const levels = [...new Set(seats.map(contrib).filter((c) => c > 0))].sort((a, b) => a - b);
+  const scoreOf = new Map<number, number[]>();
+  for (const id of seats) scoreOf.set(id, folded(id) ? [-1] : evalHand(cardsOf(g, id)));
+  const winnings: Record<number, number> = {};
+  let prev = 0;
+  let bestOverall = -1;
+  for (const level of levels) {
+    // pot slice = (level - prev) * number of players who contributed at least `level`
+    const contributors = seats.filter((id) => contrib(id) >= level).length;
+    const slice = (level - prev) * contributors;
+    // eligible winners: not folded AND contributed >= level
+    const eligible = seats.filter((id) => contrib(id) >= level && !folded(id));
+    if (eligible.length && slice > 0) {
+      let win = eligible[0]!;
+      for (const id of eligible) if (cmp(scoreOf.get(id)!, scoreOf.get(win)!) > 0) win = id;
+      winnings[win] = (winnings[win] ?? 0) + slice;
+    }
+    prev = level;
+  }
+  // award
+  for (const [id, amt] of Object.entries(winnings)) { g.players[Number(id)]!.resources.chips!.cur += amt; }
+  // overall winner = seat that won the most chips (for the `over` projection)
+  let best = -1, bestAmt = 0;
+  for (const [id, amt] of Object.entries(winnings)) if (amt > bestAmt) { bestAmt = amt; best = Number(id); }
+  for (const id of seats) if (scoreOf.get(id)![0]! >= 0 && cmp(scoreOf.get(id)!, scoreOf.get(best >= 0 ? best : seats[0]!)!) >= 0 && best < 0) best = id;
+  bestOverall = best;
+  g.over = { winner: bestOverall >= 0 ? bestOverall : 'draw' };
 }
 
 export const holdem: GameModule = {
   id: 'holdem', title: '德州扑克 Texas Hold\'em', minSeats: 2, maxSeats: 6,
-  create(seed, seats) {
+  create(seed, seats = 2) {
     const cards: Record<string, never> = {}; for (const k of Object.keys(DEFS)) cards[k] = DEFS[k] as never;
     const g = buildGame({ seed, seats, cards: cards as never, areas: [{ id: 'deck' }, { id: 'hand' }], shared: ['shoe', 'board'], heroStats: () => ({}) });
     build(g, seats); return g;
@@ -114,8 +142,8 @@ export const holdem: GameModule = {
     if ((g.vars[`fold${seat}`] ?? 0) === 1) return '你已弃牌';
     const chips = g.players[seat]!.resources.chips!;
     if (msg.type === 'fold') { g.vars[`fold${seat}`] = 1; }
-    else if (msg.type === 'call') { const toCall = Math.min(chips.cur, (g.vars.currentBet ?? 0) - (g.vars.bet ?? 0)); chips.cur -= toCall; g.vars.pot = (g.vars.pot ?? 0) + toCall; g.vars.bet = (g.vars.bet ?? 0) + toCall; }
-    else if (msg.type === 'raise') { const add = Math.min(chips.cur, (g.vars.currentBet ?? 0) - (g.vars.bet ?? 0) + 10); chips.cur -= add; g.vars.pot = (g.vars.pot ?? 0) + add; g.vars.bet = (g.vars.bet ?? 0) + add; g.vars.currentBet = g.vars.bet; g.vars.actedCount = 0; }
+    else if (msg.type === 'call') { const toCall = Math.min(chips.cur, (g.vars.currentBet ?? 0) - (g.vars.bet ?? 0)); chips.cur -= toCall; g.vars.pot = (g.vars.pot ?? 0) + toCall; g.vars.bet = (g.vars.bet ?? 0) + toCall; g.vars[`contrib${seat}`] = (g.vars[`contrib${seat}`] ?? 0) + toCall; }
+    else if (msg.type === 'raise') { const add = Math.min(chips.cur, (g.vars.currentBet ?? 0) - (g.vars.bet ?? 0) + 10); chips.cur -= add; g.vars.pot = (g.vars.pot ?? 0) + add; g.vars.bet = (g.vars.bet ?? 0) + add; g.vars.currentBet = g.vars.bet; g.vars.actedCount = 0; g.vars[`contrib${seat}`] = (g.vars[`contrib${seat}`] ?? 0) + add; }
     else return 'unknown';
     // if only one player remains, they win
     if (aliveSeats(g).length === 1) { g.over = { winner: aliveSeats(g)[0]! }; return undefined; }

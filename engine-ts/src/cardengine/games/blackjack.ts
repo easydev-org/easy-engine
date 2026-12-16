@@ -50,7 +50,7 @@ function dealTo(g: GameState, seat: PlayerId, toDealer = false): number | undefi
 
 export const blackjack: GameModule = {
   id: 'blackjack', title: '21点 Blackjack', minSeats: 1, maxSeats: 6,
-  create(seed, seats) {
+  create(seed, seats = 2) {
     const g = buildGame({
       seed, seats,
       cards: CARDS,

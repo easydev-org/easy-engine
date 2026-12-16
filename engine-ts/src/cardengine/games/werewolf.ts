@@ -26,7 +26,7 @@ function checkWin(g: GameState) {
 
 export const werewolf: GameModule = {
   id: 'werewolf', title: '狼人杀', minSeats: 5, maxSeats: 5,
-  create(seed, seats) {
+  create(seed, seats = 5) {
     const g = buildGame({ seed, seats, cards: {}, areas: [{ id: 'deck' }, { id: 'hand' }], heroStats: () => ({}) });
     assignRoles(g, seats);
     g.vars.phase = 0; // 0 night-wolves, 1 night-seer, 2 day-vote
@@ -65,12 +65,22 @@ export const werewolf: GameModule = {
     }
     if (msg.type === 'vote' && phase === 2) {
       const t = Number(msg.target); if (!alive(g, t)) return 'bad target';
-      g.vars.votes = (g.vars.votes ?? 0) + 1;
-      // simplified: first vote each day applies immediately once all alive have voted (or single decisive)
-      kill(g, t); checkWin(g);
-      if (!g.over) { // new night
-        const nk = g.vars.nightKill ?? -1; if (nk >= 0) kill(g, nk);
-        checkWin(g); g.vars.nightKill = -1; g.vars.votes = 0; g.vars.phase = 0;
+      // collect one vote per alive player; when all have voted, tally plurality
+      const votes: Record<string, number> = JSON.parse(String(g.entities.get(999)?.data.votes ?? '{}'));
+      if (votes[String(seat)] !== undefined) return 'already voted';
+      votes[String(seat)] = t;
+      g.entities.set(999, { id: 999, name: 'votes', owner: 0, area: 'meta', stats: {}, tags: new Set(), data: { kind: 'meta', votes: JSON.stringify(votes) }, damage: 0 });
+      const aliveCount = g.players.filter((p) => alive(g, p.id)).length;
+      const castCount = Object.keys(votes).filter((k) => alive(g, Number(k))).length;
+      if (castCount >= aliveCount) {
+        // tally
+        const tally: Record<string, number> = {};
+        for (const [, tgt] of Object.entries(votes)) if (alive(g, tgt)) tally[String(tgt)] = (tally[String(tgt)] ?? 0) + 1;
+        let best = 0, bestCount = 0, tie = false;
+        for (const [k, c] of Object.entries(tally)) { if (c > bestCount) { best = Number(k); bestCount = c; tie = false; } else if (c === bestCount) tie = true; }
+        if (!tie && bestCount > 0) kill(g, best); // plurality lynch; tie => no lynch
+        checkWin(g);
+        if (!g.over) { const nk = g.vars.nightKill ?? -1; if (nk >= 0) kill(g, nk); checkWin(g); g.vars.nightKill = -1; g.vars.phase = 0; g.entities.delete(999); }
       }
       return undefined;
     }
