@@ -1,0 +1,66 @@
+// GameModule — the contract every demo game implements so ONE generic server + ONE generic UI can host
+// all of them. A game is: create(seed,seats) → GameState; view(g, viewer) → a generic GameView;
+// intent(g, msg, seat) → apply an action or return an error string.
+//
+// The generic GameView is deliberately small: seats (with hand/counters/status), a shared table area,
+// a status line, an optional prompt (whose turn / what's allowed), and game-over. Every game expresses
+// itself in these terms, so a single renderer + a single authoritative server serve all games.
+import type { GameState, PlayerId } from '../core.js';
+
+export interface CardView {
+  uid: number;
+  name: string;
+  kind?: string;
+  suit?: string;   // ♠ ♥ ♣ ♦ (optional)
+  rank?: string;   // A 2..K (optional)
+  note?: string;
+}
+export interface SeatView {
+  seat: number;
+  name: string;
+  alive: boolean;
+  /** free-form status chips, e.g. ['hp 30', 'mana 3/5', 'chips 12'] */
+  status: string[];
+  handCount: number;
+  /** your own hand (empty for other seats / spectators) */
+  hand: CardView[];
+  /** public per-seat zones (played cards, equipment, …) */
+  zones?: Record<string, CardView[]>;
+}
+export interface GameView {
+  game: string;
+  title: string;
+  you: number;              // your seat, or -1 for spectator
+  seats: SeatView[];
+  /** shared/central cards (discard top, market, dealer hand, community cards, …) */
+  table: CardView[];
+  /** free-form central status chips (deck count, pot, phase, …) */
+  chips: string[];
+  turn: { actor: number | null; step: string; round: number };
+  /** an open decision for `you`: what to click */
+  prompt?: { yours: boolean; text: string; actions: { type: string; label: string; needsTarget?: boolean }[] } | null;
+  over?: { winner: number | 'draw'; text: string } | null;
+  message?: string;
+}
+
+export interface GameModule {
+  id: string;
+  title: string;
+  minSeats: number;
+  maxSeats: number;
+  /** build a fresh game for `seats` players */
+  create(seed: number, seats: number): GameState;
+  /** per-seat projection (viewer = null → spectator: no private hands) */
+  view(g: GameState, viewer: PlayerId | null): GameView;
+  /** apply an intent from `seat`; return an error string if rejected */
+  intent(g: GameState, msg: Record<string, unknown>, seat: PlayerId): string | undefined;
+  /** replay: a JSON-serializable action applied by the same `intent` */
+  /** action kinds accepted for replay = the same as intent's msg.type */
+}
+
+const registry = new Map<string, GameModule>();
+export function registerGame(m: GameModule): void { registry.set(m.id, m); }
+export function getGame(id: string): GameModule | undefined { return registry.get(id); }
+export function listGames(): { id: string; title: string; minSeats: number; maxSeats: number }[] {
+  return [...registry.values()].map((m) => ({ id: m.id, title: m.title, minSeats: m.minSeats, maxSeats: m.maxSeats }));
+}
