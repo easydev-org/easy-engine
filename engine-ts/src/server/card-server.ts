@@ -14,7 +14,7 @@
 import { WebSocketServer } from 'ws';
 import http from 'node:http';
 import {
-  newGame, playMinion, castDamage, castHeal, enemyTurn, winner,
+  newGame, playMinion, castDamage, castHeal, attack, enemyTurn, winner,
   type Side, type Minion,
 } from '../cardrules.js';
 
@@ -41,7 +41,7 @@ export function createMatch() {
   const checkOver = () => { const w = winner(game.player, game.enemy); if (w) over = w; };
 
   /** Apply a client intent; returns an error string if rejected, else undefined. */
-  function apply(msg: { type?: string; uid?: number }): string | undefined {
+  function apply(msg: { type?: string; uid?: number; attacker?: number; target?: number | 'hero' }): string | undefined {
     if (over) {
       if (msg.type === 'restart') { game = newGame(); turn = 'player'; over = undefined; return undefined; }
       return 'game over';
@@ -59,6 +59,18 @@ export function createMatch() {
         const target = game.enemy.board.length > 0 ? { type: 'minion' as const, minion: game.enemy.board[0]! } : { type: 'hero' as const };
         if (!castDamage(game.player, game.enemy, card.uid, target)) return 'cannot cast';
       }
+      checkOver();
+      return undefined;
+    }
+    if (msg.type === 'attack') {
+      if (turn !== 'player') return 'not your turn';
+      const atk = game.player.board.find((m) => m.uid === msg.attacker);
+      if (!atk) return 'no such minion';
+      if (atk.exhausted) return 'minion exhausted';
+      const target = msg.target === 'hero' || game.enemy.board.length === 0
+        ? { type: 'hero' as const }
+        : (() => { const m = game.enemy.board.find((x) => x.uid === msg.target) ?? game.enemy.board[0]!; return { type: 'minion' as const, minion: m }; })();
+      if (!attack(game.player, game.enemy, atk, target)) return 'cannot attack';
       checkOver();
       return undefined;
     }

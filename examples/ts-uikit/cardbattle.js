@@ -5,6 +5,7 @@ import { Game, Ease } from './index.js';
 import { sprite, text } from './ecs.js';
 import { Sfx } from './audio.js';
 import { I18n } from './i18n.js';
+import { NetClient } from './net.js';
 const W = 640, H = 480;
 const HERO_R = 34;
 // ---------- card model (shared, unit-tested rules in cardrules.ts) ----------
@@ -43,7 +44,14 @@ class CardGame {
     drag;
     arrowEnts = [];
     ghostEnts = [];
+    /** when set, the game is online: state is authoritative from the server, inputs are intents */
+    net;
+    online = false;
     newGame() {
+        if (this.online) {
+            this.net?.send({ type: 'restart' });
+            return;
+        }
         const p = { hp: 30, mana: 1, maxmana: 1, deck: shuffle(freshDeck()), hand: [], board: [] };
         const e = { hp: 30, mana: 0, maxmana: 0, deck: shuffle(freshDeck()), hand: [], board: [] };
         for (let i = 0; i < 4; i++) {
@@ -100,17 +108,33 @@ class CardGame {
         };
     }
     playMinion(card) {
+        if (this.online) {
+            this.net?.send({ type: 'play', uid: card.uid });
+            return;
+        }
         if (card.cost > this.player.mana || this.player.board.length >= 7)
             return;
         rulePlayMinion(this.player, card.uid, this.T, this.events());
     }
     castDamage(card, tx, ty, target) {
+        if (this.online) {
+            this.net?.send({ type: 'play', uid: card.uid });
+            return;
+        }
         ruleCastDamage(this.player, this.enemy, card.uid, target, this.events(tx, ty));
     }
     castHeal(card) {
+        if (this.online) {
+            this.net?.send({ type: 'play', uid: card.uid });
+            return;
+        }
         ruleCastHeal(this.player, card.uid, this.events(this.playerHeroPos().x, this.playerHeroPos().y));
     }
     playerAttack(m, target) {
+        if (this.online) {
+            this.net?.send({ type: 'attack', attacker: m.uid, target: target.type === 'hero' ? 'hero' : target.minion.uid });
+            return;
+        }
         if (m.exhausted)
             return;
         const tx = target.type === 'hero' ? this.enemyHeroPos().x : this.boardPos(target.idx + 1, this.enemy.board.length, 'enemy').x;
@@ -118,6 +142,10 @@ class CardGame {
         ruleAttack(this.player, this.enemy, m, (target.type === 'hero' ? { type: 'hero' } : { type: 'minion', minion: target.minion }), this.events(tx, ty));
     }
     endTurn() {
+        if (this.online) {
+            this.net?.send({ type: 'end' });
+            return;
+        }
         if (this.turn !== 'player')
             return;
         this.sel = undefined;
@@ -133,6 +161,34 @@ class CardGame {
         this.turn = 'player';
     }
     drawFrom(side, n) { ruleDraw(side, n); }
+    // ----- online (authoritative server) -----
+    /** Map an authoritative server snapshot into the local render model (no local rule mutation). */
+    syncFromState(snap) {
+        if (snap.turn)
+            this.turn = snap.turn;
+        this.over = snap.over;
+        const mapSide = (v, prev) => ({
+            hp: v.hp, mana: v.mana, maxmana: v.maxmana,
+            hand: v.hand.map((c) => ({ ...c, uid: c.uid })),
+            board: v.board.map((m) => ({ ...m })),
+            deck: prev.deck, // deck contents stay server-side; only the count is known
+        });
+        if (snap.player)
+            this.player = mapSide(snap.player, this.player);
+        if (snap.enemy)
+            this.enemy = mapSide(snap.enemy, this.enemy);
+        this.sel = undefined;
+        this.drag = undefined;
+    }
+    /** Connect to an authoritative card server; subsequent state comes from snapshots. */
+    connectOnline(url) {
+        this.online = true;
+        this.net = new NetClient(url, {
+            onState: (st) => { this.syncFromState(st); },
+            onClose: () => { this.online = false; },
+        });
+        this.net.connect();
+    }
     // ----- input -----
     press(x, y) {
         if (this.over) {
@@ -539,6 +595,10 @@ async function main() {
     const g = new CardGame();
     g.game = game;
     g.newGame();
+    // optional online mode: ?server=ws://... drives the game from an authoritative TS server
+    const serverUrl = new URLSearchParams(location.search).get('server');
+    if (serverUrl)
+        g.connectOnline(serverUrl);
     // scale to fit window; Game.watchResize owns resize + orientationchange handling
     const stage = document.getElementById('stage');
     game.mount(stage);
@@ -574,6 +634,8 @@ async function main() {
         handCardRects: () => g.handCardRects(),
         playHandIndex: (i) => g.playHandIndex(i),
         get turn() { return g.turn; },
+        get online() { return g.online; },
+        get connected() { return !!g.net && g.net.open; },
         statusText() { return g.statusEl ? (g.statusEl.textContent || '') : ''; },
         g,
     };

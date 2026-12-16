@@ -774,6 +774,36 @@ async function main() {
       } finally { srv.kill(); }
     }
 
+    // ---- playable online cardgame: the game itself driven by the authoritative TS server ----
+    {
+      console.log('\n[online cardgame: real server + real game]');
+      const port = 18600 + (Date.now() % 400);
+      const srv = spawn(process.execPath, ['dist/server/card-server.js'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+      srv.stderr.on('data', (d) => console.error('[card-server]', d.toString().trim()));
+      await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes('card server on')) res(undefined); }); setTimeout(res, 3000); });
+      try {
+        const { page, errors } = await loadDemo(browser, base, `ts-cardgame/index.html?server=ws://127.0.0.1:${port}/`, '__cardgame');
+        await page.waitForFunction(() => window.__cardgame && window.__cardgame.connected === true, null, { timeout: 8000 });
+        const init = await page.evaluate(() => ({ online: window.__cardgame.online, connected: window.__cardgame.connected, state: window.__cardgame.state }));
+        ok(init.online === true && init.connected === true, `card game connected to the authoritative server (${JSON.stringify({ online: init.online, connected: init.connected })})`);
+        ok(init.state.turn === 'player' && init.state.php === 30 && init.state.hand.length === 4, `card game received authoritative state (turn ${init.state.turn}, hp ${init.state.php}, hand ${init.state.hand.length})`);
+        // play a card through the game's own keyboard path -> routed as an intent -> server applies it
+        await page.evaluate(() => { const g = window.__cardgame.g; const c = g.player.hand.find((x) => x.cost <= g.player.mana) || g.player.hand[0]; if (c) g.playMinion(c); });
+        await page.waitForTimeout(250);
+        const afterPlay = await page.evaluate(() => window.__cardgame.state);
+        ok(afterPlay.hand.length < init.state.hand.length || afterPlay.pmana < init.state.pmana || afterPlay.pboard > init.state.pboard,
+          `card game play routed to server and authoritative state applied (hand ${init.state.hand.length}->${afterPlay.hand.length}, mana ${init.state.pmana}->${afterPlay.pmana}, board ${init.state.pboard}->${afterPlay.pboard})`);
+        // end turn through the game -> server resolves AI -> back to player with +mana
+        await page.evaluate(() => window.__cardgame.g.endTurn());
+        await page.waitForTimeout(350);
+        const afterEnd = await page.evaluate(() => window.__cardgame.state);
+        ok(afterEnd.turn === 'player' && afterEnd.pmana >= 2, `card game end-turn resolved by server (turn ${afterEnd.turn}, mana ${afterEnd.pmana})`);
+        ok(errors.length === 0, `no console/page errors (${errors.length})`);
+        if (errors.length) console.error('   errors:', errors.slice(0, 5));
+        await page.close();
+      } finally { srv.kill(); }
+    }
+
     // ---- network: engine NetClient <-> WebSocket server round-trip ----
     {
       console.log('\n[network round-trip]');
