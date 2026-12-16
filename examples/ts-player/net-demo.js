@@ -7,7 +7,7 @@ const url = new URLSearchParams(location.search).get('server') || 'ws://127.0.0.
 hint.textContent = `connecting to ${url} …`;
 let opens = 0, closes = 0, errors = 0;
 const client = new NetClient(url, {
-    onOpen: () => { opens++; hint.textContent = 'connected'; client.send({ type: 'hello' }); },
+    onOpen: () => { opens++; hint.textContent = 'connected'; client.send({ type: 'join', room: new URLSearchParams(location.search).get('room') || 'default' }); },
     onClose: () => { closes++; },
     onState: (state) => { window.__netState = state; hint.textContent = 'state'; },
     onError: () => { errors++; hint.textContent = 'error'; },

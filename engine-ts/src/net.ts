@@ -89,18 +89,31 @@ export class NetClient {
 
   /** Validate and apply a parsed server message. Invalid frames are rejected (onError) and never applied. */
   handleMessage(msg: unknown): boolean {
-    if (!msg || typeof msg !== 'object' || (msg as { type?: unknown }).type !== 'state') {
-      this.handlers.onError?.(new Error('non-state frame'));
+    if (!msg || typeof msg !== 'object' || typeof (msg as { type?: unknown }).type !== 'string') {
+      this.handlers.onError?.(new Error('malformed frame'));
       return false;
     }
-    const state = msg as NetState;
-    if (this.opts.validateState && !this.opts.validateState(state)) {
-      this.handlers.onError?.(new Error('state failed validation'));
-      return false;
+    const type = (msg as { type: string }).type;
+    // authoritative state frames update `state` and reach onState (with optional validation)
+    if (type === 'state') {
+      const state = msg as NetState;
+      if (this.opts.validateState && !this.opts.validateState(state)) {
+        this.handlers.onError?.(new Error('state failed validation'));
+        return false;
+      }
+      this.state = state;
+      this.handlers.onState?.(state);
+      return true;
     }
-    this.state = state;
-    this.handlers.onState?.(state);
-    return true;
+    // other typed frames (e.g. 'joined', 'error') are still delivered to onState so the game can react
+    // (set room/seat, surface server errors) — they do NOT overwrite `state`.
+    if (type === 'joined' || type === 'error') {
+      if (type === 'error') this.handlers.onError?.((msg as { reason?: string }).reason);
+      this.handlers.onState?.(msg as NetState);
+      return true;
+    }
+    this.handlers.onError?.(new Error('non-state frame'));
+    return false;
   }
 
   private clearRetry() { if (this.retryTimer !== undefined) { this.sched.clearTimeout(this.retryTimer); this.retryTimer = undefined; } }

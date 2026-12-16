@@ -8,6 +8,18 @@ ROOT="$(cd "$HERE/.." && pwd)"
 OUT="$HERE/bundle"
 ENTRIES="cardbattle editor player ui-demo net-demo"
 
+# --mode merged (default): self-contained web demos (client only; a local AI game, no backend).
+# --mode split:  two deployable artifacts — a client web bundle + a standalone authoritative server.
+MODE="merged"
+for arg in "$@"; do
+  case "$arg" in
+    --mode=*) MODE="${arg#--mode=}" ;;
+    --mode) shift ;;
+    split|merged) MODE="$arg" ;;
+  esac
+done
+if [ "${1:-}" = "split" ] || [ "${1:-}" = "merged" ]; then MODE="$1"; fi
+
 cd "$HERE"
 echo "[1/3] build (tsc)"
 npx tsc
@@ -81,7 +93,60 @@ node -e '
 echo "  examples/ts-uikit-prod (net-demo bundled)" 
 
 echo
+if [ "$MODE" = "split" ]; then
+  echo "[split] assembling CLIENT + SERVER artifacts"
+  SPLIT="$ROOT/examples/split"
+  rm -rf "$SPLIT" && mkdir -p "$SPLIT/client" "$SPLIT/server"
+  # ---- CLIENT: the card game bundle, configured to talk to a server (not a local AI game) ----
+  cp "$OUT/cardbattle.min.js" "$SPLIT/client/app.js"
+  [ -f "$OUT/cardbattle.min.js.map" ] && cp "$OUT/cardbattle.min.js.map" "$SPLIT/client/app.js.map"
+  cp "$HERE/assets/atlas.json" "$HERE/assets/atlas.png" "$SPLIT/client"/ 2>/dev/null || true
+  node -e '
+    const fs = require("fs");
+    let h = fs.readFileSync(process.argv[1], "utf8");
+    h = h.replace(/<script type="importmap">[\s\S]*?<\/script>\s*/g, "");
+    h = h.replace(/<script type="module" src="[^"]*"><\/script>/g, "<script type=\"module\" src=\"./app.js\"></script>");
+    fs.writeFileSync(process.argv[2], h);
+  ' "$HERE/index.html" "$SPLIT/client/index.html"
+  # ---- SERVER: the authoritative TS server as a standalone, dependency-free package ----
+  # esbuild bundles card-server + cardrules + ws into ONE node file (no node_modules needed to run it).
+  npx esbuild "dist/server/card-server.js" \
+    --bundle --platform=node --format=cjs --target=node20 \
+    --outfile="$SPLIT/server/card-server.cjs" \
+    --log-level=warning
+  cat > "$SPLIT/server/package.json" <<'PKG'
+{
+  "name": "easy-engine-card-server",
+  "private": true,
+  "description": "Authoritative card-battle server (Node + TypeScript, shares cardrules with the client).",
+  "scripts": { "start": "node card-server.cjs" },
+  "dependencies": {}
+}
+PKG
+  cat > "$SPLIT/README.md" <<'RM'
+# split deployment (client + independent server)
+
+Two separately deployable artifacts produced by `bundle.sh --mode split`:
+
+- `client/`  — the static web build (card game). Open `index.html?server=ws://<host>:<port>/&room=<id>`.
+              It renders only; all rules/state are authoritative on the server.
+- `server/`  — the authoritative Node + TypeScript server (imports the same `cardrules`).
+              `cd server && npm install && npm start`  (env `PORT`, default 8093).
+
+They share one rules module, so there is no rule drift. This is the "front-end + back-end packaged
+separately" mode; the default `--mode merged` builds self-contained client-only demos (local AI).
+RM
+  echo "  examples/split/client (static web build)"
+  echo "  examples/split/server (authoritative TS server)"
+fi
+
+echo
 echo "prod bundles:"
 for d in ts-cardgame-prod ts-editor-prod ts-uikit-prod ts-player-prod; do
   echo "  examples/$d/app.js  $(stat -c%s "$ROOT/examples/$d/app.js" 2>/dev/null || echo '?') bytes"
 done
+if [ "$MODE" = "split" ]; then
+  echo "split:"
+  echo "  examples/split/client/app.js  $(stat -c%s "$ROOT/examples/split/client/app.js" 2>/dev/null || echo '?') bytes"
+  echo "  examples/split/server/card-server.cjs  $(stat -c%s "$ROOT/examples/split/server/card-server.cjs" 2>/dev/null || echo '?') bytes"
+fi

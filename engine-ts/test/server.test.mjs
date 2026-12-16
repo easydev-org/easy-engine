@@ -9,7 +9,7 @@ test('new match: both sides draw 4, player mana 1, enemy mana 0', () => {
   const m = createMatch();
   const s = m.snap();
   assert.equal(s.player.hand.length, 4);
-  assert.equal(s.enemy.hand.length, 4);
+  assert.equal(s.enemy.handCount, 4); // opponent hand is hidden; only the count is exposed
   assert.equal(s.player.mana, 1);
   assert.equal(s.enemy.mana, 0);
   assert.equal(s.turn, 'player');

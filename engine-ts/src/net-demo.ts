@@ -9,7 +9,7 @@ hint.textContent = `connecting to ${url} …`;
 
 let opens = 0, closes = 0, errors = 0;
 const client = new NetClient(url, {
-  onOpen: () => { opens++; hint.textContent = 'connected'; client.send({ type: 'hello' }); },
+  onOpen: () => { opens++; hint.textContent = 'connected'; client.send({ type: 'join', room: new URLSearchParams(location.search).get('room') || 'default' }); },
   onClose: () => { closes++; },
   onState: (state) => { (window as unknown as { __netState: unknown }).__netState = state; hint.textContent = 'state'; },
   onError: () => { errors++; hint.textContent = 'error'; },

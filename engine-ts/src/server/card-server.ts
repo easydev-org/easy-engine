@@ -1,116 +1,165 @@
 // Authoritative card-battle server (Node + TypeScript). Imports the SAME unit-tested rules the client
-// uses (`cardrules.ts`, compiled to dist), so there is no rule duplication and no rule drift between
-// client and server — the P1 deliverable of the "frontend + backend both TypeScript" path.
+// uses (`cardrules.ts`, compiled to dist) — no rule duplication, no client/server drift.
+//
+// Rooms: clients JOIN a named room with two seats. One occupant = solo vs AI; two = 2-player PvP (turns
+// alternate, no AI). Each client sees its own side as `player`; the opponent's hand is only a count.
 //
 // Protocol (JSON over WebSocket):
-//   client -> server: { type: 'play', uid }        play the hand card with that uid
-//                     { type: 'end' }              end the player's turn (AI resolves)
-//                     { type: 'restart' }          restart after game over
-//                     { type: 'hello' }            (re)request current state
-//   server -> client: { type: 'state', <snapshot> } authoritative snapshot after every change
-//   server -> client: { type: 'error', reason }     a rejected move
+//   client -> server: { type:'join', room, name? } | { type:'play', uid } | { type:'attack', attacker, target }
+//                     { type:'end' } | { type:'restart' }
+//   server -> client: { type:'joined', room, seat, players, pvp } | { type:'state', ... } | { type:'error', reason }
 //
 // Run: node dist/server/card-server.js   (after `npm run build`). Env: PORT (default 8093).
 import { WebSocketServer } from 'ws';
+import type { WebSocket } from 'ws';
 import http from 'node:http';
 import {
   newGame, playMinion, castDamage, castHeal, attack, enemyTurn, winner,
   type Side, type Minion,
 } from '../cardrules.js';
 
-/** Serializable view of one side (what the client needs to render). */
-function view(side: Side) {
+type Seat = 0 | 1;
+
+function view(side: Side, hideHand: boolean) {
   return {
     hp: side.hp, mana: side.mana, maxmana: side.maxmana,
-    hand: side.hand.map((c) => ({ uid: c.uid, name: c.name, cost: c.cost, kind: c.kind, atk: c.atk, hp: c.hp, dmg: c.dmg, heal: c.heal, color: c.color })),
+    handCount: side.hand.length,
+    hand: hideHand ? [] : side.hand.map((c) => ({ uid: c.uid, name: c.name, cost: c.cost, kind: c.kind, atk: c.atk, hp: c.hp, dmg: c.dmg, heal: c.heal, color: c.color })),
     board: side.board.map((m: Minion) => ({ uid: m.uid, name: m.name, atk: m.atk, hp: m.hp, color: m.color, exhausted: m.exhausted })),
     deck: side.deck.length,
   };
 }
 
-function snapshot(g: { player: Side; enemy: Side }, turn: 'player' | 'enemy', over: 'win' | 'lose' | undefined) {
-  return { type: 'state', turn, over, player: view(g.player), enemy: view(g.enemy) };
-}
-
-/** One authoritative match. All mutations go through cardrules; clients only send intents. */
+/**
+ * One authoritative match. All mutations go through cardrules; clients send intents. `apply` takes the
+ * acting seat (0 = player side, 1 = enemy side) so the same match serves solo-vs-AI and 2-player PvP.
+ */
 export function createMatch() {
   let game = newGame();
-  let turn: 'player' | 'enemy' = 'player';
   let over: 'win' | 'lose' | undefined = undefined;
+  let turn: Seat = 0;           // whose turn to act
+  let solo = true;              // solo => after seat 0 ends, the AI resolves seat 1 immediately
 
   const checkOver = () => { const w = winner(game.player, game.enemy); if (w) over = w; };
+  const sideOf = (s: Seat) => (s === 0 ? game.player : game.enemy);
+  const foeOf = (s: Seat) => (s === 0 ? game.enemy : game.player);
 
-  /** Apply a client intent; returns an error string if rejected, else undefined. */
-  function apply(msg: { type?: string; uid?: number; attacker?: number; target?: number | 'hero' }): string | undefined {
+  function apply(msg: { type?: string; uid?: number; attacker?: number; target?: number | 'hero'; seat?: Seat }): string | undefined {
+    const seat: Seat = msg.seat ?? 0;
     if (over) {
-      if (msg.type === 'restart') { game = newGame(); turn = 'player'; over = undefined; return undefined; }
+      if (msg.type === 'restart') { game = newGame(); over = undefined; turn = 0; return undefined; }
       return 'game over';
     }
-    if (msg.type === 'hello') return undefined;
+    if (seat !== turn) return 'not your turn';
+    const me = sideOf(seat), foe = foeOf(seat);
+
     if (msg.type === 'play') {
-      if (turn !== 'player') return 'not your turn';
-      const card = game.player.hand.find((c) => c.uid === msg.uid);
+      const card = me.hand.find((c) => c.uid === msg.uid);
       if (!card) return 'no such card';
-      if (card.cost > game.player.mana) return 'not enough mana';
-      if (card.kind === 'minion') { if (!playMinion(game.player, card.uid, 0)) return 'cannot play'; }
-      else if (card.heal !== undefined) { if (!castHeal(game.player, card.uid)) return 'cannot heal'; }
+      if (card.cost > me.mana) return 'not enough mana';
+      if (card.kind === 'minion') { if (!playMinion(me, card.uid, 0)) return 'cannot play'; }
+      else if (card.heal !== undefined) { if (!castHeal(me, card.uid)) return 'cannot heal'; }
       else {
-        // damage spell: server picks the target (first enemy minion, else enemy hero) — authoritative
-        const target = game.enemy.board.length > 0 ? { type: 'minion' as const, minion: game.enemy.board[0]! } : { type: 'hero' as const };
-        if (!castDamage(game.player, game.enemy, card.uid, target)) return 'cannot cast';
+        const target = foe.board.length > 0 ? { type: 'minion' as const, minion: foe.board[0]! } : { type: 'hero' as const };
+        if (!castDamage(me, foe, card.uid, target)) return 'cannot cast';
       }
-      checkOver();
-      return undefined;
+      checkOver(); return undefined;
     }
     if (msg.type === 'attack') {
-      if (turn !== 'player') return 'not your turn';
-      const atk = game.player.board.find((m) => m.uid === msg.attacker);
+      const atk = me.board.find((m) => m.uid === msg.attacker);
       if (!atk) return 'no such minion';
       if (atk.exhausted) return 'minion exhausted';
-      const target = msg.target === 'hero' || game.enemy.board.length === 0
+      const target = msg.target === 'hero' || foe.board.length === 0
         ? { type: 'hero' as const }
-        : (() => { const m = game.enemy.board.find((x) => x.uid === msg.target) ?? game.enemy.board[0]!; return { type: 'minion' as const, minion: m }; })();
-      if (!attack(game.player, game.enemy, atk, target)) return 'cannot attack';
-      checkOver();
-      return undefined;
+        : (() => { const m = foe.board.find((x) => x.uid === msg.target) ?? foe.board[0]!; return { type: 'minion' as const, minion: m }; })();
+      if (!attack(me, foe, atk, target)) return 'cannot attack';
+      checkOver(); return undefined;
     }
     if (msg.type === 'end') {
-      if (turn !== 'player') return 'not your turn';
-      turn = 'enemy';
-      for (const m of game.player.board) m.exhausted = false;
-      enemyTurn(game.enemy, game.player, 0);
-      game.player.maxmana = Math.min(10, game.player.maxmana + 1); game.player.mana = game.player.maxmana;
-      if (game.player.deck.length && game.player.hand.length < 7) game.player.hand.push(game.player.deck.pop()!);
-      turn = 'player';
-      checkOver();
-      return undefined;
+      for (const m of me.board) m.exhausted = false;
+      me.maxmana = Math.min(10, me.maxmana + 1); me.mana = me.maxmana;
+      if (me.deck.length && me.hand.length < 7) me.hand.push(me.deck.pop()!);
+      if (solo && seat === 0) {
+        // AI resolves the enemy turn immediately, then it's the player's turn again
+        enemyTurn(game.enemy, game.player, 0);
+        turn = 0;
+      } else {
+        turn = (seat === 0 ? 1 : 0) as Seat;
+      }
+      checkOver(); return undefined;
     }
     return 'unknown move';
   }
 
-  return { apply, snap: () => snapshot(game, turn, over) };
+  function snap(seat: Seat = 0) {
+    const me = sideOf(seat), foe = foeOf(seat);
+    const overForMe = over === undefined ? undefined : ((over === 'win') === (seat === 0) ? 'win' : 'lose');
+    return { type: 'state', turn: turn === seat ? 'player' : 'enemy', over: overForMe, player: view(me, false), enemy: view(foe, true) };
+  }
+
+  return { apply, snap, setSolo(s: boolean) { solo = s; }, get over() { return over; }, get turnSeat() { return turn; } };
 }
 
-/** Start a WebSocket server. Each connection owns one authoritative match. */
+export type Match = ReturnType<typeof createMatch>;
+
+interface Room { name: string; match: Match; seats: (WebSocket | undefined)[]; pvp: boolean; }
+const rooms = new Map<string, Room>();
+
+function occupants(room: Room) { return room.seats.filter(Boolean).length; }
+
+function broadcast(room: Room) {
+  for (let s = 0 as Seat; s < 2; s = (s + 1) as Seat) {
+    const sock = room.seats[s];
+    if (!sock) continue;
+    try { sock.send(JSON.stringify(room.match.snap(s))); } catch { /* ignore */ }
+  }
+}
+
 export function startServer(port = Number(process.env.PORT) || 8093) {
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('card server\n'); });
   const wss = new WebSocketServer({ server });
+
   wss.on('connection', (sock) => {
-    const match = createMatch();
-    const push = () => { try { sock.send(JSON.stringify(match.snap())); } catch { /* ignore */ } };
-    push();
+    let room: Room | undefined;
+    let seat: Seat = 0;
+
     sock.on('message', (buf) => {
-      let msg: { type?: string; uid?: number };
+      let msg: { type?: string; room?: string; name?: string; uid?: number; attacker?: number; target?: number | 'hero' };
       try { msg = JSON.parse(buf.toString()); } catch { sock.send(JSON.stringify({ type: 'error', reason: 'bad json' })); return; }
-      const err = match.apply(msg);
+
+      if (msg.type === 'join') {
+        const name = (msg.room || 'default').slice(0, 32);
+        let r = rooms.get(name);
+        if (!r) { r = { name, match: createMatch(), seats: [undefined, undefined], pvp: false }; rooms.set(name, r); }
+        if (r.seats[0] === undefined) seat = 0;
+        else if (r.seats[1] === undefined) seat = 1;
+        else { sock.send(JSON.stringify({ type: 'error', reason: 'room full' })); return; }
+        r.seats[seat] = sock;
+        r.pvp = occupants(r) === 2;
+        r.match.setSolo(!r.pvp);
+        room = r;
+        sock.send(JSON.stringify({ type: 'joined', room: name, seat, players: occupants(r), pvp: r.pvp }));
+        broadcast(r);
+        return;
+      }
+      if (!room) { sock.send(JSON.stringify({ type: 'error', reason: 'join a room first' })); return; }
+      const err = room.match.apply({ ...msg, seat });
       if (err) sock.send(JSON.stringify({ type: 'error', reason: err }));
-      push();
+      broadcast(room);
+    });
+
+    sock.on('close', () => {
+      if (!room) return;
+      room.seats[seat] = undefined;
+      room.pvp = occupants(room) === 2;
+      room.match.setSolo(!room.pvp);
+      if (occupants(room) === 0) rooms.delete(room.name);
     });
   });
+
   server.listen(port, '0.0.0.0', () => console.log('card server on :' + port));
-  return { server, wss };
+  return { server, wss, rooms };
 }
 
-// Auto-start when run directly.
-const isMain = typeof process !== 'undefined' && process.argv[1] && process.argv[1].endsWith('card-server.js');
+const isMain = typeof process !== 'undefined' && process.argv[1] && process.argv[1].includes('card-server');
 if (isMain) startServer();

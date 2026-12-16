@@ -784,8 +784,9 @@ async function main() {
       try {
         const { page, errors } = await loadDemo(browser, base, `ts-cardgame/index.html?server=ws://127.0.0.1:${port}/`, '__cardgame');
         await page.waitForFunction(() => window.__cardgame && window.__cardgame.connected === true, null, { timeout: 8000 });
-        const init = await page.evaluate(() => ({ online: window.__cardgame.online, connected: window.__cardgame.connected, state: window.__cardgame.state }));
+        const init = await page.evaluate(() => ({ online: window.__cardgame.online, connected: window.__cardgame.connected, state: window.__cardgame.state, room: window.__cardgame.room }));
         ok(init.online === true && init.connected === true, `card game connected to the authoritative server (${JSON.stringify({ online: init.online, connected: init.connected })})`);
+        ok(init.room && init.room.room === 'default' && init.room.seat === 0, `card game joined a room (${JSON.stringify(init.room)})`);
         ok(init.state.turn === 'player' && init.state.php === 30 && init.state.hand.length === 4, `card game received authoritative state (turn ${init.state.turn}, hp ${init.state.php}, hand ${init.state.hand.length})`);
         // play a card through the game's own keyboard path -> routed as an intent -> server applies it
         await page.evaluate(() => { const g = window.__cardgame.g; const c = g.player.hand.find((x) => x.cost <= g.player.mana) || g.player.hand[0]; if (c) g.playMinion(c); });
@@ -802,6 +803,64 @@ async function main() {
         if (errors.length) console.error('   errors:', errors.slice(0, 5));
         await page.close();
       } finally { srv.kill(); }
+    }
+
+    // ---- two-client PvP: two card games in one room over the real server ----
+    {
+      console.log('\n[online PvP: two clients, one room]');
+      const port = 19000 + (Date.now() % 400);
+      const srv = spawn(process.execPath, ['dist/server/card-server.js'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+      srv.stderr.on('data', (d) => console.error('[card-server]', d.toString().trim()));
+      await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes('card server on')) res(undefined); }); setTimeout(res, 3000); });
+      const url = `ts-cardgame/index.html?server=ws://127.0.0.1:${port}/&room=pvp-e2e`;
+      try {
+        const A = await loadDemo(browser, base, url, '__cardgame');
+        await A.page.waitForFunction(() => window.__cardgame && window.__cardgame.room && window.__cardgame.room.pvp === false, null, { timeout: 8000 });
+        const seatA = await A.page.evaluate(() => window.__cardgame.room);
+        ok(seatA.seat === 0 && seatA.players === 1, `client A joined first (seat ${seatA.seat}, players ${seatA.players})`);
+        const B = await loadDemo(browser, base, url, '__cardgame');
+        await B.page.waitForFunction(() => window.__cardgame && window.__cardgame.room && window.__cardgame.room.pvp === true, null, { timeout: 8000 });
+        const seatB = await B.page.evaluate(() => window.__cardgame.room);
+        ok(seatB.seat === 1 && seatB.players === 2 && seatB.pvp === true, `client B joined as the opponent (seat ${seatB.seat}, pvp ${seatB.pvp})`);
+        // A sees its turn; B sees the enemy's turn
+        await A.page.waitForTimeout(200);
+        const turnA = await A.page.evaluate(() => window.__cardgame.state.turn);
+        const turnB = await B.page.evaluate(() => window.__cardgame.state.turn);
+        ok(turnA === 'player' && turnB === 'enemy', `A has the turn, B sees it as the enemy's (A ${turnA}, B ${turnB})`);
+        // A ends turn -> B now has the turn (server alternates, no AI)
+        await A.page.evaluate(() => window.__cardgame.g.endTurn());
+        await B.page.waitForFunction(() => window.__cardgame.state.turn === 'player', null, { timeout: 5000 });
+        ok(true, 'turn passed to B after A ended (2-player alternation)');
+        ok(A.errors.length === 0 && B.errors.length === 0, `no console/page errors (A ${A.errors.length}, B ${B.errors.length})`);
+        await A.page.close(); await B.page.close();
+      } finally { srv.kill(); }
+    }
+
+    // ---- split deployment: standalone server + separate client build ----
+    {
+      console.log('\n[split mode: server + client]');
+      // examples/split was produced by `bundle.sh --mode split`. Launch its SERVER package and point
+      // its CLIENT build at it — proving the two artifacts deploy and talk independently.
+      const port = 19300 + (Date.now() % 400);
+      const srv = spawn(process.execPath, [path.resolve(__dirname, '..', '..', 'examples', 'split', 'server', 'card-server.cjs')], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+      srv.stderr.on('data', (d) => console.error('[split-server]', d.toString().trim()));
+      const up = await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes('card server on')) res(true); }); setTimeout(() => res(false), 3000); });
+      if (!up) { ok(false, 'split server failed to start'); }
+      else {
+        try {
+          const { page, errors } = await loadDemo(browser, base, `split/client/index.html?server=ws://127.0.0.1:${port}/&room=split-e2e`, '__cardgame');
+          await page.waitForFunction(() => window.__cardgame && window.__cardgame.connected === true, null, { timeout: 8000 });
+          const st = await page.evaluate(() => ({ connected: window.__cardgame.connected, room: window.__cardgame.room, state: window.__cardgame.state }));
+          ok(st.connected === true && st.room && st.room.room === 'split-e2e', `split client connected to the standalone server (${JSON.stringify(st.room)})`);
+          ok(st.state.turn === 'player' && st.state.php === 30 && st.state.hand.length === 4, `split client got authoritative state (hand ${st.state.hand.length}, hp ${st.state.php})`);
+          await page.evaluate(() => { const g = window.__cardgame.g; const c = g.player.hand.find((x) => x.cost <= g.player.mana); if (c) g.playMinion(c); });
+          await page.waitForTimeout(250);
+          const after = await page.evaluate(() => window.__cardgame.state);
+          ok(after.hand.length < 4 || after.pmana < 1 || after.pboard > 0, `split client play applied by the standalone server (hand ${after.hand.length}, mana ${after.pmana}, board ${after.pboard})`);
+          ok(errors.length === 0, `split client no console/page errors (${errors.length})`);
+          await page.close();
+        } finally { srv.kill(); }
+      }
     }
 
     // ---- network: engine NetClient <-> WebSocket server round-trip ----

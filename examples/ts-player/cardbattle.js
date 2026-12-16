@@ -180,15 +180,28 @@ class CardGame {
         this.sel = undefined;
         this.drag = undefined;
     }
-    /** Connect to an authoritative card server; subsequent state comes from snapshots. */
-    connectOnline(url) {
+    /** Room + seat metadata once joined (for UI / status). */
+    roomInfo;
+    /** Connect to an authoritative card server and join a room; state then comes from snapshots. */
+    connectOnline(url, room = 'default') {
         this.online = true;
+        this.room = room;
         this.net = new NetClient(url, {
-            onState: (st) => { this.syncFromState(st); },
+            onOpen: () => { this.net?.send({ type: 'join', room }); },
+            onState: (st) => {
+                const anySt = st;
+                if (anySt.type === 'joined') {
+                    this.roomInfo = anySt;
+                    return;
+                }
+                if (anySt.type === 'state')
+                    this.syncFromState(st);
+            },
             onClose: () => { this.online = false; },
         });
         this.net.connect();
     }
+    room = 'default';
     // ----- input -----
     press(x, y) {
         if (this.over) {
@@ -596,9 +609,10 @@ async function main() {
     g.game = game;
     g.newGame();
     // optional online mode: ?server=ws://... drives the game from an authoritative TS server
-    const serverUrl = new URLSearchParams(location.search).get('server');
+    const params = new URLSearchParams(location.search);
+    const serverUrl = params.get('server');
     if (serverUrl)
-        g.connectOnline(serverUrl);
+        g.connectOnline(serverUrl, params.get('room') || 'default');
     // scale to fit window; Game.watchResize owns resize + orientationchange handling
     const stage = document.getElementById('stage');
     game.mount(stage);
@@ -636,6 +650,7 @@ async function main() {
         get turn() { return g.turn; },
         get online() { return g.online; },
         get connected() { return !!g.net && g.net.open; },
+        get room() { return g.roomInfo; },
         statusText() { return g.statusEl ? (g.statusEl.textContent || '') : ''; },
         g,
     };
