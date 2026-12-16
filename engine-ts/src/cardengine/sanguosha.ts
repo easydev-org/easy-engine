@@ -42,6 +42,13 @@ export const SG_CARDS: Record<string, CardDef> = {
   sha: { key: 'sha', name: '杀', kind: 'sha', data: { suit: 'spade' } },
   shan: { key: 'shan', name: '闪', kind: 'shan', data: { suit: 'heart' } },
   tao: { key: 'tao', name: '桃', kind: 'tao', data: { suit: 'heart' } },
+  // equipment: range = attack range bonus; horseAtk/-Def = offensive/defensive horse; slot for uniqueness
+  sword: { key: 'sword', name: '青釭剑', kind: 'equip', data: { slot: 'weapon', range: 1 } },
+  crossbow: { key: 'crossbow', name: '诸葛连弩', kind: 'equip', data: { slot: 'weapon', range: 1, unlimitedSha: true } },
+  horseAtk: { key: 'horseAtk', name: '赤兔(-1马)', kind: 'equip', data: { slot: 'horseAtk', horseAtk: 1 } },
+  horseDef: { key: 'horseDef', name: '的卢(+1马)', kind: 'equip', data: { slot: 'horseDef', horseDef: 1 } },
+  // trick: 决斗 — the two players alternate playing 杀; first to fail takes 1 damage from the other
+  duel: { key: 'duel', name: '决斗', kind: 'trick', data: { trick: 'duel' } },
 };
 
 // Suits/ranks are dealt per instance (a real deck has many copies) — assign at creation.
@@ -67,15 +74,32 @@ export function distance(state: GameState, a: PlayerId, b: PlayerId): number {
   return Math.min(d, n - d);
 }
 
-/** Attack range (base 1; a mounted horse in `data.range` would raise it — data-driven). */
+/** Sum of a numeric stat over a player's equipped cards (equip area). */
+function equipSum(state: GameState, p: PlayerId, key: string): number {
+  let n = 0;
+  for (const e of inArea(state, p, 'equip')) n += Number(e.data[key] ?? 0);
+  return n;
+}
+export function equipIn(state: GameState, p: PlayerId, slot: string): Entity | undefined {
+  return inArea(state, p, 'equip').find((e) => e.data.slot === slot);
+}
+
+/** Attack range = base 1 + weapon range + offensive-horse range (all equipment data). */
 export function attackRange(state: GameState, p: PlayerId): number {
-  const h = heroEnt(state, p);
-  return 1 + Number(h.data.range ?? 0);
+  return 1 + equipSum(state, p, 'range') + equipSum(state, p, 'horseAtk');
+}
+
+/** Effective distance from->to = circular distance + target's defensive horse (+1马), − from's offensive
+ *  horse (-1马), min 1. (+1 horse protects its owner by making them harder to reach; -1 horse extends
+ *  the owner's own reach.) */
+export function effDistance(state: GameState, from: PlayerId, to: PlayerId): number {
+  if (from === to) return 0;
+  return Math.max(1, distance(state, from, to) + equipSum(state, to, 'horseDef') - equipSum(state, from, 'horseAtk'));
 }
 
 export function inRange(state: GameState, from: PlayerId, to: PlayerId): boolean {
   if (from === to) return false;
-  return distance(state, from, to) <= attackRange(state, from);
+  return effDistance(state, from, to) <= attackRange(state, from);
 }
 
 /** Seat order starting at `first` and going around (used for 濒死 rescue). */
@@ -133,7 +157,7 @@ export function createSanguosha(opts: SGOpts = {}): GameState {
     h.data.identity = identities[i]!;
     const deck = area(state, i, 'deck');
     deck.items = [];
-    const pool = ['sha', 'sha', 'sha', 'shan', 'shan', 'tao'];
+    const pool = ['sha', 'sha', 'sha', 'shan', 'shan', 'tao', 'sword', 'horseAtk', 'horseDef', 'duel'];
     for (let k = 0; k < deckSize; k++) {
       const key = pool[randInt(state, pool.length)]!;
       const def = cards[key]!;
@@ -200,13 +224,17 @@ export function sgJudge(state: GameState, p: PlayerId): { suit: string; rank: nu
 // Behaviours (prefixed sg:* to avoid clashing with the default ruleset registry)
 // ---------------------------------------------------------------------------------------------------
 function isMyTurn(state: GameState, p: PlayerId): boolean { return state.turn.active === p; }
+function hasUnlimitedSha(state: GameState, p: PlayerId): boolean {
+  const w = equipIn(state, p, 'weapon');
+  return !!w && !!w.data.unlimitedSha;
+}
 
 // 杀: target one player in range; they must play 闪 or take 1 damage (response window, onPass = damage)
 register('sg:sha', {
   can: (state, actor, action) => {
     if (actor.area !== 'hand') return 'not in hand';
     const h = heroEnt(state, action.player);
-    if (h.exhausted) return 'already acted this turn';
+    if (h.exhausted && !hasUnlimitedSha(state, action.player)) return 'already acted this turn';
     if (!action.target || action.target.kind !== 'entity') return 'need a target';
     const t = resolveTarget(state, action.target);
     if (!t || !t.tags.has('player')) return 'target must be a player';
@@ -219,7 +247,7 @@ register('sg:sha', {
     const h = heroEnt(state, action.player);
     const fx: Effect[] = [
       { kind: 'move', id: actor.id, to: 'graveyard' },
-      { kind: 'setExhausted', id: h.id, value: true },
+      ...(hasUnlimitedSha(state, action.player) ? [] : [{ kind: 'setExhausted' as const, id: h.id, value: true }]),
       { kind: 'openPrompt', player: t.owner, reason: `对 ${t.name} 出「植」? 否则受 1 点伤害`,
         allow: ['sg:shan'],
         onPass: [{ kind: 'damage', target: { kind: 'entity', id: t.id }, amount: 1, source: h.id }] },
@@ -261,6 +289,76 @@ register('sg:tao', {
     return { ok: true, effects: [
       { kind: 'heal', target: { kind: 'entity', id: heroEnt(state, action.player).id }, amount: 1, source: actor.id },
       { kind: 'move', id: actor.id, to: 'graveyard' },
+    ] };
+  },
+});
+
+// 装备: move a weapon/horse from hand into the equip area, replacing any card in the same slot.
+register('sg:equip', {
+  can: (state, actor, action) => {
+    if (actor.area !== 'hand') return 'not in hand';
+    if (!isMyTurn(state, action.player)) return 'not your turn';
+    if (!actor.data.slot) return 'not equipment';
+    return true;
+  },
+  run: (state, actor, action): ActionResult => {
+    const slot = String(actor.data.slot);
+    const fx: Effect[] = [];
+    const old = equipIn(state, action.player, slot);
+    if (old) fx.push({ kind: 'move', id: old.id, to: 'graveyard' });
+    fx.push({ kind: 'move', id: actor.id, to: 'equip' });
+    return { ok: true, effects: fx };
+  },
+});
+
+// 决斗 (duel): initiator targets another player. They alternate playing 杀; the first who cannot takes
+// 1 damage from the other. Participants are stashed in state.vars so the alternating response is simple.
+function duelPromptFor(state: GameState, responder: PlayerId): Effect {
+  const from = state.vars['sg:duelA']!;
+  return {
+    kind: 'openPrompt', player: responder, reason: '决斗：出「杀」? 否则受 1 点伤害',
+    allow: ['sg:duelSha'],
+    onPass: [{ kind: 'damage', target: { kind: 'entity', id: heroEnt(state, responder).id }, amount: 1, source: heroEnt(state, from).id }],
+    dyingOf: undefined,
+  } as Effect;
+}
+
+register('sg:duel', {
+  can: (state, actor, action) => {
+    if (actor.area !== 'hand') return 'not in hand';
+    if (!isMyTurn(state, action.player)) return 'not your turn';
+    if (!action.target || action.target.kind !== 'entity') return 'need a target';
+    const t = resolveTarget(state, action.target);
+    if (!t || !t.tags.has('player') || t.owner === action.player) return 'target must be another player';
+    return true;
+  },
+  run: (state, actor, action): ActionResult => {
+    const t = resolveTarget(state, action.target!)!;
+    state.vars['sg:duelA'] = action.player;   // the initiator (current source of damage on a failed defense)
+    state.vars['sg:duelB'] = t.owner;         // the defender who must respond first
+    return { ok: true, effects: [
+      { kind: 'move', id: actor.id, to: 'graveyard' },
+      duelPromptFor(state, t.owner),
+    ] };
+  },
+});
+
+// 决斗 response 杀: whoever responds hands the demand back to the other participant.
+register('sg:duelSha', {
+  can: (state, actor, action) => {
+    if (actor.area !== 'hand') return 'not in hand';
+    if (!(state.prompt && state.prompt.player === action.player)) return 'only in a duel window';
+    return true;
+  },
+  run: (state, actor, action): ActionResult => {
+    const a = state.vars['sg:duelA']!;
+    const b = state.vars['sg:duelB']!;
+    const other = action.player === a ? b : a;
+    // the OTHER participant must now respond; if they fail, THEY take damage from `action.player`
+    state.vars['sg:duelA'] = action.player;
+    return { ok: true, effects: [
+      { kind: 'move', id: actor.id, to: 'graveyard' },
+      duelPromptFor(state, other),
     ] };
   },
 });
