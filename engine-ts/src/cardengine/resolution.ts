@@ -115,7 +115,7 @@ export function resolveEffect(state: GameState, eff: Effect, ctx: ResolveCtx = {
         }
       }
       rawDamage(state, t.id, amount);
-      const ev: GameEvent = { type: 'damage', target: t.id, amount, ...(eff as { source?: number }).source !== undefined ? {} : {} };
+      const ev: GameEvent = { type: 'damage', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
       out.push(ev);
       drainTriggers(state, ev, ctx, out);
       runSBA(state, ctx, out);
@@ -133,7 +133,7 @@ export function resolveEffect(state: GameState, eff: Effect, ctx: ResolveCtx = {
         }
       }
       rawHeal(state, t.id, amount);
-      const ev: GameEvent = { type: 'heal', target: t.id, amount };
+      const ev: GameEvent = { type: 'heal', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
       out.push(ev);
       drainTriggers(state, ev, ctx, out);
       return out;
@@ -159,6 +159,31 @@ function plainApply(state: GameState, eff: Effect, ctx: ResolveCtx, out: GameEve
     case 'setExhausted': { const e = entity(state, eff.id); if (e) e.exhausted = eff.value; return out; }
     case 'addTag': { const e = entity(state, eff.id); if (e) e.tags.add(eff.tag); return out; }
     case 'removeTag': { const e = entity(state, eff.id); if (e) e.tags.delete(eff.tag); return out; }
+    case 'addVar': {
+      const cur = eff.player !== undefined ? (state.players[eff.player]!.vars[eff.key] ?? 0) : (state.vars[eff.key] ?? 0);
+      const next = cur + eff.amount;
+      if (eff.player !== undefined) state.players[eff.player]!.vars[eff.key] = next; else state.vars[eff.key] = next;
+      const ev: GameEvent = { type: 'varChange', key: eff.key, value: next, delta: eff.amount, ...(eff.player !== undefined ? { player: eff.player } : {}) };
+      out.push(ev); drainTriggers(state, ev, ctx, out); return out;
+    }
+    case 'setVar': {
+      const cur = eff.player !== undefined ? (state.players[eff.player]!.vars[eff.key] ?? 0) : (state.vars[eff.key] ?? 0);
+      if (eff.player !== undefined) state.players[eff.player]!.vars[eff.key] = eff.value; else state.vars[eff.key] = eff.value;
+      const ev: GameEvent = { type: 'varChange', key: eff.key, value: eff.value, delta: eff.value - cur, ...(eff.player !== undefined ? { player: eff.player } : {}) };
+      out.push(ev); drainTriggers(state, ev, ctx, out); return out;
+    }
+    case 'setPhase': {
+      state.turn.phase = eff.phase;
+      const ev: GameEvent = { type: 'phaseStart', player: state.turn.active, phase: eff.phase };
+      out.push(ev); drainTriggers(state, ev, ctx, out); return out;
+    }
+    case 'nextPhase': {
+      const idx = state.phases.indexOf(state.turn.phase);
+      const next = state.phases[(idx + 1) % Math.max(1, state.phases.length)]!;
+      state.turn.phase = next;
+      const ev: GameEvent = { type: 'phaseStart', player: state.turn.active, phase: next };
+      out.push(ev); drainTriggers(state, ev, ctx, out); return out;
+    }
     case 'openPrompt': { state.prompt = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}) }; return out; }
     case 'gainMana': { const p = state.players[eff.player]!; p.maxMana = Math.min(10, p.maxMana + eff.n); p.mana = p.maxMana; return out; }
     case 'spendMana': { const p = state.players[eff.player]!; p.mana = Math.max(0, p.mana - eff.n); return out; }
@@ -171,8 +196,12 @@ function plainApply(state: GameState, eff: Effect, ctx: ResolveCtx, out: GameEve
 function applyMove(state: GameState, id: EntityId, to: string, at?: 'top' | 'end') {
   const e = entity(state, id); if (!e) return;
   const p = state.players[e.owner]!;
-  const from = p.areas[e.area]; if (from) from.items = from.items.filter((x) => x !== id);
-  const dest = p.areas[to]; if (!dest) return;
+  // source area may be per-player or global
+  const from = state.shared[e.area] ?? p.areas[e.area];
+  if (from) from.items = from.items.filter((x) => x !== id);
+  // destination may be a global shared area
+  const dest = state.shared[to] ?? p.areas[to];
+  if (!dest) return;
   if (at === 'top') dest.items.unshift(id); else dest.items.push(id);
   e.area = to;
 }
@@ -190,10 +219,12 @@ function drawCards(state: GameState, p: PlayerId, n: number) {
 let summonSeq = 2_000_000;
 function summon(state: GameState, p: PlayerId, def: string, to: string, ctx: ResolveCtx, out: GameEvent[]) {
   const d = state.cards[def]; if (!d) return;
-  if ((to === 'board') && !(state.players[p]!.areas.board!.limit === undefined || state.players[p]!.areas.board!.items.length < state.players[p]!.areas.board!.limit!)) return;
+  const dest = state.shared[to] ?? state.players[p]!.areas[to];
+  if (!dest) return;
+  if (dest.limit !== undefined && dest.items.length >= dest.limit) return;
   const t: Entity = { id: ++summonSeq, def, name: d.name, owner: p, area: to, stats: { ...(d.stats ?? {}) }, tags: new Set(), data: { kind: d.kind, ...(d.data ?? {}) } };
   state.entities.set(t.id, t);
-  state.players[p]!.areas[to]!.items.push(t.id);
+  dest.items.push(t.id);
   const ev: GameEvent = { type: 'summon', target: t.id, player: p };
   out.push(ev);
   drainTriggers(state, ev, ctx, out);

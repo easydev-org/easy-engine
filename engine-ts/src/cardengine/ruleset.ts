@@ -14,7 +14,12 @@ export const DEFAULT_AREAS: AreaDef[] = [
   { id: 'secret', limit: 5 },
   { id: 'graveyard' },
   { id: 'exile' },
+  // a GLOBAL shared area (not owned by any player) — e.g. an enchantment/field row visible to both
+  { id: 'field', limit: 10, shared: true },
 ];
+
+/** Default turn phases (Hearthstone is effectively one main phase; 三国杀 would use more). */
+export const DEFAULT_PHASES = ['main'];
 
 /** The default stat table: attack, health (hp of maxHp), cost. A different game just swaps this list
  *  (e.g. add armor, magicAtk, resist, speed) — no engine change. */
@@ -39,7 +44,7 @@ export const CARDS: Record<string, CardDef> = {
   blade:  { key: 'blade', name: 'Blade', kind: 'weapon', stats: { cost: 2, atk: 3, durability: 2 } },
 };
 
-export interface CreateGameOpts { seed?: number; deck?: string[]; heroHp?: number; stats?: StatDef[]; }
+export interface CreateGameOpts { seed?: number; deck?: string[]; heroHp?: number; stats?: StatDef[]; phases?: string[]; vars?: Record<string, number>; }
 
 export function createGame(opts: CreateGameOpts = {}): GameState {
   const deckList = opts.deck ?? ['wolf','wolf','guard','guard','golem','golem','dragon','bolt','bolt','fire','heal','heal'];
@@ -55,6 +60,8 @@ export function createGame(opts: CreateGameOpts = {}): GameState {
     cards,
     areas: DEFAULT_AREAS,
     statDefs,
+    phases: opts.phases ?? DEFAULT_PHASES,
+    ...(opts.vars ? { vars: opts.vars } : {}),
     players: [
       { name: 'Player 1', heroName: 'Hero 1', heroStats: { [healthCap]: heroHp, atk: 0 }, deck: deckList },
       { name: 'Player 2', heroName: 'Hero 2', heroStats: { [healthCap]: heroHp, atk: 0 }, deck: deckList },
@@ -66,7 +73,7 @@ export function createGame(opts: CreateGameOpts = {}): GameState {
 }
 
 export function beginTurn(state: GameState, p: PlayerId) {
-  state.turn = { active: p, number: state.turn.number };
+  state.turn = { active: p, number: state.turn.number, phase: state.phases[0] ?? 'main' };
   const pl = state.players[p]!;
   pl.maxMana = Math.min(10, pl.maxMana + 1);
   pl.mana = pl.maxMana;

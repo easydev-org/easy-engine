@@ -11,6 +11,10 @@ let idCounter = 1;
 export function resetIds() { idCounter = 1; }
 export function allocId() { return idCounter++; }
 // ---- construction ----
+/** Is `id` a global (shared) area in this game? */
+export function isSharedArea(state, id) {
+    return !!state.areaDefs.find((d) => d.id === id)?.shared;
+}
 export function makeArea(id, defs) {
     const def = defs.find((z) => z.id === id);
     return { id, items: [], ...(def?.limit !== undefined ? { limit: def.limit } : {}) };
@@ -36,12 +40,19 @@ export function newGame(opts, seed = 1) {
         entities: new Map(),
         cards: opts.cards,
         areaDefs: opts.areas,
+        shared: {},
+        vars: { ...(opts.vars ?? {}) },
         statDefs: opts.statDefs,
-        turn: { active: 0, number: 1 },
+        phases: opts.phases && opts.phases.length ? opts.phases : ['main'],
+        turn: { active: 0, number: 1, phase: (opts.phases && opts.phases[0]) || 'main' },
         log: [],
         pending: [],
         rng: seed >>> 0,
     };
+    // create global shared areas once (not per player)
+    for (const a of opts.areas)
+        if (a.shared)
+            state.shared[a.id] = makeArea(a.id, opts.areas);
     opts.players.forEach((pcfg, idx) => {
         const id = idx;
         const hero = createEntity({ name: pcfg.heroName, owner: id, area: 'hero', stats: { ...pcfg.heroStats }, data: { kind: 'hero' } });
@@ -49,9 +60,10 @@ export function newGame(opts, seed = 1) {
         state.entities.set(hero.id, hero);
         const areas = {};
         for (const a of opts.areas)
-            areas[a.id] = makeArea(a.id, opts.areas);
+            if (!a.shared)
+                areas[a.id] = makeArea(a.id, opts.areas);
         areas.hero.items.push(hero.id);
-        state.players.push({ id, name: pcfg.name, hero: hero.id, mana: 0, maxMana: 0, areas });
+        state.players.push({ id, name: pcfg.name, hero: hero.id, mana: 0, maxMana: 0, areas, vars: {} });
         for (const key of pcfg.deck) {
             const def = opts.cards[key];
             if (!def)
@@ -78,7 +90,12 @@ export function shuffle(state, arr) {
 // ---- queries ----
 export function entity(state, id) { return state.entities.get(id); }
 export function hero(state, p) { return state.entities.get(state.players[p].hero); }
-export function area(state, p, a) { return state.players[p].areas[a]; }
+export function area(state, p, a) {
+    const shared = state.shared[a];
+    if (shared)
+        return shared;
+    return state.players[p].areas[a];
+}
 export function inArea(state, p, a) {
     return area(state, p, a).items.map((id) => state.entities.get(id)).filter(Boolean);
 }

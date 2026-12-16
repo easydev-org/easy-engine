@@ -25,6 +25,9 @@ export interface AreaDef {
   limit?: number;
   /** draw/render order hint: 'top' means index 0 is the top (decks), 'end' appends (boards/hands) */
   order?: 'top' | 'end';
+  /** a GLOBAL area not owned by any player (battlefield, judgement zone, shared discard, …).
+   *  Omitted/false = one instance per player. Shared areas are visible to all and owned by none. */
+  shared?: boolean;
 }
 
 export interface AreaState {
@@ -110,6 +113,8 @@ export interface Player {
   mana: number;
   maxMana: number;
   areas: Record<string, AreaState>;
+  /** per-player counters (any names a ruleset wants: marks, rage, …) */
+  vars: Record<string, number>;
 }
 
 export interface GameState {
@@ -118,9 +123,16 @@ export interface GameState {
   entities: Map<EntityId, Entity>;
   cards: Record<string, CardDef>;
   areaDefs: AreaDef[];
+  /** GLOBAL areas shared by all players (field/table/judgement/…) keyed by area id. */
+  shared: Record<string, AreaState>;
+  /** GLOBAL counters any ruleset can read/write (turn count, storm, judgement marks, …). */
+  vars: Record<string, number>;
   /** the game's pluggable stat table (atk/hp/mana/armor/… — whatever the ruleset declares) */
   statDefs: StatDef[];
-  turn: { active: PlayerId; number: number };
+  /** the ordered list of turn phases for this game (e.g. ['start','main','end'] or
+   *  三国杀-style ['prepare','judge','draw','play','discard','end']). */
+  phases: string[];
+  turn: { active: PlayerId; number: number; phase: string };
   log: LogEntry[];
   rng: number; // deterministic PRNG state
   over?: { winner: PlayerId | 'draw' };
@@ -151,8 +163,8 @@ export interface Action {
 /** One primitive mutation. Behaviours expand into these; effects are applied atomically in order. */
 export type Effect =
   | { kind: 'move'; id: EntityId; to: string; at?: 'top' | 'end' }
-  | { kind: 'damage'; target: Target; amount: number }
-  | { kind: 'heal'; target: Target; amount: number }
+  | { kind: 'damage'; target: Target; amount: number; source?: EntityId }
+  | { kind: 'heal'; target: Target; amount: number; source?: EntityId }
   | { kind: 'setStat'; id: EntityId; stat: StatKey; value: number }
   | { kind: 'addStat'; id: EntityId; stat: StatKey; amount: number }
   | { kind: 'destroy'; id: EntityId }
@@ -163,6 +175,10 @@ export type Effect =
   | { kind: 'setExhausted'; id: EntityId; value: boolean }
   | { kind: 'addTag'; id: EntityId; tag: string }
   | { kind: 'removeTag'; id: EntityId; tag: string }
+  | { kind: 'addVar'; key: string; amount: number; player?: PlayerId }
+  | { kind: 'setVar'; key: string; value: number; player?: PlayerId }
+  | { kind: 'setPhase'; phase: string }
+  | { kind: 'nextPhase' }
   | { kind: 'openPrompt'; player: PlayerId; reason: string; allow?: string[] };
 
 export interface LogEntry { turn: number; player: PlayerId; text: string; }
@@ -206,6 +222,8 @@ export type GameEvent =
   | { type: 'summon'; target: EntityId; player: PlayerId }
   | { type: 'attack'; attacker: EntityId; target: EntityId }
   | { type: 'turnStart'; player: PlayerId }
-  | { type: 'turnEnd'; player: PlayerId };
+  | { type: 'turnEnd'; player: PlayerId }
+  | { type: 'phaseStart'; player: PlayerId; phase: string }
+  | { type: 'varChange'; key: string; value: number; delta: number; player?: PlayerId };
 
 export type ActionResult = { ok: true; effects: Effect[] } | { ok: false; reason: string };

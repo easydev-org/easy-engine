@@ -104,7 +104,7 @@ export function resolveEffect(state, eff, ctx = { depth: 0 }, out = []) {
                 }
             }
             rawDamage(state, t.id, amount);
-            const ev = { type: 'damage', target: t.id, amount, ...eff.source !== undefined ? {} : {} };
+            const ev = { type: 'damage', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
             out.push(ev);
             drainTriggers(state, ev, ctx, out);
             runSBA(state, ctx, out);
@@ -127,7 +127,7 @@ export function resolveEffect(state, eff, ctx = { depth: 0 }, out = []) {
                 }
             }
             rawHeal(state, t.id, amount);
-            const ev = { type: 'heal', target: t.id, amount };
+            const ev = { type: 'heal', target: t.id, amount, ...(eff.source !== undefined ? { source: eff.source } : {}) };
             out.push(ev);
             drainTriggers(state, ev, ctx, out);
             return out;
@@ -184,6 +184,45 @@ function plainApply(state, eff, ctx, out) {
                 e.tags.delete(eff.tag);
             return out;
         }
+        case 'addVar': {
+            const cur = eff.player !== undefined ? (state.players[eff.player].vars[eff.key] ?? 0) : (state.vars[eff.key] ?? 0);
+            const next = cur + eff.amount;
+            if (eff.player !== undefined)
+                state.players[eff.player].vars[eff.key] = next;
+            else
+                state.vars[eff.key] = next;
+            const ev = { type: 'varChange', key: eff.key, value: next, delta: eff.amount, ...(eff.player !== undefined ? { player: eff.player } : {}) };
+            out.push(ev);
+            drainTriggers(state, ev, ctx, out);
+            return out;
+        }
+        case 'setVar': {
+            const cur = eff.player !== undefined ? (state.players[eff.player].vars[eff.key] ?? 0) : (state.vars[eff.key] ?? 0);
+            if (eff.player !== undefined)
+                state.players[eff.player].vars[eff.key] = eff.value;
+            else
+                state.vars[eff.key] = eff.value;
+            const ev = { type: 'varChange', key: eff.key, value: eff.value, delta: eff.value - cur, ...(eff.player !== undefined ? { player: eff.player } : {}) };
+            out.push(ev);
+            drainTriggers(state, ev, ctx, out);
+            return out;
+        }
+        case 'setPhase': {
+            state.turn.phase = eff.phase;
+            const ev = { type: 'phaseStart', player: state.turn.active, phase: eff.phase };
+            out.push(ev);
+            drainTriggers(state, ev, ctx, out);
+            return out;
+        }
+        case 'nextPhase': {
+            const idx = state.phases.indexOf(state.turn.phase);
+            const next = state.phases[(idx + 1) % Math.max(1, state.phases.length)];
+            state.turn.phase = next;
+            const ev = { type: 'phaseStart', player: state.turn.active, phase: next };
+            out.push(ev);
+            drainTriggers(state, ev, ctx, out);
+            return out;
+        }
         case 'openPrompt': {
             state.prompt = { player: eff.player, reason: eff.reason, ...(eff.allow ? { allow: eff.allow } : {}) };
             return out;
@@ -215,10 +254,12 @@ function applyMove(state, id, to, at) {
     if (!e)
         return;
     const p = state.players[e.owner];
-    const from = p.areas[e.area];
+    // source area may be per-player or global
+    const from = state.shared[e.area] ?? p.areas[e.area];
     if (from)
         from.items = from.items.filter((x) => x !== id);
-    const dest = p.areas[to];
+    // destination may be a global shared area
+    const dest = state.shared[to] ?? p.areas[to];
     if (!dest)
         return;
     if (at === 'top')
@@ -248,11 +289,14 @@ function summon(state, p, def, to, ctx, out) {
     const d = state.cards[def];
     if (!d)
         return;
-    if ((to === 'board') && !(state.players[p].areas.board.limit === undefined || state.players[p].areas.board.items.length < state.players[p].areas.board.limit))
+    const dest = state.shared[to] ?? state.players[p].areas[to];
+    if (!dest)
+        return;
+    if (dest.limit !== undefined && dest.items.length >= dest.limit)
         return;
     const t = { id: ++summonSeq, def, name: d.name, owner: p, area: to, stats: { ...(d.stats ?? {}) }, tags: new Set(), data: { kind: d.kind, ...(d.data ?? {}) } };
     state.entities.set(t.id, t);
-    state.players[p].areas[to].items.push(t.id);
+    dest.items.push(t.id);
     const ev = { type: 'summon', target: t.id, player: p };
     out.push(ev);
     drainTriggers(state, ev, ctx, out);

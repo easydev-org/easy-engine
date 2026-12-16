@@ -25,8 +25,10 @@ export function sweepDeaths(state: GameState): void {
     if (e.area === 'graveyard' || e.area === 'hero') continue;
     if (healthOf(state, e) <= 0) {
       const p = state.players[e.owner]!;
-      const from = p.areas[e.area]; if (from) from.items = from.items.filter((x) => x !== e.id);
-      const gy = p.areas.graveyard!; gy.items.push(e.id); e.area = 'graveyard';
+      const from = state.shared[e.area] ?? p.areas[e.area];
+      if (from) from.items = from.items.filter((x) => x !== e.id);
+      const gy = state.shared.graveyard ?? p.areas.graveyard!;
+      gy.items.push(e.id); e.area = 'graveyard';
     }
   }
 }

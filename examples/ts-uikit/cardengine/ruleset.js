@@ -10,7 +10,11 @@ export const DEFAULT_AREAS = [
     { id: 'secret', limit: 5 },
     { id: 'graveyard' },
     { id: 'exile' },
+    // a GLOBAL shared area (not owned by any player) — e.g. an enchantment/field row visible to both
+    { id: 'field', limit: 10, shared: true },
 ];
+/** Default turn phases (Hearthstone is effectively one main phase; 三国杀 would use more). */
+export const DEFAULT_PHASES = ['main'];
 /** The default stat table: attack, health (hp of maxHp), cost. A different game just swaps this list
  *  (e.g. add armor, magicAtk, resist, speed) — no engine change. */
 export const DEFAULT_STATS = [
@@ -47,6 +51,8 @@ export function createGame(opts = {}) {
         cards,
         areas: DEFAULT_AREAS,
         statDefs,
+        phases: opts.phases ?? DEFAULT_PHASES,
+        ...(opts.vars ? { vars: opts.vars } : {}),
         players: [
             { name: 'Player 1', heroName: 'Hero 1', heroStats: { [healthCap]: heroHp, atk: 0 }, deck: deckList },
             { name: 'Player 2', heroName: 'Hero 2', heroStats: { [healthCap]: heroHp, atk: 0 }, deck: deckList },
@@ -57,7 +63,7 @@ export function createGame(opts = {}) {
     return state;
 }
 export function beginTurn(state, p) {
-    state.turn = { active: p, number: state.turn.number };
+    state.turn = { active: p, number: state.turn.number, phase: state.phases[0] ?? 'main' };
     const pl = state.players[p];
     pl.maxMana = Math.min(10, pl.maxMana + 1);
     pl.mana = pl.maxMana;

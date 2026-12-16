@@ -43,8 +43,8 @@ function playEffects(state: GameState, c: Entity, action: Action): { ok: true; e
 function cardEffect(state: GameState, c: Entity, action: Action): Effect[] {
   const fx: Effect[] = [];
   const hasTarget = action.target && action.target.kind !== 'none' && resolveTarget(state, action.target);
-  if (c.data.dmg !== undefined && hasTarget) fx.push({ kind: 'damage', target: action.target!, amount: Number(c.data.dmg) });
-  if (c.data.heal !== undefined && hasTarget) fx.push({ kind: 'heal', target: action.target!, amount: Number(c.data.heal) });
+  if (c.data.dmg !== undefined && hasTarget) fx.push({ kind: 'damage', target: action.target!, amount: Number(c.data.dmg), source: c.id });
+  if (c.data.heal !== undefined && hasTarget) fx.push({ kind: 'heal', target: action.target!, amount: Number(c.data.heal), source: c.id });
   if (c.data.summon !== undefined) fx.push({ kind: 'summon', player: action.player, def: String(c.data.summon) });
   return fx;
 }
@@ -67,9 +67,9 @@ register('attack', {
     if (!t) return { ok: false, reason: 'no target' };
     const fx: Effect[] = [
       { kind: 'setExhausted', id: actor.id, value: true },
-      { kind: 'damage', target: action.target!, amount: stat(state, actor, statByRole(state, 'attack') ?? 'atk') },
+      { kind: 'damage', target: action.target!, amount: stat(state, actor, statByRole(state, 'attack') ?? 'atk'), source: actor.id },
     ];
-    if (t.area === 'board') fx.push({ kind: 'damage', target: { kind: 'entity', id: actor.id }, amount: stat(state, t, statByRole(state, 'attack') ?? 'atk') });
+    if (t.area === 'board') fx.push({ kind: 'damage', target: { kind: 'entity', id: actor.id }, amount: stat(state, t, statByRole(state, 'attack') ?? 'atk'), source: t.id });
     return { ok: true, effects: fx };
   },
 });
