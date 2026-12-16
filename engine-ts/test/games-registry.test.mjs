@@ -4,7 +4,8 @@ import '../dist/server/games-server.js';
 import { listGames } from '../dist/cardengine/games/module.js';
 test('all six games are registered', () => {
   const ids = listGames().map((g) => g.id).sort();
-  for (const want of ['blackjack','uno','loveletter','gofish','doudizhu','holdem']) assert.ok(ids.includes(want), `missing ${want} (have ${ids})`);
+  for (const want of ['blackjack','uno','loveletter','gofish','doudizhu','holdem','sanguosha','hearthstone','autochess','werewolf']) assert.ok(ids.includes(want), `missing ${want} (have ${ids})`);
+  assert.ok(ids.length >= 10, `expected >=10 games, have ${ids.length}: ${ids}`);
 });
 test('each game creates a valid table', () => {
   for (const meta of listGames()) {

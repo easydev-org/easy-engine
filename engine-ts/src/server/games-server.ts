@@ -18,6 +18,10 @@ import '../cardengine/games/blackjack.js'; // register built-in games
 import '../cardengine/games/uno.js';
 import '../cardengine/games/loveletter.js';
 import '../cardengine/games/holdem.js';
+import '../cardengine/games/werewolf.js';
+import '../cardengine/games/autochess.js';
+import '../cardengine/games/hearthstone.js';
+import '../cardengine/games/sanguosha.js';
 import '../cardengine/games/doudizhu.js';
 import '../cardengine/games/gofish.js';
 import type { GameState, PlayerId } from '../cardengine/core.js';
