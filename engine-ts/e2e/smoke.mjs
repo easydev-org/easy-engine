@@ -787,7 +787,8 @@ async function main() {
         ok(init.state.turn === 'player' && init.state.php === 30 && init.state.hand.length === 4, `card game received authoritative state (turn ${init.state.turn}, hp ${init.state.php}, hand ${init.state.hand.length})`);
         // play a card through the game's own keyboard path -> routed as an intent -> server applies it
         await page.evaluate(() => { const g = window.__cardgame.g; const c = g.player.hand.find((x) => x.cost <= g.player.mana) || g.player.hand[0]; if (c) g.playMinion(c); });
-        await page.waitForTimeout(250);
+        // wait until the server's authoritative state reflects the play (hand shrank or board grew)
+        await page.waitForFunction((h, b, m) => { const s = window.__cardgame.state; return s.hand.length < h || s.pboard > b || s.pmana < m; }, init.state.hand.length, init.state.pboard, init.state.pmana, { timeout: 6000 }).catch(() => {});
         const afterPlay = await page.evaluate(() => window.__cardgame.state);
         ok(afterPlay.hand.length < init.state.hand.length || afterPlay.pmana < init.state.pmana || afterPlay.pboard > init.state.pboard,
           `card game play routed to server and authoritative state applied (hand ${init.state.hand.length}->${afterPlay.hand.length}, mana ${init.state.pmana}->${afterPlay.pmana}, board ${init.state.pboard}->${afterPlay.pboard})`);

@@ -14,7 +14,9 @@ rm -rf dist && npx tsc
 echo "[2/4] assemble shared demo runtime"
 DEMO="$HERE/demo"
 rm -rf "$DEMO" && mkdir -p "$DEMO"
-cp dist/*.js "$DEMO"/
+cp -r dist/. "$DEMO"/
+rm -f "$DEMO"/*.d.ts
+find "$DEMO" -name "*.d.ts" -delete 2>/dev/null || true
 cp node_modules/pixi.js/dist/pixi.mjs "$DEMO/pixi.mjs"
 cp index.html player.html editor.html ui-demo.html net-demo.html "$DEMO"/
 cp scene.json "$DEMO"/ 2>/dev/null || true
