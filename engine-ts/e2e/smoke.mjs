@@ -35,7 +35,7 @@ let failures = 0;
 function ok(cond, msg) { if (cond) console.log('  ok  ', msg); else { console.error('  FAIL', msg); failures++; } }
 
 /** Spawn a node server, retrying on a fresh port if it hits EADDRINUSE. Returns { srv, port, up }. */
-async function spawnServer(script, env = {}, readyText = 'server on', attempts = 6) {
+async function spawnServer(script, env = {}, readyText = 'server on', attempts = 12) {
   for (let i = 0; i < attempts; i++) {
     const port = 20000 + Math.floor(Math.random() * 40000);
     const srv = spawn(process.execPath, [script], { env: { ...process.env, ...env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -49,6 +49,7 @@ async function spawnServer(script, env = {}, readyText = 'server on', attempts =
     if (up) return { srv, port, up: true };
     try { srv.kill(); } catch { /* ignore */ }
     if (!/EADDRINUSE/.test(err)) return { srv, port, up: false }; // a real failure, don't retry meaninglessly
+    await new Promise((r) => setTimeout(r, 120 + Math.floor(Math.random() * 200))); // brief backoff
   }
   return { srv: null, port: 0, up: false };
 }
@@ -1021,13 +1022,14 @@ async function main() {
           const st = await page.evaluate(() => ({ connected: window.__cardgame.connected, room: window.__cardgame.room, state: window.__cardgame.state }));
           ok(st.connected === true && st.room && st.room.room === 'split-e2e', `split client connected to the standalone server (${JSON.stringify(st.room)})`);
           ok(st.state.turn === 'player' && st.state.php === 30 && st.state.hand.length === 4, `split client got authoritative state (hand ${st.state.hand.length}, hp ${st.state.php})`);
-          // Deterministic intent the standalone server MUST accept: end the turn -> turn flips to enemy.
-          // (Playing a specific hand card is not deterministic because the shuffled opening hand may
-          //  contain no affordable card, and inventing one with a fake uid is rejected online.)
+          // Deterministic intent the standalone server MUST accept: end the turn. In solo mode the AI
+          // resolves and control returns; the player then DRAWS a card, so the authoritative hand grows.
+          // (Playing a specific hand card is non-deterministic: the shuffled opening hand may have none.)
+          const handBefore = await page.evaluate(() => window.__cardgame.state.hand.length);
           await page.evaluate(() => window.__cardgame.g.endTurn());
-          await page.waitForFunction(() => window.__cardgame.state.turn !== 'player', null, { timeout: 5000 });
+          await page.waitForFunction((h) => window.__cardgame.state.hand.length > h || window.__cardgame.state.turn === 'player', handBefore, { timeout: 6000 });
           const after = await page.evaluate(() => window.__cardgame.state);
-          ok(after.turn !== 'player', `split client intent applied by the standalone server (turn -> ${after.turn})`);
+          ok(after.hand.length > handBefore, `split client intent applied by the standalone server (hand ${handBefore} -> ${after.hand.length})`);
           ok(errors.length === 0, `split client no console/page errors (${errors.length})`);
           await page.close();
 
