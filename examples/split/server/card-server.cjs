@@ -4096,6 +4096,7 @@ function createMatch() {
     return turn;
   } };
 }
+var GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 3e4;
 var rooms = /* @__PURE__ */ new Map();
 function occupants(room) {
   return room.seats.filter(Boolean).length;
@@ -4117,6 +4118,7 @@ function startServer(port = Number(process.env.PORT) || 8093) {
     res.end("card server\n");
   });
   const wss = new import_websocket_server.default({ server });
+  const seatToken = /* @__PURE__ */ new WeakMap();
   wss.on("connection", (sock) => {
     let room;
     let seat = 0;
@@ -4132,22 +4134,53 @@ function startServer(port = Number(process.env.PORT) || 8093) {
         const name = (msg.room || "default").slice(0, 32);
         let r = rooms.get(name);
         if (!r) {
-          r = { name, match: createMatch(), seats: [void 0, void 0], pvp: false };
+          r = { name, match: createMatch(), seats: [void 0, void 0], pvp: false, reserved: [void 0, void 0] };
           rooms.set(name, r);
         }
-        if (r.seats[0] === void 0)
+        const now = Date.now();
+        for (let i = 0; i < 2; i++) {
+          const rv = r.reserved[i];
+          if (rv && rv.until < now)
+            r.reserved[i] = void 0;
+        }
+        let reclaim;
+        if (msg.token) {
+          for (let i = 0; i < 2; i = i + 1) {
+            if (r.reserved[i]?.token === msg.token && r.seats[i] === void 0) {
+              reclaim = i;
+              break;
+            }
+          }
+        }
+        if (reclaim !== void 0) {
+          seat = reclaim;
+          r.seats[seat] = sock;
+          const tok = r.reserved[seat].token;
+          seatToken.set(sock, tok);
+          r.reserved[seat] = void 0;
+          r.pvp = occupants(r) === 2;
+          r.match.setSolo(!r.pvp);
+          room = r;
+          sock.send(JSON.stringify({ type: "joined", room: name, seat, players: occupants(r), pvp: r.pvp, token: tok, reconnected: true }));
+          broadcast(r);
+          return;
+        }
+        const free = (i) => r.seats[i] === void 0 && r.reserved[i] === void 0;
+        if (free(0))
           seat = 0;
-        else if (r.seats[1] === void 0)
+        else if (free(1))
           seat = 1;
         else {
           sock.send(JSON.stringify({ type: "error", reason: "room full" }));
           return;
         }
+        const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+        seatToken.set(sock, token);
         r.seats[seat] = sock;
         r.pvp = occupants(r) === 2;
         r.match.setSolo(!r.pvp);
         room = r;
-        sock.send(JSON.stringify({ type: "joined", room: name, seat, players: occupants(r), pvp: r.pvp }));
+        sock.send(JSON.stringify({ type: "joined", room: name, seat, players: occupants(r), pvp: r.pvp, token }));
         broadcast(r);
         return;
       }
@@ -4164,10 +4197,13 @@ function startServer(port = Number(process.env.PORT) || 8093) {
       if (!room)
         return;
       room.seats[seat] = void 0;
+      room.reserved[seat] = { token: seatToken.get(sock) ?? Math.random().toString(36).slice(2), until: Date.now() + GRACE_MS };
       room.pvp = occupants(room) === 2;
       room.match.setSolo(!room.pvp);
-      if (occupants(room) === 0)
-        rooms.delete(room.name);
+      setTimeout(() => {
+        if (occupants(room) === 0 && room.reserved.every((rv) => !rv || rv.until < Date.now()))
+          rooms.delete(room.name);
+      }, GRACE_MS + 50);
     });
   });
   server.listen(port, "0.0.0.0", () => console.log("card server on :" + port));

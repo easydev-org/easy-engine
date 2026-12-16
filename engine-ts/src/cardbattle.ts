@@ -173,11 +173,18 @@ class CardGame {
   connectOnline(url: string, room = 'default') {
     this.online = true;
     this.room = room;
+    // a reconnect token is persisted per (room) so a reload / reconnect reclaims the same seat
+    const tokenKey = `easy-engine:seat:${room}`;
+    const savedToken = (() => { try { return localStorage.getItem(tokenKey) || undefined; } catch { return undefined; } })();
     this.net = new NetClient(url, {
-      onOpen: () => { this.net?.send({ type: 'join', room }); },
+      onOpen: () => { this.net?.send({ type: 'join', room, token: savedToken }); },
       onState: (st) => {
-        const anySt = st as { type?: string };
-        if (anySt.type === 'joined') { this.roomInfo = anySt as never; return; }
+        const anySt = st as { type?: string; token?: string; reconnected?: boolean };
+        if (anySt.type === 'joined') {
+          this.roomInfo = anySt as never;
+          if (anySt.token) { try { localStorage.setItem(tokenKey, anySt.token); } catch { /* ignore */ } }
+          return;
+        }
         if (anySt.type === 'state') this.syncFromState(st as never);
       },
       onClose: () => { this.online = false; },

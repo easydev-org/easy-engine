@@ -97,17 +97,12 @@ if [ "$MODE" = "split" ]; then
   echo "[split] assembling CLIENT + SERVER artifacts"
   SPLIT="$ROOT/examples/split"
   rm -rf "$SPLIT" && mkdir -p "$SPLIT/client" "$SPLIT/server"
-  # ---- CLIENT: the card game bundle, configured to talk to a server (not a local AI game) ----
+  # ---- CLIENT: the card game bundle + a room lobby UI ----
   cp "$OUT/cardbattle.min.js" "$SPLIT/client/app.js"
   [ -f "$OUT/cardbattle.min.js.map" ] && cp "$OUT/cardbattle.min.js.map" "$SPLIT/client/app.js.map"
   cp "$HERE/assets/atlas.json" "$HERE/assets/atlas.png" "$SPLIT/client"/ 2>/dev/null || true
-  node -e '
-    const fs = require("fs");
-    let h = fs.readFileSync(process.argv[1], "utf8");
-    h = h.replace(/<script type="importmap">[\s\S]*?<\/script>\s*/g, "");
-    h = h.replace(/<script type="module" src="[^"]*"><\/script>/g, "<script type=\"module\" src=\"./app.js\"></script>");
-    fs.writeFileSync(process.argv[2], h);
-  ' "$HERE/index.html" "$SPLIT/client/index.html"
+  # lobby page: join a room, show seat / opponent, leave (loads the same app.js)
+  cp "$HERE/split-lobby.html" "$SPLIT/client/index.html"
   # ---- SERVER: the authoritative TS server as a standalone, dependency-free package ----
   # esbuild bundles card-server + cardrules + ws into ONE node file (no node_modules needed to run it).
   npx esbuild "dist/server/card-server.js" \

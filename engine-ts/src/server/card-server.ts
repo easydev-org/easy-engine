@@ -102,7 +102,13 @@ export function createMatch() {
 
 export type Match = ReturnType<typeof createMatch>;
 
-interface Room { name: string; match: Match; seats: (WebSocket | undefined)[]; pvp: boolean; }
+interface SeatReservation { token: string; until: number; }
+interface Room {
+  name: string; match: Match; seats: (WebSocket | undefined)[]; pvp: boolean;
+  /** per-seat reservation kept for a grace period after disconnect so a client can reconnect */
+  reserved: (SeatReservation | undefined)[];
+}
+const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
 const rooms = new Map<string, Room>();
 
 function occupants(room: Room) { return room.seats.filter(Boolean).length; }
@@ -118,27 +124,52 @@ function broadcast(room: Room) {
 export function startServer(port = Number(process.env.PORT) || 8093) {
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('card server\n'); });
   const wss = new WebSocketServer({ server });
+  const seatToken = new WeakMap<WebSocket, string>();
 
   wss.on('connection', (sock) => {
     let room: Room | undefined;
     let seat: Seat = 0;
 
     sock.on('message', (buf) => {
-      let msg: { type?: string; room?: string; name?: string; uid?: number; attacker?: number; target?: number | 'hero' };
+      let msg: { type?: string; room?: string; name?: string; token?: string; uid?: number; attacker?: number; target?: number | 'hero' };
       try { msg = JSON.parse(buf.toString()); } catch { sock.send(JSON.stringify({ type: 'error', reason: 'bad json' })); return; }
 
       if (msg.type === 'join') {
         const name = (msg.room || 'default').slice(0, 32);
         let r = rooms.get(name);
-        if (!r) { r = { name, match: createMatch(), seats: [undefined, undefined], pvp: false }; rooms.set(name, r); }
-        if (r.seats[0] === undefined) seat = 0;
-        else if (r.seats[1] === undefined) seat = 1;
+        if (!r) { r = { name, match: createMatch(), seats: [undefined, undefined], pvp: false, reserved: [undefined, undefined] }; rooms.set(name, r); }
+        const now = Date.now();
+        // drop expired reservations
+        for (let i = 0; i < 2; i++) { const rv = r.reserved[i]; if (rv && rv.until < now) r.reserved[i] = undefined; }
+        // 1) reclaim a reserved seat with the matching token (reconnect)
+        let reclaim: Seat | undefined;
+        if (msg.token) {
+          for (let i = 0 as Seat; i < 2; i = (i + 1) as Seat) { if (r.reserved[i]?.token === msg.token && r.seats[i] === undefined) { reclaim = i; break; } }
+        }
+        if (reclaim !== undefined) {
+          seat = reclaim;
+          r.seats[seat] = sock;
+          const tok = r.reserved[seat]!.token;
+          seatToken.set(sock, tok);
+          r.reserved[seat] = undefined;
+          r.pvp = occupants(r) === 2; r.match.setSolo(!r.pvp);
+          room = r;
+          sock.send(JSON.stringify({ type: 'joined', room: name, seat, players: occupants(r), pvp: r.pvp, token: tok, reconnected: true }));
+          broadcast(r);
+          return;
+        }
+        // 2) take a free, UNRESERVED seat (a reserved seat is held for its reconnecter during grace)
+        const free = (i: Seat) => r.seats[i] === undefined && r.reserved[i] === undefined;
+        if (free(0)) seat = 0;
+        else if (free(1)) seat = 1;
         else { sock.send(JSON.stringify({ type: 'error', reason: 'room full' })); return; }
+        const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+        seatToken.set(sock, token);
         r.seats[seat] = sock;
         r.pvp = occupants(r) === 2;
         r.match.setSolo(!r.pvp);
         room = r;
-        sock.send(JSON.stringify({ type: 'joined', room: name, seat, players: occupants(r), pvp: r.pvp }));
+        sock.send(JSON.stringify({ type: 'joined', room: name, seat, players: occupants(r), pvp: r.pvp, token }));
         broadcast(r);
         return;
       }
@@ -151,9 +182,14 @@ export function startServer(port = Number(process.env.PORT) || 8093) {
     sock.on('close', () => {
       if (!room) return;
       room.seats[seat] = undefined;
+      // keep the seat reserved for GRACE_MS so the same client can reconnect and resume
+      room.reserved[seat] = { token: seatToken.get(sock) ?? Math.random().toString(36).slice(2), until: Date.now() + GRACE_MS };
       room.pvp = occupants(room) === 2;
       room.match.setSolo(!room.pvp);
-      if (occupants(room) === 0) rooms.delete(room.name);
+      // if nobody is connected AND no live reservation remains after the grace, the room can be GC'd
+      setTimeout(() => {
+        if (occupants(room!) === 0 && room!.reserved.every((rv) => !rv || rv.until < Date.now())) rooms.delete(room!.name);
+      }, GRACE_MS + 50);
     });
   });
 
