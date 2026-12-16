@@ -1045,6 +1045,25 @@ async function main() {
           ok(uv2.turn.actor !== undefined, `UNO turn state after A's draw (actor ${uv2.turn.actor})`);
           ok(U1.errors.length === 0 && U2.errors.length === 0, `UNO no console errors (${U1.errors.length}/${U2.errors.length})`);
           await U1.page.close(); await U2.page.close();
+
+          // THIRD game: 斗地主 bidding over WebSocket (3 seats). Prove a non-blackjack, non-UNO game
+          // supports multiplayer + the bidding phase end-to-end.
+          const droom = `ddz-${Date.now() % 100000}`;
+          const D1 = await loadDemo(browser, base, `ts-games/games.html?game=doudizhu&room=${droom}&server=ws://127.0.0.1:${port}/`, '__game');
+          await D1.page.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
+          const D2 = await loadDemo(browser, base, `ts-games/games.html?game=doudizhu&room=${droom}&server=ws://127.0.0.1:${port}/`, '__game');
+          const D3 = await loadDemo(browser, base, `ts-games/games.html?game=doudizhu&room=${droom}&server=ws://127.0.0.1:${port}/`, '__game');
+          await D3.page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats.length >= 3, null, { timeout: 8000 });
+          const dv = await D3.page.evaluate(() => window.__game.view);
+          ok(dv.game === 'doudizhu' && dv.seats.length === 3, `doudizhu multiplayer: 3 seats (${dv.game})`);
+          ok(/叫地主/.test(dv.turn.step), `doudizhu starts in the bidding phase (${dv.turn.step})`);
+          // seat 0 (D1) bids 3 -> becomes landlord immediately and bidding ends
+          await D1.page.evaluate(() => window.__game.send({ type: 'intent', msg: { type: 'bid3' } }));
+          await D3.page.waitForFunction(() => window.__game.view.turn.step === '出牌', null, { timeout: 6000 });
+          const dv2 = await D3.page.evaluate(() => window.__game.view);
+          ok(dv2.turn.step === '出牌', `doudizhu bidding completed -> play phase (${dv2.turn.step})`);
+          ok(D1.errors.length === 0 && D2.errors.length === 0 && D3.errors.length === 0, `doudizhu no console errors (${D1.errors.length}/${D2.errors.length}/${D3.errors.length})`);
+          await D1.page.close(); await D2.page.close(); await D3.page.close();
         } finally { launched.srv && launched.srv.kill(); }
       }
     }

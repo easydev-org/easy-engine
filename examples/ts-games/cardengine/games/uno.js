@@ -39,7 +39,7 @@ function newUno(g, seats) {
         return; // pathological: no cards
     discard(g).push(top);
     entity(g, top).area = 'discard';
-    g.vars.topColor = 0; // color tracked on card data; legacy var unused
+    setActiveColor(g, colorOf(g, top)); // active color = the flipped card's color
     g.flow.actor = 0;
     g.flow.queue = [];
 }
@@ -47,6 +47,9 @@ function discard(g) { return g.shared.pile.items; }
 function drawShared(g, p) { const id = g.shared.shoe.items.pop(); if (id === undefined)
     return undefined; area(g, p, 'hand').items.push(id); entity(g, id).area = 'hand'; return id; }
 function colorOf(g, id) { return String(entity(g, id).data.color); }
+function activeColor(g) { const i = Number(g.vars.activeColor ?? 0); return COLORS[i] ?? 'wild'; }
+function setActiveColor(g, name) { const i = COLORS.indexOf(name); if (i >= 0)
+    g.vars.activeColor = i; }
 function topOf(g) { return discard(g)[discard(g).length - 1]; }
 function legal(g, id) {
     const e = entity(g, id);
@@ -54,8 +57,8 @@ function legal(g, id) {
     const col = String(e.data.color);
     const rank = String(e.data.rank);
     if (col === 'wild')
-        return true;
-    return col === String(top.data.color) || rank === String(top.data.rank);
+        return true; // wild always playable
+    return col === activeColor(g) || e.name === top.name;
 }
 function nextSeat(g) { const n = g.players.length; let a = g.flow.actor; a = (a + (g.vars.dir === -1 ? n - 1 : 1)) % n; return a; }
 export const uno = {
@@ -81,7 +84,7 @@ export const uno = {
         return {
             game: 'uno', title: 'UNO', you: viewer ?? -1, seats,
             table: [{ uid: top.id, name: top.name, suit: colorOf(g, top.id)[0]?.toUpperCase(), note: colorOf(g, top.id) }],
-            chips: [`弃牌堆 ${discard(g).length}`, `牌堆 ${g.shared.shoe.items.length}`, `方向 ${g.vars.dir === -1 ? '←' : '→'}`],
+            chips: [`弃牌堆 ${discard(g).length}`, `牌堆 ${g.shared.shoe.items.length}`, `方向 ${g.vars.dir === -1 ? '←' : '→'}`, `当前色 ${activeColor(g)}`],
             turn: { actor: g.flow.actor ?? null, step: '出牌', round: 1 },
             prompt: isTurn ? { yours: true, text: '选一张能出的牌，或摸牌', actions: [{ type: 'draw', label: '摸牌' }] } : null,
             over: g.over ? { winner: g.over.winner, text: g.over.winner === 'draw' ? '平局' : `${g.players[g.over.winner]?.name} 胜` } : null,
@@ -100,10 +103,14 @@ export const uno = {
             if (!legal(g, id))
                 return 'illegal card';
             // move to pile
+            const isWild = String(e.data.color) === 'wild';
+            const wantColor = String(msg.color ?? '');
+            if (isWild && !COLORS.includes(wantColor))
+                return 'wild needs a color (red/yellow/green/blue)';
             area(g, seat, 'hand').items = area(g, seat, 'hand').items.filter((x) => x !== id);
             discard(g).push(id);
             e.area = 'discard';
-            g.vars.topColor = 0;
+            setActiveColor(g, isWild ? wantColor : colorOf(g, id));
             applyUno(g, String(e.data.name), id);
             return undefined;
         }
