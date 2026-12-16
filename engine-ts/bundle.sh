@@ -99,6 +99,7 @@ if [ "$MODE" = "split" ]; then
   rm -rf "$SPLIT" && mkdir -p "$SPLIT/client" "$SPLIT/server"
   # ---- CLIENT: the card game bundle + a room lobby UI ----
   cp "$OUT/cardbattle.min.js" "$SPLIT/client/app.js"
+  [ -f "$OUT/sanguosha.min.js" ] && cp "$OUT/sanguosha.min.js" "$SPLIT/client/sanguosha.js"
   [ -f "$OUT/cardbattle.min.js.map" ] && cp "$OUT/cardbattle.min.js.map" "$SPLIT/client/app.js.map"
   cp "$HERE/assets/atlas.json" "$HERE/assets/atlas.png" "$SPLIT/client"/ 2>/dev/null || true
   # lobby page: join a room, show seat / opponent, leave (loads the same app.js)
@@ -109,12 +110,16 @@ if [ "$MODE" = "split" ]; then
     --bundle --platform=node --format=cjs --target=node20 \
     --outfile="$SPLIT/server/card-server.cjs" \
     --log-level=warning
+  npx esbuild "dist/server/ss-server.js" \
+    --bundle --platform=node --format=cjs --target=node20 \
+    --outfile="$SPLIT/server/ss-server.cjs" \
+    --log-level=warning
   cat > "$SPLIT/server/package.json" <<'PKG'
 {
   "name": "easy-engine-card-server",
   "private": true,
   "description": "Authoritative card-battle server (Node + TypeScript, shares cardrules with the client).",
-  "scripts": { "start": "node card-server.cjs" },
+  "scripts": { "start": "node card-server.cjs", "start:sg": "node ss-server.cjs" },
   "dependencies": {}
 }
 PKG
@@ -125,8 +130,9 @@ Two separately deployable artifacts produced by `bundle.sh --mode split`:
 
 - `client/`  — the static web build (card game). Open `index.html?server=ws://<host>:<port>/&room=<id>`.
               It renders only; all rules/state are authoritative on the server.
-- `server/`  — the authoritative Node + TypeScript server (imports the same `cardrules`).
-              `cd server && npm install && npm start`  (env `PORT`, default 8093).
+- `server/`  — the authoritative Node + TypeScript servers (import the same rules modules):
+              `npm start` runs the card-battle server (PORT 8093);
+              `npm run start:sg` runs the 三国杀 server (PORT 8094).
 
 They share one rules module, so there is no rule drift. This is the "front-end + back-end packaged
 separately" mode; the default `--mode merged` builds self-contained client-only demos (local AI).

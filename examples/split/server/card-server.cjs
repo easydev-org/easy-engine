@@ -4209,7 +4209,7 @@ function startServer(port = Number(process.env.PORT) || 8093) {
   server.listen(port, "0.0.0.0", () => console.log("card server on :" + port));
   return { server, wss, rooms };
 }
-var isMain = typeof process !== "undefined" && process.argv[1] && process.argv[1].includes("card-server");
+var isMain = typeof process !== "undefined" && !!process.argv[1] && /(^|\/)card-server\.(js|cjs|ts)$/.test(process.argv[1]);
 if (isMain)
   startServer();
 // Annotate the CommonJS export names for ESM import in node:

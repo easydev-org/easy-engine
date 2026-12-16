@@ -15,7 +15,8 @@
     "bundle": "./bundle.sh",
     "validate-maps": "node e2e/validate-maps.mjs",
     "perf": "node e2e/perf-gate.mjs",
-    "server": "node dist/server/card-server.js"
+    "server": "node dist/server/card-server.js",
+    "server:sg": "node dist/server/ss-server.js"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

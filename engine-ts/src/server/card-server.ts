@@ -197,5 +197,5 @@ export function startServer(port = Number(process.env.PORT) || 8093) {
   return { server, wss, rooms };
 }
 
-const isMain = typeof process !== 'undefined' && process.argv[1] && process.argv[1].includes('card-server');
+const isMain = typeof process !== 'undefined' && !!process.argv[1] && /(^|\/)card-server\.(js|cjs|ts)$/.test(process.argv[1]);
 if (isMain) startServer();
