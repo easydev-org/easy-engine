@@ -78,7 +78,7 @@ export const blackjack: GameModule = {
       return {
         seat: p.id, name: p.name, alive: true,
         status: [`合计 ${val}`, ids.length >= 2 && val === 21 ? 'BLACKJACK!' : (val > 21 ? 'BUST' : '')].filter(Boolean),
-        handCount: ids.length, hand: viewer === p.id || viewer === null && false ? ids.map((id) => cardView(entity(g, id) as never)) : ids.map((id) => cardView(entity(g, id) as never)),
+        handCount: ids.length, hand: viewer === p.id ? ids.map((id) => cardView(entity(g, id) as never)) : [],
       };
     });
     const me = viewer ?? -1;

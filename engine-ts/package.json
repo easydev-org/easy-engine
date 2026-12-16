@@ -17,7 +17,8 @@
     "perf": "node e2e/perf-gate.mjs",
     "server": "node dist/server/card-server.js",
     "server:sg": "node dist/server/ss-server.js",
-    "loadtest": "node e2e/loadtest.mjs"
+    "loadtest": "node e2e/loadtest.mjs",
+    "server:games": "node dist/server/games-server.js"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
