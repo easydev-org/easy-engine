@@ -235,7 +235,7 @@ register('sg:sha', {
     if (actor.area !== 'hand') return 'not in hand';
     const h = heroEnt(state, action.player);
     if (h.exhausted && !hasUnlimitedSha(state, action.player)) return 'already acted this turn';
-    if (!action.target || action.target.kind !== 'entity') return 'need a target';
+    if (!action.target || action.target.kind === 'none') return 'need a target';
     const t = resolveTarget(state, action.target);
     if (!t || !t.tags.has('player')) return 'target must be a player';
     if (t.owner === action.player) return 'cannot 杀 yourself';
@@ -327,7 +327,7 @@ register('sg:duel', {
   can: (state, actor, action) => {
     if (actor.area !== 'hand') return 'not in hand';
     if (!isMyTurn(state, action.player)) return 'not your turn';
-    if (!action.target || action.target.kind !== 'entity') return 'need a target';
+    if (!action.target || action.target.kind === 'none') return 'need a target';
     const t = resolveTarget(state, action.target);
     if (!t || !t.tags.has('player') || t.owner === action.player) return 'target must be another player';
     return true;

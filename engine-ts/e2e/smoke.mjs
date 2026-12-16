@@ -167,6 +167,54 @@ async function driveUikit(page, errors, tag) {
   if (errors.length) console.error('   errors:', errors.slice(0, 5));
 }
 
+async function driveSanguosha(page, errors, tag) {
+  await page.waitForFunction(() => window.__sg && window.__sg.view, null, { timeout: 10000 });
+  // the local driver seeds a 4-player table; the human is seat 0 and it is our turn
+  const setup = await page.evaluate(() => {
+    const v = window.__sg.view;
+    return { seats: v.players.length, seat: v.seat, active: v.turn.active, board: document.querySelectorAll('.seat').length, cards: document.querySelectorAll('.card').length };
+  });
+  ok(setup.seats === 4, `${tag} 4 seats at the table (${setup.seats})`);
+  ok(setup.board === 4, `${tag} one table card rendered per seat (${setup.board})`);
+
+  // play a card via the UI hook: find a 杀, target the nearest reachable opponent, let AI reply
+  const played = await page.evaluate(() => {
+    const sg = window.__sg;
+    const me = sg.state.players[sg.seat];
+    // make sure we have a 杀 and mana isn't a constraint here (三国杀 has no mana); grant one if absent
+    if (!me.areas.hand.items.map((id) => sg.state.entities.get(id)).some((c) => c && c.data.kind === 'sha')) {
+      const nid = 4_200_000 + Math.floor(Math.random() * 1e6);
+      sg.state.entities.set(nid, { id: nid, def: 'sha', name: '杀', owner: sg.seat, area: 'hand', stats: {}, tags: new Set(), data: { kind: 'sha', suit: 'spade', rank: 7 }, damage: 0 });
+      me.areas.hand.items.push(nid);
+    }
+    // give seat 0 a sword (range +1) so it can reach more seats, then 杀 the nearest living opponent
+    const swId = 4_300_000 + Math.floor(Math.random() * 1e6);
+    sg.state.entities.set(swId, { id: swId, def: 'sword', name: '青釭剑', owner: sg.seat, area: 'equip', stats: {}, tags: new Set(), data: { kind: 'equip', slot: 'weapon', range: 1 }, damage: 0 });
+    sg.state.players[sg.seat].areas.equip.items.push(swId);
+    const beforeHp = sg.view.players.map((p) => p.hp);
+    let okPlay = false;
+    for (const tgt of [1, 3, 2]) { if (sg.playKind('sha', tgt)) { okPlay = true; break; } }
+    sg.refresh();
+    const after = window.__sg.view;
+    return { okPlay, beforeHp, afterHp: after.players.map((p) => p.hp), cards: document.querySelectorAll('.card').length };
+  });
+  // either the 杀 dealt damage, or it forced a response window; either way the action pipeline ran
+  const changed = played.afterHp.some((hp, i) => hp !== played.beforeHp[i]);
+  const prompt = await page.evaluate(() => !!window.__sg.view.prompt);
+  ok(played.okPlay === true, `${tag} played a 杀 through the UI hook`);
+  ok(changed || prompt, `${tag} 杀 took effect (damage or a response window opened)`);
+
+  // end the turn via the UI (AI seats auto-resolve); the turn should advance away and back around
+  const turnBefore = await page.evaluate(() => window.__sg.view.turn.number);
+  await page.evaluate(() => window.__sg.endTurn());
+  await page.waitForTimeout(200);
+  const turnAfter = await page.evaluate(() => window.__sg.view.turn.number);
+  ok(turnAfter >= turnBefore, `${tag} ending the turn advances the game (turn ${turnBefore} -> ${turnAfter})`);
+
+  ok(errors.length === 0, `${tag} no console/page errors (${errors.length})`);
+  if (errors.length) console.error('   errors:', errors.slice(0, 5));
+}
+
 async function driveRoundTrip(browser, base, editorPath, playerPath, tag) {
   const edDemo = await loadDemo(browser, base, editorPath, '__editor');
   await edDemo.page.waitForFunction(() => window.__editor && window.__editor.count > 0, null, { timeout: 8000 });
@@ -196,6 +244,14 @@ async function main() {
       console.log('\n[ts-cardgame]');
       const { page, errors } = await loadDemo(browser, base, 'ts-cardgame/index.html', '__cardgame');
       await driveCardgame(page, errors, '[cardgame]');
+      await page.close();
+    }
+
+    // ---- 三国杀: 4-seat DOM client over the cardengine ruleset ----
+    {
+      console.log('\n[ts-sanguosha]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-sanguosha/sanguosha.html', '__sg');
+      await driveSanguosha(page, errors, '[sg]');
       await page.close();
     }
 

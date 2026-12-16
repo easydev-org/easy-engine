@@ -199,7 +199,7 @@ register('sg:sha', {
         const h = heroEnt(state, action.player);
         if (h.exhausted && !hasUnlimitedSha(state, action.player))
             return 'already acted this turn';
-        if (!action.target || action.target.kind !== 'entity')
+        if (!action.target || action.target.kind === 'none')
             return 'need a target';
         const t = resolveTarget(state, action.target);
         if (!t || !t.tags.has('player'))
@@ -302,7 +302,7 @@ register('sg:duel', {
             return 'not in hand';
         if (!isMyTurn(state, action.player))
             return 'not your turn';
-        if (!action.target || action.target.kind !== 'entity')
+        if (!action.target || action.target.kind === 'none')
             return 'need a target';
         const t = resolveTarget(state, action.target);
         if (!t || !t.tags.has('player') || t.owner === action.player)
