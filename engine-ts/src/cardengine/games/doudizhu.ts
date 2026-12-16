@@ -1,0 +1,120 @@
+// Game 5 — 斗地主 Doudizhu (simplified: 3 players, deal 17/17/17 + 3 bottom; landlord = seat 0 gets bottom).
+// Full 牌型 validation: single/pair/triple/triple+1/bomb/straight. Beat the previous play or pass.
+import type { GameState, PlayerId } from '../core.js';
+import { area, inArea, entity } from '../state.js';
+import { registerGame, type GameModule, type GameView } from './module.js';
+import { buildGame, shuffleIds, cardView } from './lib.js';
+
+const RANKVAL: Record<string, number> = { '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14, '2': 15, '小王': 16, '大王': 17 };
+const RANKS = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2', '小王', '大王'];
+const DEFS: Record<string, { key: string; name: string; kind: string }> = {};
+for (const r of RANKS) DEFS[`r${r}`] = { key: `r${r}`, name: r, kind: 'ddz' };
+
+interface Play { type: string; rank: number; len: number; size: number }
+
+function build(g: GameState) {
+  const shoe = g.shared.shoe!;
+  const copies: Record<string, number> = {}; for (const r of RANKS) copies[r] = 4; copies['小王'] = 1; copies['大王'] = 1;
+  for (const r of RANKS) for (let c = 0; c < copies[r]!; c++) { const id = g.counters.nextId++; g.entities.set(id, { id, def: `r${r}`, name: r, owner: 0, area: 'deck', stats: {}, tags: new Set(), data: { kind: 'ddz', rank: r, v: RANKVAL[r]! }, damage: 0 }); shoe.items.push(id); }
+  shuffleIds(g, shoe.items);
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 17; k++) draw(g, i);
+  // bottom 3 to shared, landlord seat 0 later
+  for (let k = 0; k < 3; k++) { const id = shoe.items.pop()!; g.shared.bottom!.items.push(id); entity(g, id)!.area = 'bottom'; }
+  for (const id of g.shared.bottom!.items) { area(g, 0, 'hand').items.push(id); entity(g, id)!.owner = 0; entity(g, id)!.area = 'hand'; }
+  g.shared.bottom!.items = [];
+  g.flow.actor = 0; g.vars.lastType = 0; g.vars.lastRank = 0; g.vars.lastLen = 0; g.vars.passCount = 0; g.vars.landlord = 0;
+}
+function draw(g: GameState, p: PlayerId) { const id = g.shared.shoe!.items.pop(); if (id === undefined) return; area(g, p, 'hand').items.push(id); entity(g, id)!.area = 'hand'; }
+function handRanks(g: GameState, p: PlayerId): { id: number; rank: string; v: number; suit: string }[] {
+  return inArea(g, p, 'hand').map((e) => ({ id: e.id, rank: String(e.data.rank), v: Number(e.data.v), suit: String(e.data.suit ?? '') }));
+}
+
+/** Classify a set of card values into a 牌型, or null if illegal. */
+export function classify(vals: number[]): Play | null {
+  const n = vals.length; if (n === 0) return null;
+  vals = [...vals].sort((a, b) => a - b);
+  const count = new Map<number, number>(); for (const v of vals) count.set(v, (count.get(v) ?? 0) + 1);
+  const groups = [...count.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const maxCount = groups[0]![1];
+  const ranks = groups.map((x) => x[0]);
+  if (n === 1) return { type: 'single', rank: vals[0]!, len: 1, size: 1 };
+  if (n === 2 && maxCount === 2) return { type: 'pair', rank: ranks[0]!, len: 1, size: 2 };
+  if (n === 3 && maxCount === 3) return { type: 'triple', rank: ranks[0]!, len: 1, size: 3 };
+  if (n === 4 && maxCount === 4) return { type: 'bomb', rank: ranks[0]!, len: 1, size: 4 };
+  if (n === 2 && vals[0] === 16 && vals[1] === 17) return { type: 'rocket', rank: 99, len: 1, size: 2 };
+  // triple + single
+  if (n === 4 && maxCount === 3) return { type: 'triple1', rank: groups[0]![0], len: 1, size: 4 };
+  // triple + pair
+  if (n === 5 && maxCount === 3 && groups[1]?.[1] === 2) return { type: 'triple2', rank: groups[0]![0], len: 1, size: 5 };
+  // straight (>=5 consecutive singles, no 2/小王/大王, all distinct)
+  if (n >= 5 && maxCount === 1 && vals[n - 1]! <= 14 && vals[n - 1]! - vals[0]! === n - 1) return { type: 'straight', rank: vals[n - 1]!, len: n, size: n };
+  // pair straight (>=3 consecutive pairs)
+  if (n >= 6 && n % 2 === 0 && groups.every((x) => x[1] === 2) && groups[groups.length - 1]![0] <= 14 && groups[groups.length - 1]![0] - groups[0]![0] === groups.length - 1) return { type: 'pairstraight', rank: groups[groups.length - 1]![0], len: groups.length, size: n };
+  return null;
+}
+export function beats(play: Play, last: Play): boolean {
+  if (play.type === 'rocket') return true;
+  if (last.type === 'rocket') return false;
+  if (play.type === 'bomb' && last.type !== 'bomb') return true;
+  if (last.type === 'bomb' && play.type !== 'bomb') return false;
+  if (play.type !== last.type || play.len !== last.len) return false;
+  return play.rank > last.rank;
+}
+
+export const doudizhu: GameModule = {
+  id: 'doudizhu', title: '斗地主', minSeats: 3, maxSeats: 3,
+  create(seed) {
+    const cards: Record<string, never> = {}; for (const k of Object.keys(DEFS)) cards[k] = DEFS[k] as never;
+    const g = buildGame({ seed, seats: 3, cards: cards as never, areas: [{ id: 'deck' }, { id: 'hand' }, { id: 'discard' }], shared: ['shoe', 'bottom'], heroStats: () => ({}) });
+    build(g); return g;
+  },
+  view(g, viewer): GameView {
+    const last = (g.vars.lastType ?? 0) > 0 ? `上一手 ${g.vars.lastRank}` : '自由出牌';
+    const seats = g.players.map((p) => ({
+      seat: p.id, name: p.name, alive: true,
+      status: [p.id === 0 ? '地主' : '农民', `剩 ${inArea(g, p.id, 'hand').length}`],
+      handCount: inArea(g, p.id, 'hand').length,
+      hand: viewer === p.id ? inArea(g, p.id, 'hand').map((e) => ({ ...cardView(e as never), note: String(e.data.rank) })) : [],
+    }));
+    const isTurn = viewer !== null && g.flow.actor === viewer && !g.over;
+    return {
+      game: 'doudizhu', title: '斗地主', you: viewer ?? -1, seats,
+      table: g.shared.bottom!.items.map((id) => cardView(entity(g, id) as never)),
+      chips: [last, `连过 ${g.vars.passCount}`],
+      turn: { actor: g.flow.actor ?? null, step: '出牌', round: 1 },
+      prompt: isTurn ? { yours: true, text: `${last} · 出牌或过`, actions: [{ type: 'pass', label: '过' }] } : null,
+      over: g.over ? { winner: g.over.winner as never, text: g.over.winner === 'draw' ? '平局' : `${g.players[g.over.winner as number]?.name} 胜` } : null,
+    };
+  },
+  intent(g, msg, seat) {
+    if (g.over) return 'game over';
+    if (g.flow.actor !== seat) return 'not your turn';
+    const myRanks = handRanks(g, seat);
+    if (msg.type === 'pass') {
+      if ((g.vars.lastType ?? 0) === 0) return 'must play (leading)';
+      const pc = (g.vars.passCount ?? 0) + 1;
+      if (pc >= 2) { g.vars.lastType = 0; g.vars.lastRank = 0; g.vars.lastLen = 0; g.vars.passCount = 0; } else g.vars.passCount = pc;
+      g.flow.actor = (seat + 1) % 3; return undefined;
+    }
+    if (msg.type === 'play') {
+      const uids = (msg.uids as number[]) ?? [];
+      const chosen = myRanks.filter((r) => uids.includes(r.id));
+      if (chosen.length !== uids.length) return 'invalid cards';
+      const play = classify(chosen.map((c) => c.v));
+      if (!play) return '非法牌型';
+      const last: Play = { type: g.vars.lastPlayType as never as string, rank: g.vars.lastRank ?? 0, len: g.vars.lastLen ?? 0, size: 0 };
+      if ((g.vars.lastType ?? 0) > 0) {
+        const lastPlay: Play = { type: String(g.vars.lastPlayType ?? ''), rank: g.vars.lastRank ?? 0, len: g.vars.lastLen ?? 0, size: 0 };
+        if (!beats(play, lastPlay)) return '压不过上一手';
+        void last;
+      }
+      // remove from hand
+      for (const id of uids) { area(g, seat, 'hand').items = area(g, seat, 'hand').items.filter((x) => x !== id); entity(g, id)!.area = 'discard'; g.shared.bottom!.items.push(id); }
+      g.vars.lastType = 1; g.vars.lastPlayType = play.type as never; g.vars.lastRank = play.rank; g.vars.lastLen = play.len; g.vars.passCount = 0;
+      if (inArea(g, seat, 'hand').length === 0) { g.over = { winner: seat }; return undefined; }
+      g.flow.actor = (seat + 1) % 3; return undefined;
+    }
+    return 'unknown';
+  },
+};
+registerGame(doudizhu);
