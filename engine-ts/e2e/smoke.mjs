@@ -786,12 +786,20 @@ async function main() {
         ok(init.room && init.room.room === 'default' && init.room.seat === 0, `card game joined a room (${JSON.stringify(init.room)})`);
         ok(init.state.turn === 'player' && init.state.php === 30 && init.state.hand.length === 4, `card game received authoritative state (turn ${init.state.turn}, hp ${init.state.php}, hand ${init.state.hand.length})`);
         // play a card through the game's own keyboard path -> routed as an intent -> server applies it
-        await page.evaluate(() => { const g = window.__cardgame.g; const c = g.player.hand.find((x) => x.cost <= g.player.mana) || g.player.hand[0]; if (c) g.playMinion(c); });
-        // wait until the server's authoritative state reflects the play (hand shrank or board grew)
-        await page.waitForFunction((h, b, m) => { const s = window.__cardgame.state; return s.hand.length < h || s.pboard > b || s.pmana < m; }, init.state.hand.length, init.state.pboard, init.state.pmana, { timeout: 6000 }).catch(() => {});
+        // Ensure the player has an affordable card: end turns (server grants +mana & draws) until one exists.
+        for (let i = 0; i < 6; i++) {
+          const affordable = await page.evaluate(() => { const g = window.__cardgame.g; return g.turn === 'player' && g.player.hand.some((x) => x.cost <= g.player.mana); });
+          if (affordable) break;
+          await page.evaluate(() => window.__cardgame.g.endTurn());
+          await page.waitForFunction(() => window.__cardgame.g.turn === 'player', null, { timeout: 6000 }).catch(() => {});
+        }
+        const prePlay = await page.evaluate(() => window.__cardgame.state);
+        const played = await page.evaluate(() => { const g = window.__cardgame.g; const c = g.player.hand.find((x) => x.cost <= g.player.mana); if (c) { g.playMinion(c); return c.name; } return null; });
+        // wait until the server's authoritative state reflects the play (hand shrank / board grew / mana spent)
+        await page.waitForFunction((init) => { const s = window.__cardgame.state; return s.hand.length < init.hand.length || s.pboard > init.pboard || s.pmana < init.pmana; }, { hand: prePlay.hand.length, pboard: prePlay.pboard, pmana: prePlay.pmana }, { timeout: 6000 }).catch(() => {});
         const afterPlay = await page.evaluate(() => window.__cardgame.state);
-        ok(afterPlay.hand.length < init.state.hand.length || afterPlay.pmana < init.state.pmana || afterPlay.pboard > init.state.pboard,
-          `card game play routed to server and authoritative state applied (hand ${init.state.hand.length}->${afterPlay.hand.length}, mana ${init.state.pmana}->${afterPlay.pmana}, board ${init.state.pboard}->${afterPlay.pboard})`);
+        ok(played && (afterPlay.hand.length < prePlay.hand.length || afterPlay.pmana < prePlay.pmana || afterPlay.pboard > prePlay.pboard),
+          `card game play routed to server and authoritative state applied (played ${played}, hand ${prePlay.hand.length}->${afterPlay.hand.length}, mana ${prePlay.pmana}->${afterPlay.pmana}, board ${prePlay.pboard}->${afterPlay.pboard})`);
         // end turn through the game -> server resolves AI -> back to player with +mana
         await page.evaluate(() => window.__cardgame.g.endTurn());
         await page.waitForTimeout(350);
