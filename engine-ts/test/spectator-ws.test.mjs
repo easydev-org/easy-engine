@@ -163,3 +163,57 @@ test('reconnect: reserve on drop, reclaim the SAME seat with the token, and get 
     b.ws.close();
   });
 });
+
+
+test('sync?since=N returns only the tail actions (incremental catch-up)', async () => {
+  await withServer(async (port) => {
+    const p = connect(port);
+    await p.open();
+    const room = `since-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
+    p.send({ type: 'join', room });
+    await p.next((m) => m.type === 'joined');
+    p.send({ type: 'end' });                     // seq -> 1
+    await p.next((m) => m.type === 'delta');
+    p.send({ type: 'end' });                     // rejected (not seat 0 now) but harmless
+    // request the tail from since=0 -> all actions; since=1 -> those after the first
+    p.send({ type: 'sync', since: 0 });
+    const all = await p.next((m) => m.type === 'log' && m.since === 0);
+    assert.ok(all.actions.length >= 1, 'since=0 returns the full action list');
+    p.send({ type: 'sync', since: 1 });
+    const tail = await p.next((m) => m.type === 'log' && m.since === 1);
+    assert.equal(tail.actions.length, all.actions.length - 1, 'since=N drops the first N actions');
+    p.ws.close();
+  });
+});
+
+test('seat token persists to the room file and reclaims the seat after a REAL server restart', async () => {
+  const { spawn } = await import('node:child_process');
+  const dir = `/tmp/sg-persist-${Date.now()}`;
+  const room = `persist-${Date.now()}`;
+  const startProc = async () => {
+    const port = 30000 + Math.floor(Math.random() * 9000);
+    const proc = spawn(process.execPath, ['dist/server/ss-server.js'], { env: { ...process.env, PORT: String(port), SG_SNAP_DIR: dir, SG_SNAP_MS: '60000' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    await new Promise((res) => { proc.stdout.on('data', (d) => { if (d.toString().includes('sanguosha server on')) res(undefined); }); setTimeout(res, 3000); });
+    return { proc, port };
+  };
+  const p1 = await startProc();
+  const a = connect(p1.port); await a.open();
+  a.send({ type: 'join', room });
+  const ja = await a.next((m) => m.type === 'joined');
+  const token = ja.token;
+  assert.ok(token);
+  // force a snapshot write, then kill the server (real process restart)
+  a.send({ type: 'end' });
+  await new Promise((r) => setTimeout(r, 200));
+  p1.proc.kill();
+  await new Promise((r) => setTimeout(r, 400));
+
+  const p2 = await startProc();
+  const b = connect(p2.port); await b.open();
+  b.send({ type: 'join', room, token });
+  const jb = await b.next((m) => m.type === 'joined');
+  assert.equal(jb.reconnected, true, 'reclaimed the seat with the persisted token after a real restart');
+  assert.equal(jb.seat, ja.seat);
+  b.ws.close();
+  p2.proc.kill();
+});

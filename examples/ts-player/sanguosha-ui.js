@@ -191,14 +191,31 @@ function startOnline(url, room) {
     let localSeq = -1;
     let syncing = false; // debounce: only one outstanding sync request at a time
     let sgmod;
-    const rebuildFromLog = async (log) => {
-        sgmod = sgmod ?? await import('./cardengine/sanguosha.js');
-        const acts = log.actions ?? [];
-        local = sgmod.playReplay(log);
-        localSeq = acts.length; // server seq increments once per accepted action, so count == seq
-        if (local) {
-            view = sgmod.viewOf(local, spectating ? null : mySeat);
-            render();
+    const onLog = async (frame) => {
+        try {
+            sgmod = sgmod ?? await import('./cardengine/sanguosha.js');
+            const f = frame;
+            const since = f.since ?? 0;
+            const tail = f.actions ?? [];
+            if (since > 0 && local) {
+                for (const { seat, action } of tail)
+                    sgmod.applyReplayAction(local, seat, action);
+            }
+            else {
+                local = sgmod.playReplay(frame);
+            }
+            if (typeof f.seq === 'number')
+                localSeq = f.seq;
+            else
+                localSeq += tail.length;
+            if (local) {
+                view = sgmod.viewOf(local, spectating ? null : mySeat);
+                render();
+            }
+        }
+        catch (e) {
+            log('重建失败：' + String(e));
+            console.error('onLog', e);
         }
     };
     net = new NetClient(url, {
@@ -225,14 +242,14 @@ function startOnline(url, room) {
                 // delta mode: pull the authoritative replay log and rebuild locally
                 if (useDelta) {
                     syncing = true;
-                    net.send({ type: 'sync' });
+                    net.send({ type: 'sync', since: Math.max(0, localSeq) });
                 }
                 return;
             }
             if (st.type === 'log') {
                 syncing = false;
-                log('收到回放日志，重建本地…');
-                void rebuildFromLog(s);
+                log('同步中…');
+                void onLog(s);
                 return;
             }
             if (st.type === 'delta') {
@@ -245,10 +262,10 @@ function startOnline(url, room) {
                     if (d.seq !== localSeq + 1) {
                         if (!syncing) {
                             syncing = true;
-                            net.send({ type: 'sync' });
+                            net.send({ type: 'sync', since: Math.max(0, localSeq) });
                         }
                         return;
-                    } // gap -> resync
+                    } // gap -> incremental resync
                 }
                 sgmod.applyReplayAction(local, d.seat, d.action);
                 if (d.seq !== undefined)
@@ -268,17 +285,17 @@ function startOnline(url, room) {
                     if (!local || !sgmod) {
                         if (!syncing) {
                             syncing = true;
-                            net.send({ type: 'sync' });
+                            net.send({ type: 'sync', since: 0 });
                         }
                         return;
                     }
                     if (sseq > localSeq + 1) {
                         if (!syncing) {
                             syncing = true;
-                            net.send({ type: 'sync' });
+                            net.send({ type: 'sync', since: Math.max(0, localSeq) });
                         }
                         return;
-                    } // missed 2+ -> resync
+                    } // missed 2+ -> incremental resync
                     view = sgmod.viewOf(local, spectating ? null : mySeat);
                     render();
                     return;

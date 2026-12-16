@@ -80,6 +80,11 @@ export function createSGMatch(opts = {}) {
         snap(seat) { return { type: 'state', seq, ...(seat === null ? spectatorView(g) : viewOf(g, seat)) }; },
         /** the replay log (seed + actions) — lets a client rebuild locally, or a reconnecting client catch up */
         get log() { return replay; },
+        /** actions after `since` (for incremental catch-up); clamps to a valid range */
+        since(since) {
+            const n = Math.max(0, Math.min(Number.isFinite(since) ? since : 0, replay.actions.length));
+            return { type: 'log', kind: replay.kind, version: replay.version, seed: replay.seed, ...(replay.base ? { base: replay.base } : {}), since: n, seq, actions: replay.actions.slice(n) };
+        },
         get seq() { return seq; },
         takeLastAction() { const a = lastAction; lastAction = undefined; return a; },
         /** serialize the match (game state + replay log) for disk persistence */
@@ -100,8 +105,18 @@ export function matchFromJSON(data) {
     return m;
 }
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
+/** how long a persisted seat token stays reclaimable (survives restart); default 60 min */
+const TOKEN_TTL_MS = Number(process.env.SG_TOKEN_TTL_MS) || 60 * 60 * 1000;
 const rooms = new Map();
 const occupants = (r) => r.seats.filter(Boolean).length;
+function saveRoom(r) {
+    try {
+        fs.mkdirSync(SNAP_DIR, { recursive: true });
+        const base = r.match.toJSON();
+        fs.writeFileSync(snapPath(r.name), JSON.stringify({ ...base, tokens: r.tokens, tokenUntil: r.tokenUntil, reserved: r.reserved }));
+    }
+    catch { /* ignore */ }
+}
 function broadcast(room, action) {
     // delta frame (small): the accepted action + the new seq. Delta-mode clients apply it locally.
     const delta = action ? JSON.stringify({ type: 'delta', seq: room.match.seq, seat: action.seat, action: action.action }) : undefined;
@@ -129,6 +144,7 @@ function broadcast(room, action) {
         }
         catch { /* ignore */ }
     }
+    saveRoom(room);
 }
 export function startServer(port = Number(process.env.PORT) || 8094) {
     const server = http.createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('sanguosha server\n'); });
@@ -153,13 +169,25 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                 if (!r) {
                     // try to restore the room from a disk snapshot (survives server restarts)
                     let match = createSGMatch();
+                    let tokens = new Array(NUM_SEATS).fill(undefined);
+                    let tokenUntil = new Array(NUM_SEATS).fill(0);
+                    let reserved = new Array(NUM_SEATS).fill(undefined);
                     try {
                         const file = snapPath(name);
-                        if (fs.existsSync(file))
-                            match = matchFromJSON(JSON.parse(fs.readFileSync(file, 'utf8')));
+                        if (fs.existsSync(file)) {
+                            const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+                            if (data.state && data.replay)
+                                match = matchFromJSON({ state: data.state, replay: data.replay });
+                            if (Array.isArray(data.tokens))
+                                tokens = data.tokens.slice(0, NUM_SEATS);
+                            if (Array.isArray(data.reserved))
+                                reserved = data.reserved.slice(0, NUM_SEATS);
+                            if (Array.isArray(data.tokenUntil))
+                                tokenUntil = data.tokenUntil.slice(0, NUM_SEATS);
+                        }
                     }
                     catch { /* corrupt snapshot -> fresh match */ }
-                    r = { name, match, seats: new Array(NUM_SEATS).fill(undefined), reserved: new Array(NUM_SEATS).fill(undefined), spectators: new Set() };
+                    r = { name, match, tokens, tokenUntil, seats: new Array(NUM_SEATS).fill(undefined), reserved, spectators: new Set() };
                     rooms.set(name, r);
                 }
                 const now = Date.now();
@@ -167,6 +195,13 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                     const rv = r.reserved[i];
                     if (rv && rv.until < now)
                         r.reserved[i] = undefined;
+                }
+                for (let i = 0; i < NUM_SEATS; i++) {
+                    const tu = r.tokenUntil[i] ?? 0;
+                    if (tu && tu < now) {
+                        r.tokens[i] = undefined;
+                        r.tokenUntil[i] = 0;
+                    }
                 }
                 // SPECTATOR: join read-only, take no seat, receive masked views
                 if (msg.type === 'spectate') {
@@ -178,16 +213,21 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                         sock.send(JSON.stringify(room.match.snap(null)));
                     }
                     catch { /* ignore */ }
+                    saveRoom(r);
                     return;
                 }
-                // reconnect: reclaim a reserved seat by token
+                // reconnect: reclaim a seat by token — either an active reservation (recent drop) OR the
+                // persistent owner token (survives a server restart). The seat must be empty.
                 if (msg.token) {
                     for (let i = 0; i < NUM_SEATS; i++) {
-                        if (r.reserved[i]?.token === msg.token && r.seats[i] === undefined) {
+                        const ownsSeat = r.reserved[i]?.token === msg.token || r.tokens[i] === msg.token;
+                        if (ownsSeat && r.seats[i] === undefined) {
                             seat = i;
                             r.seats[i] = sock;
-                            const tok = r.reserved[i].token;
+                            const tok = msg.token;
                             seatToken.set(sock, tok);
+                            r.tokens[seat] = tok;
+                            r.tokenUntil[seat] = Date.now() + TOKEN_TTL_MS;
                             r.reserved[i] = undefined;
                             room = r;
                             sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token: tok, reconnected: true, seq: r.match.seq }));
@@ -196,6 +236,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                             }
                             catch { /* ignore */ }
                             broadcast(r);
+                            saveRoom(r);
                             return;
                         }
                     }
@@ -214,6 +255,8 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                 seat = free;
                 const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
                 seatToken.set(sock, token);
+                r.tokens[seat] = token;
+                r.tokenUntil[seat] = Date.now() + TOKEN_TTL_MS;
                 r.seats[seat] = sock;
                 room = r;
                 sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token, seq: r.match.seq }));
@@ -222,6 +265,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                 }
                 catch { /* ignore */ }
                 broadcast(r);
+                saveRoom(r);
                 return;
             }
             if (!room) {
@@ -231,8 +275,9 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
             // SYNC: send the authoritative replay log so a client can rebuild the whole game locally
             // (delta transport). Works for players and spectators; read-only.
             if (msg.type === 'sync') {
+                const since = typeof msg.since === 'number' ? msg.since : 0;
                 try {
-                    sock.send(JSON.stringify({ type: 'log', ...room.match.log }));
+                    sock.send(JSON.stringify(room.match.since(since)));
                 }
                 catch { /* ignore */ }
                 return;
@@ -256,8 +301,13 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
             }
             room.seats[seat] = undefined;
             room.reserved[seat] = { token: seatToken.get(sock) ?? Math.random().toString(36).slice(2), until: Date.now() + GRACE_MS };
+            try {
+                saveRoom(room);
+            }
+            catch { /* ignore */ }
             setTimeout(() => {
-                if (occupants(room) === 0 && room.spectators.size === 0 && room.reserved.every((rv) => !rv || rv.until < Date.now()))
+                const noLiveToken = room.tokens.every((t, i) => !t || !room.tokenUntil[i] || room.tokenUntil[i] < Date.now());
+                if (occupants(room) === 0 && room.spectators.size === 0 && noLiveToken && room.reserved.every((rv) => !rv || rv.until < Date.now()))
                     rooms.delete(room.name);
             }, GRACE_MS + 50);
         });
@@ -270,7 +320,8 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         }
         catch { /* ignore */ }
         for (const r of rooms.values()) {
-            if (occupants(r) === 0 && r.spectators.size === 0 && r.reserved.every((rv) => !rv || rv.until < Date.now())) {
+            const noLiveToken = r.tokens.every((t, i) => !t || !r.tokenUntil[i] || r.tokenUntil[i] < Date.now());
+            if (occupants(r) === 0 && r.spectators.size === 0 && noLiveToken && r.reserved.every((rv) => !rv || rv.until < Date.now())) {
                 try {
                     fs.unlinkSync(snapPath(r.name));
                 }
@@ -279,7 +330,8 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                 continue;
             }
             try {
-                fs.writeFileSync(snapPath(r.name), JSON.stringify(r.match.toJSON()));
+                const base = r.match.toJSON();
+                fs.writeFileSync(snapPath(r.name), JSON.stringify({ ...base, tokens: r.tokens, tokenUntil: r.tokenUntil, reserved: r.reserved }));
             }
             catch { /* ignore */ }
         }

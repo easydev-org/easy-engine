@@ -70,6 +70,11 @@ export function createSGMatch(opts: SGOpts = {}) {
     snap(seat: PlayerId | null) { return { type: 'state', seq, ...(seat === null ? spectatorView(g) : viewOf(g, seat)) }; },
     /** the replay log (seed + actions) — lets a client rebuild locally, or a reconnecting client catch up */
     get log() { return replay; },
+    /** actions after `since` (for incremental catch-up); clamps to a valid range */
+    since(since: number) {
+      const n = Math.max(0, Math.min(Number.isFinite(since) ? since : 0, replay.actions.length));
+      return { type: 'log' as const, kind: replay.kind, version: replay.version, seed: replay.seed, ...(replay.base ? { base: replay.base } : {}), since: n, seq, actions: replay.actions.slice(n) };
+    },
     get seq() { return seq; },
     takeLastAction() { const a = lastAction; lastAction = undefined; return a; },
     /** serialize the match (game state + replay log) for disk persistence */
@@ -96,13 +101,28 @@ interface Reservation { token: string; until: number; }
 interface Room {
   name: string; match: SGMatch;
   seats: (WebSocket | undefined)[];
+  /** persistent OWNER token per seat — survives a server restart (persisted with the room) so a
+   *  reconnecting client reclaims its seat even after the process restarts. */
+  tokens: (string | undefined)[];
+  /** expiry (epoch ms) of each persistent token, so abandoned rooms are eventually GC'd */
+  tokenUntil: number[];
   reserved: (Reservation | undefined)[];
   /** read-only watchers (not seats; never receive private hands) */
   spectators: Set<WebSocket>;
 }
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
+/** how long a persisted seat token stays reclaimable (survives restart); default 60 min */
+const TOKEN_TTL_MS = Number(process.env.SG_TOKEN_TTL_MS) || 60 * 60 * 1000;
 const rooms = new Map<string, Room>();
 const occupants = (r: Room) => r.seats.filter(Boolean).length;
+
+function saveRoom(r: Room) {
+  try {
+    fs.mkdirSync(SNAP_DIR, { recursive: true });
+    const base = r.match.toJSON();
+    fs.writeFileSync(snapPath(r.name), JSON.stringify({ ...base, tokens: r.tokens, tokenUntil: r.tokenUntil, reserved: r.reserved }));
+  } catch { /* ignore */ }
+}
 
 function broadcast(room: Room, action?: { seat: PlayerId; action: Action | { type: 'end' } | { type: 'pass' } }) {
   // delta frame (small): the accepted action + the new seq. Delta-mode clients apply it locally.
@@ -114,6 +134,7 @@ function broadcast(room: Room, action?: { seat: PlayerId; action: Action | { typ
   }
   const spec = JSON.stringify(room.match.snap(null));
   for (const w of room.spectators) { try { w.send(spec); if (delta) w.send(delta); } catch { /* ignore */ } }
+  saveRoom(room);
 }
 
 export function startServer(port = Number(process.env.PORT) || 8094) {
@@ -134,30 +155,44 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         if (!r) {
           // try to restore the room from a disk snapshot (survives server restarts)
           let match = createSGMatch();
+          let tokens: (string | undefined)[] = new Array(NUM_SEATS).fill(undefined);
+          let tokenUntil: number[] = new Array(NUM_SEATS).fill(0);
+          let reserved: (Reservation | undefined)[] = new Array(NUM_SEATS).fill(undefined);
           try {
             const file = snapPath(name);
-            if (fs.existsSync(file)) match = matchFromJSON(JSON.parse(fs.readFileSync(file, 'utf8')));
+            if (fs.existsSync(file)) {
+              const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { state?: SerializedGame; replay?: SGReplayFile; tokens?: (string | undefined)[]; tokenUntil?: number[]; reserved?: (Reservation | undefined)[] };
+              if (data.state && data.replay) match = matchFromJSON({ state: data.state, replay: data.replay });
+              if (Array.isArray(data.tokens)) tokens = data.tokens.slice(0, NUM_SEATS);
+              if (Array.isArray(data.reserved)) reserved = data.reserved.slice(0, NUM_SEATS);
+              if (Array.isArray(data.tokenUntil)) tokenUntil = data.tokenUntil.slice(0, NUM_SEATS);
+            }
           } catch { /* corrupt snapshot -> fresh match */ }
-          r = { name, match, seats: new Array(NUM_SEATS).fill(undefined), reserved: new Array(NUM_SEATS).fill(undefined), spectators: new Set() };
+          r = { name, match, tokens, tokenUntil, seats: new Array(NUM_SEATS).fill(undefined), reserved, spectators: new Set() };
           rooms.set(name, r);
         }
         const now = Date.now();
         for (let i = 0; i < NUM_SEATS; i++) { const rv = r.reserved[i]; if (rv && rv.until < now) r.reserved[i] = undefined; }
+        for (let i = 0; i < NUM_SEATS; i++) { const tu = r.tokenUntil[i] ?? 0; if (tu && tu < now) { r.tokens[i] = undefined; r.tokenUntil[i] = 0; } }
         // SPECTATOR: join read-only, take no seat, receive masked views
         if (msg.type === 'spectate') {
           spectating = true; room = r; r.spectators.add(sock);
           sock.send(JSON.stringify({ type: 'joined', room: name, spectator: true }));
           try { sock.send(JSON.stringify(room.match.snap(null))); } catch { /* ignore */ }
+          saveRoom(r);
           return;
         }
-        // reconnect: reclaim a reserved seat by token
+        // reconnect: reclaim a seat by token — either an active reservation (recent drop) OR the
+        // persistent owner token (survives a server restart). The seat must be empty.
         if (msg.token) {
           for (let i = 0 as PlayerId; i < NUM_SEATS; i++) {
-            if (r.reserved[i]?.token === msg.token && r.seats[i] === undefined) {
-              seat = i; r.seats[i] = sock; const tok = r.reserved[i]!.token; seatToken.set(sock, tok); r.reserved[i] = undefined; room = r;
+            const ownsSeat = r.reserved[i]?.token === msg.token || r.tokens[i] === msg.token;
+            if (ownsSeat && r.seats[i] === undefined) {
+              seat = i; r.seats[i] = sock; const tok = msg.token; seatToken.set(sock, tok);
+              r.tokens[seat] = tok; r.tokenUntil[seat] = Date.now() + TOKEN_TTL_MS; r.reserved[i] = undefined; room = r;
               sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token: tok, reconnected: true, seq: r.match.seq }));
               try { sock.send(JSON.stringify(r.match.snap(seat))); } catch { /* ignore */ }
-              broadcast(r); return;
+              broadcast(r); saveRoom(r); return;
             }
           }
         }
@@ -167,16 +202,17 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         if (free === undefined) { sock.send(JSON.stringify({ type: 'error', reason: 'room full' })); return; }
         seat = free;
         const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
-        seatToken.set(sock, token); r.seats[seat] = sock; room = r;
+        seatToken.set(sock, token); r.tokens[seat] = token; r.tokenUntil[seat] = Date.now() + TOKEN_TTL_MS; r.seats[seat] = sock; room = r;
         sock.send(JSON.stringify({ type: 'joined', room: name, seat, seats: occupants(r), token, seq: r.match.seq }));
         try { sock.send(JSON.stringify(r.match.snap(seat))); } catch { /* ignore */ }
-        broadcast(r); return;
+        broadcast(r); saveRoom(r); return;
       }
       if (!room) { sock.send(JSON.stringify({ type: 'error', reason: 'join a room first' })); return; }
       // SYNC: send the authoritative replay log so a client can rebuild the whole game locally
       // (delta transport). Works for players and spectators; read-only.
       if (msg.type === 'sync') {
-        try { sock.send(JSON.stringify({ type: 'log', ...room.match.log })); } catch { /* ignore */ }
+        const since = typeof (msg as { since?: number }).since === 'number' ? (msg as { since: number }).since : 0;
+        try { sock.send(JSON.stringify(room.match.since(since))); } catch { /* ignore */ }
         return;
       }
       if (spectating) { sock.send(JSON.stringify({ type: 'error', reason: 'spectators cannot act' })); return; }
@@ -191,8 +227,10 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
       if (spectating) { room.spectators.delete(sock); return; }
       room.seats[seat] = undefined;
       room.reserved[seat] = { token: seatToken.get(sock) ?? Math.random().toString(36).slice(2), until: Date.now() + GRACE_MS };
+      try { saveRoom(room); } catch { /* ignore */ }
       setTimeout(() => {
-        if (occupants(room!) === 0 && room!.spectators.size === 0 && room!.reserved.every((rv) => !rv || rv.until < Date.now())) rooms.delete(room!.name);
+        const noLiveToken = room!.tokens.every((t, i) => !t || !room!.tokenUntil[i] || room!.tokenUntil[i]! < Date.now());
+        if (occupants(room!) === 0 && room!.spectators.size === 0 && noLiveToken && room!.reserved.every((rv) => !rv || rv.until < Date.now())) rooms.delete(room!.name);
       }, GRACE_MS + 50);
     });
   });
@@ -202,12 +240,16 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
   const saveAll = () => {
     try { fs.mkdirSync(SNAP_DIR, { recursive: true }); } catch { /* ignore */ }
     for (const r of rooms.values()) {
-      if (occupants(r) === 0 && r.spectators.size === 0 && r.reserved.every((rv) => !rv || rv.until < Date.now())) {
+      const noLiveToken = r.tokens.every((t, i) => !t || !r.tokenUntil[i] || r.tokenUntil[i]! < Date.now());
+      if (occupants(r) === 0 && r.spectators.size === 0 && noLiveToken && r.reserved.every((rv) => !rv || rv.until < Date.now())) {
         try { fs.unlinkSync(snapPath(r.name)); } catch { /* ignore */ }
         rooms.delete(r.name);
         continue;
       }
-      try { fs.writeFileSync(snapPath(r.name), JSON.stringify(r.match.toJSON())); } catch { /* ignore */ }
+      try {
+        const base = r.match.toJSON();
+        fs.writeFileSync(snapPath(r.name), JSON.stringify({ ...base, tokens: r.tokens, tokenUntil: r.tokenUntil, reserved: r.reserved }));
+      } catch { /* ignore */ }
     }
   };
   const timer = setInterval(saveAll, Number(process.env.SG_SNAP_MS) || 5000);

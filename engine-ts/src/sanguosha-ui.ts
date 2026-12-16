@@ -204,12 +204,20 @@ function startOnline(url: string, room: string) {
   let syncing = false; // debounce: only one outstanding sync request at a time
   let sgmod: typeof import('./cardengine/sanguosha.js') | undefined;
 
-  const rebuildFromLog = async (log: unknown) => {
-    sgmod = sgmod ?? await import('./cardengine/sanguosha.js');
-    const acts = (log as { actions?: unknown[] }).actions ?? [];
-    local = sgmod.playReplay(log as never);
-    localSeq = acts.length; // server seq increments once per accepted action, so count == seq
-    if (local) { view = sgmod.viewOf(local, spectating ? null : mySeat); render(); }
+  const onLog = async (frame: unknown) => {
+    try {
+      sgmod = sgmod ?? await import('./cardengine/sanguosha.js');
+      const f = frame as { since?: number; seq?: number; actions?: { seat: number; action: { type: string } }[] };
+      const since = f.since ?? 0;
+      const tail = f.actions ?? [];
+      if (since > 0 && local) {
+        for (const { seat, action } of tail) sgmod.applyReplayAction(local, seat, action as never);
+      } else {
+        local = sgmod.playReplay(frame as never);
+      }
+      if (typeof f.seq === 'number') localSeq = f.seq; else localSeq += tail.length;
+      if (local) { view = sgmod.viewOf(local, spectating ? null : mySeat); render(); }
+    } catch (e) { log('重建失败：' + String(e)); console.error('onLog', e); }
   };
 
   net = new NetClient(url, {
@@ -225,16 +233,16 @@ function startOnline(url: string, room: string) {
         if (typeof j.seat === 'number') mySeat = j.seat;
         if (j.token) { try { localStorage.setItem(tokenKey, j.token); } catch { /* ignore */ } }
         // delta mode: pull the authoritative replay log and rebuild locally
-        if (useDelta) { syncing = true; net!.send({ type: 'sync' }); }
+        if (useDelta) { syncing = true; net!.send({ type: 'sync', since: Math.max(0, localSeq) }); }
         return;
       }
-      if (st.type === 'log') { syncing = false; log('收到回放日志，重建本地…'); void rebuildFromLog(s); return; }
+      if (st.type === 'log') { syncing = false; log('同步中…'); void onLog(s); return; }
       if (st.type === 'delta') {
         if (!useDelta || !local || !sgmod) return; // snapshot mode ignores deltas
         const d = s as { seq?: number; seat: number; action: { type: string } };
         if (d.seq !== undefined && localSeq >= 0) {
           if (d.seq <= localSeq) return;                 // already applied (out of order / replay)
-          if (d.seq !== localSeq + 1) { if (!syncing) { syncing = true; net!.send({ type: 'sync' }); } return; } // gap -> resync
+          if (d.seq !== localSeq + 1) { if (!syncing) { syncing = true; net!.send({ type: 'sync', since: Math.max(0, localSeq) }); } return; } // gap -> incremental resync
         }
         sgmod.applyReplayAction(local, d.seat, d.action as never);
         if (d.seq !== undefined) localSeq = d.seq;
@@ -249,8 +257,8 @@ function startOnline(url: string, room: string) {
           // A snapshot in delta mode is only an authoritative CHECKPOINT. Render from the local engine
           // (deltas keep it current); only resync from the log if the checkpoint is genuinely ahead.
           const sseq = (s as { seq?: number }).seq ?? -1;
-          if (!local || !sgmod) { if (!syncing) { syncing = true; net!.send({ type: 'sync' }); } return; }
-          if (sseq > localSeq + 1) { if (!syncing) { syncing = true; net!.send({ type: 'sync' }); } return; } // missed 2+ -> resync
+          if (!local || !sgmod) { if (!syncing) { syncing = true; net!.send({ type: 'sync', since: 0 }); } return; }
+          if (sseq > localSeq + 1) { if (!syncing) { syncing = true; net!.send({ type: 'sync', since: Math.max(0, localSeq) }); } return; } // missed 2+ -> incremental resync
           view = sgmod.viewOf(local, spectating ? null : mySeat); render(); return;
         }
         view = s as unknown as View; render();
