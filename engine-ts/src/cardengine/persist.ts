@@ -51,7 +51,7 @@ export interface SerializedEntity {
 export interface SerializedGame {
   version: 1; kind: 'cardengine-snapshot'; schemaVersion: number;
   counters: GameState['counters'];
-  players: { id: number; name: string; hero: EntityId; mana: number; maxMana: number; areas: Record<string, SerArea>; vars: Record<string, number> }[];
+  players: { id: number; name: string; hero: EntityId; resources: Record<string, { cur: number; max: number }>; areas: Record<string, SerArea>; vars: Record<string, number> }[];
   entities: SerializedEntity[];
   cards: GameState['cards']; areaDefs: GameState['areaDefs']; shared: Record<string, SerArea>;
   vars: Record<string, number>; statDefs: GameState['statDefs']; phases: string[];
@@ -91,7 +91,7 @@ export function snapshot(state: GameState): SerializedGame {
     version: 1, kind: 'cardengine-snapshot', schemaVersion: SNAPSHOT_SCHEMA_VERSION,
     counters: { ...state.counters },
     players: state.players.map((p) => ({
-      id: p.id, name: p.name, hero: p.hero, mana: p.mana, maxMana: p.maxMana,
+      id: p.id, name: p.name, hero: p.hero, resources: JSON.parse(JSON.stringify(p.resources)),
       areas: mapAreas(p.areas), vars: { ...p.vars },
     })),
     entities, cards: state.cards, areaDefs: state.areaDefs,
@@ -123,7 +123,7 @@ export function restore(snap: SerializedGame): GameState {
   const state: GameState = {
     version: 1, counters: { ...snap.counters },
     players: snap.players.map((p) => ({
-      id: p.id, name: p.name, hero: p.hero, mana: p.mana, maxMana: p.maxMana,
+      id: p.id, name: p.name, hero: p.hero, resources: JSON.parse(JSON.stringify(p.resources)),
       areas: mapAreas(p.areas),
       vars: { ...p.vars },
     })),
@@ -195,7 +195,8 @@ export function statesEqual(a: GameState, b: GameState): boolean {
   if (a.players.length !== b.players.length) return false;
   for (let i = 0; i < a.players.length; i++) {
     const pa = a.players[i]!, pb = b.players[i]!;
-    if (pa.hero !== pb.hero || pa.mana !== pb.mana || pa.maxMana !== pb.maxMana) return false;
+    if (pa.hero !== pb.hero) return false;
+    if (JSON.stringify(pa.resources) !== JSON.stringify(pb.resources)) return false;
     if (JSON.stringify(pa.vars) !== JSON.stringify(pb.vars)) return false;
     for (const k of new Set([...Object.keys(pa.areas), ...Object.keys(pb.areas)])) {
       if (JSON.stringify(pa.areas[k]?.items ?? []) !== JSON.stringify(pb.areas[k]?.items ?? [])) return false;

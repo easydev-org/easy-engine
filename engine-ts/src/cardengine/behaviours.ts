@@ -9,7 +9,7 @@
 import {
   type GameState, type Action, type ActionResult, type Effect, type Entity,
 } from './core.js';
-import { areaHasRoom, resolveTarget } from './state.js';
+import { areaHasRoom, resolveTarget, resource } from './state.js';
 import { stat, statByRole } from './resolution.js';
 import { register } from './effects.js';
 
@@ -28,12 +28,13 @@ function destinationFor(e: Entity): string | undefined {
 
 function playEffects(state: GameState, c: Entity, action: Action): { ok: true; effects: Effect[] } | { ok: false; reason: string } {
   const cost = stat(state, c, statByRole(state, 'cost') ?? 'cost');
-  if (state.players[action.player]!.mana < cost) return { ok: false, reason: 'not enough mana' };
+  const pool = resource(state, action.player, 'mana');
+  if (pool.cur < cost) return { ok: false, reason: 'not enough mana' };
   const dest = destinationFor(c);
   if (!dest) return { ok: false, reason: 'cannot play this card' };
   if ((dest === 'board' || dest === 'weapon') && !areaHasRoom(state, action.player, dest)) return { ok: false, reason: `${dest} full` };
   const fx: Effect[] = [
-    { kind: 'spendMana', player: action.player, n: cost },
+    { kind: 'spendResource', player: action.player, key: 'mana', n: cost },
     { kind: 'move', id: c.id, to: dest, at: 'end' },
   ];
   if (dest === 'board' || dest === 'weapon') fx.push({ kind: 'setExhausted', id: c.id, value: true });
@@ -79,9 +80,9 @@ register('heroPower', {
   can: (_s, actor) => actor.area === 'hero' ? (actor.exhausted ? 'already used' : true) : 'not a hero',
   run: (state, actor, action): ActionResult => {
     const cost = stat(state, actor, statByRole(state, 'cost') ?? 'cost');
-    if (state.players[action.player]!.mana < cost) return { ok: false, reason: 'not enough mana' };
+    if (resource(state, action.player, 'mana').cur < cost) return { ok: false, reason: 'not enough mana' };
     const fx: Effect[] = [
-      { kind: 'spendMana', player: action.player, n: cost },
+      { kind: 'spendResource', player: action.player, key: 'mana', n: cost },
       { kind: 'setExhausted', id: actor.id, value: true },
     ];
     if (actor.data.dmg !== undefined && action.target) fx.push({ kind: 'damage', target: action.target, amount: Number(actor.data.dmg) });

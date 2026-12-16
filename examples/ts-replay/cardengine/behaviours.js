@@ -1,4 +1,4 @@
-import { areaHasRoom, resolveTarget } from './state.js';
+import { areaHasRoom, resolveTarget, resource } from './state.js';
 import { stat, statByRole } from './resolution.js';
 import { register } from './effects.js';
 const kind = (e) => String(e.data.kind ?? '');
@@ -14,7 +14,8 @@ function destinationFor(e) {
 }
 function playEffects(state, c, action) {
     const cost = stat(state, c, statByRole(state, 'cost') ?? 'cost');
-    if (state.players[action.player].mana < cost)
+    const pool = resource(state, action.player, 'mana');
+    if (pool.cur < cost)
         return { ok: false, reason: 'not enough mana' };
     const dest = destinationFor(c);
     if (!dest)
@@ -22,7 +23,7 @@ function playEffects(state, c, action) {
     if ((dest === 'board' || dest === 'weapon') && !areaHasRoom(state, action.player, dest))
         return { ok: false, reason: `${dest} full` };
     const fx = [
-        { kind: 'spendMana', player: action.player, n: cost },
+        { kind: 'spendResource', player: action.player, key: 'mana', n: cost },
         { kind: 'move', id: c.id, to: dest, at: 'end' },
     ];
     if (dest === 'board' || dest === 'weapon')
@@ -71,10 +72,10 @@ register('heroPower', {
     can: (_s, actor) => actor.area === 'hero' ? (actor.exhausted ? 'already used' : true) : 'not a hero',
     run: (state, actor, action) => {
         const cost = stat(state, actor, statByRole(state, 'cost') ?? 'cost');
-        if (state.players[action.player].mana < cost)
+        if (resource(state, action.player, 'mana').cur < cost)
             return { ok: false, reason: 'not enough mana' };
         const fx = [
-            { kind: 'spendMana', player: action.player, n: cost },
+            { kind: 'spendResource', player: action.player, key: 'mana', n: cost },
             { kind: 'setExhausted', id: actor.id, value: true },
         ];
         if (actor.data.dmg !== undefined && action.target)

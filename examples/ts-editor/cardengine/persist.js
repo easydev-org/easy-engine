@@ -39,7 +39,7 @@ export function snapshot(state) {
         version: 1, kind: 'cardengine-snapshot', schemaVersion: SNAPSHOT_SCHEMA_VERSION,
         counters: { ...state.counters },
         players: state.players.map((p) => ({
-            id: p.id, name: p.name, hero: p.hero, mana: p.mana, maxMana: p.maxMana,
+            id: p.id, name: p.name, hero: p.hero, resources: JSON.parse(JSON.stringify(p.resources)),
             areas: mapAreas(p.areas), vars: { ...p.vars },
         })),
         entities, cards: state.cards, areaDefs: state.areaDefs,
@@ -71,7 +71,7 @@ export function restore(snap) {
     const state = {
         version: 1, counters: { ...snap.counters },
         players: snap.players.map((p) => ({
-            id: p.id, name: p.name, hero: p.hero, mana: p.mana, maxMana: p.maxMana,
+            id: p.id, name: p.name, hero: p.hero, resources: JSON.parse(JSON.stringify(p.resources)),
             areas: mapAreas(p.areas),
             vars: { ...p.vars },
         })),
@@ -149,7 +149,9 @@ export function statesEqual(a, b) {
         return false;
     for (let i = 0; i < a.players.length; i++) {
         const pa = a.players[i], pb = b.players[i];
-        if (pa.hero !== pb.hero || pa.mana !== pb.mana || pa.maxMana !== pb.maxMana)
+        if (pa.hero !== pb.hero)
+            return false;
+        if (JSON.stringify(pa.resources) !== JSON.stringify(pb.resources))
             return false;
         if (JSON.stringify(pa.vars) !== JSON.stringify(pb.vars))
             return false;

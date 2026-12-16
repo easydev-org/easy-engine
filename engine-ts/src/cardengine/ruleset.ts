@@ -1,7 +1,7 @@
 // A ready-to-use Hearthstone-like ruleset: areas, a pluggable stat table, a card library, turn logic.
 // Shows how the engine composes: stats/areas are declared as DATA (change them for a different game).
 import { type CardDef, type GameState, type PlayerId, type AreaDef, type StatDef } from './core.js';
-import { newGame as baseNewGame, inArea } from './state.js';
+import { newGame as baseNewGame, inArea, resource } from './state.js';
 import { perform, applyEffects, register } from './effects.js';
 
 /** Default areas for a Hearthstone-like game. Limits are DATA — change or add areas freely. */
@@ -91,8 +91,9 @@ export function createGame(opts: CreateGameOpts = {}): GameState {
 export function beginTurn(state: GameState, p: PlayerId) {
   state.turn = { active: p, number: state.turn.number, phase: state.phases[0] ?? 'main' };
   const pl = state.players[p]!;
-  pl.maxMana = Math.min(10, pl.maxMana + 1);
-  pl.mana = pl.maxMana;
+  const mana = resource(state, p, 'mana');
+  mana.max = Math.min(10, mana.max + 1);
+  mana.cur = mana.max;
   for (const m of inArea(state, p, 'board')) m.exhausted = false;
   const h = state.entities.get(state.players[p]!.hero);
   if (h) h.exhausted = false;

@@ -123,15 +123,20 @@ export interface DeathInterceptor {
   intercept: (state: GameState, victim: Entity, self: Entity) => Effect[] | undefined;
 }
 
-/** A player: id, name, hero entity, mana, and their areas. */
+/** A spendable resource with a current value and an optional cap (mana, energy, rage, ammo, …). Games
+ *  may declare ANY number of them; there is no privileged "mana". */
+export interface Resource { cur: number; max: number }
+
+/** A player: id, name, hero entity, resources, and their areas. */
 export interface Player {
   id: PlayerId;
   name: string;
   hero: EntityId;
-  mana: number;
-  maxMana: number;
+  /** spendable resources keyed by any name the ruleset wants ('mana', 'energy', 'rage', …). A game can
+   *  run several in parallel; cost-paying rules pick which key to debit. */
+  resources: Record<string, Resource>;
   areas: Record<string, AreaState>;
-  /** per-player counters (any names a ruleset wants: marks, rage, …) */
+  /** generic per-player counters (marks, storm, victory points, …) — not spendable pools */
   vars: Record<string, number>;
 }
 
@@ -197,8 +202,9 @@ export type Effect =
   | { kind: 'destroy'; id: EntityId }
   | { kind: 'summon'; player: PlayerId; def: string; area?: string }
   | { kind: 'draw'; player: PlayerId; n: number }
-  | { kind: 'gainMana'; player: PlayerId; n: number }
-  | { kind: 'spendMana'; player: PlayerId; n: number }
+  | { kind: 'gainResource'; player: PlayerId; key: string; n: number }
+  | { kind: 'setResource'; player: PlayerId; key: string; cur?: number; max?: number }
+  | { kind: 'spendResource'; player: PlayerId; key: string; n: number }
   | { kind: 'setExhausted'; id: EntityId; value: boolean }
   | { kind: 'addTag'; id: EntityId; tag: string }
   | { kind: 'removeTag'; id: EntityId; tag: string }
@@ -230,12 +236,18 @@ export interface Prompt {
 }
 
 
-/** A continuous modifier an entity projects onto others (pull-based, recomputed on read). */
+/**
+ * A continuous modifier an entity projects onto others (pull-based, recomputed on read).
+ * `scope` may be a PREDICATE over (state, source, target) — so range/identity/tag-based auras need no
+ * engine change — or a shorthand string for the common cases.
+ */
+export type AuraScope =
+  | 'self' | 'allMinions' | 'friendlyMinions' | 'enemyMinions' | 'friendlyCharacters'
+  | ((state: GameState, source: Entity, target: Entity) => boolean);
 export interface Aura {
   stat: StatKey;
   amount: number;
-  /** who is affected */
-  scope: 'friendlyMinions' | 'enemyMinions' | 'allMinions' | 'self' | 'friendlyCharacters';
+  scope: AuraScope;
 }
 
 /** A triggered ability: when an event matching `on` occurs, run these effects (depth-first inserted). */

@@ -65,7 +65,7 @@ export function newGame(opts, seed = 1) {
             if (!a.shared)
                 areas[a.id] = makeArea(a.id, opts.areas);
         areas.hero.items.push(hero.id);
-        state.players.push({ id, name: pcfg.name, hero: hero.id, mana: 0, maxMana: 0, areas, vars: {} });
+        state.players.push({ id, name: pcfg.name, hero: hero.id, resources: {}, areas, vars: {} });
         for (const key of pcfg.deck) {
             const def = opts.cards[key];
             if (!def)
@@ -102,6 +102,11 @@ export function inArea(state, p, a) {
     return area(state, p, a).items.map((id) => state.entities.get(id)).filter(Boolean);
 }
 export function areaCount(state, p, a) { return area(state, p, a).items.length; }
+/** Read (and lazily create) a player's resource pool by key. */
+export function resource(state, p, key) {
+    const pl = state.players[p];
+    return (pl.resources[key] ??= { cur: 0, max: 0 });
+}
 /** Is the entity currently in the given area? (the core predicate capabilities are built on) */
 export function isIn(e, a) { return !!e && e.area === a; }
 /** Resolve a Target to the entity it points to (player target → that player's hero). */

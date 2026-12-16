@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, area, act } from '../dist/cardengine/index.js';
-import { entity, hero } from '../dist/cardengine/state.js';
+import { entity, hero, resource } from '../dist/cardengine/state.js';
 import { stat, resolveEffect, drainPending } from '../dist/cardengine/index.js';
 import { perform, pass } from '../dist/cardengine/effects.js';
 
@@ -34,7 +34,7 @@ test('out-of-turn response is allowed only for the prompted player, then continu
   // give player 1 a spell in hand they can counter with, and mana
   const spell = spawn(g, 1, { area: 'hand', data: { kind: 'spell' }, stats: { cost: 0 } });
   spell.data.dmg = 0;
-  g.players[1].mana = 5;
+  resource(g, 1, 'mana').cur = 5;
   g.pending = [{ kind: 'damage', target: { kind: 'entity', id: hero(g, 0).id }, amount: 3 }];
   resolveEffect(g, { kind: 'openPrompt', player: 1, reason: 'counter?', allow: ['play'] });
 

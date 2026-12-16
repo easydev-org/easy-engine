@@ -8,7 +8,7 @@ import {
   type GameState, type Entity, type EntityId, type PlayerId, type StatKey, type Effect,
   type GameEvent, type Aura, type Trigger, type Replacement,
 } from './core.js';
-import { entity, area, resolveTarget } from './state.js';
+import { entity, area, resolveTarget, resource } from './state.js';
 
 // ---------------------------------------------------------------------------------------------------
 // Layered stats
@@ -19,7 +19,8 @@ export function addMod(e: Entity, key: StatKey, amount: number) {
   e.mods[key] = (e.mods[key] ?? 0) + amount;
 }
 
-function auraApplies(src: Entity, target: Entity, scope: Aura['scope']): boolean {
+function auraApplies(state: GameState, src: Entity, target: Entity, scope: Aura['scope']): boolean {
+  if (typeof scope === 'function') return scope(state, src, target); // custom predicate: any rule
   switch (scope) {
     case 'self': return src.id === target.id;
     case 'allMinions': return target.data.kind === 'minion' && target.area === 'board';
@@ -37,7 +38,7 @@ export function auraBonus(state: GameState, target: Entity, key: StatKey): numbe
     if (!isActive(state, src)) continue;
     // liveness check WITHOUT aura recursion: raw base hp − damage
     if (((src.stats.maxHp ?? src.stats.hp ?? 1) - (src.damage ?? 0)) <= 0) continue;
-    for (const a of src.auras) if (a.stat === key && auraApplies(src, target, a.scope)) sum += a.amount;
+    for (const a of src.auras) if (a.stat === key && auraApplies(state, src, target, a.scope)) sum += a.amount;
   }
   return sum;
 }
@@ -196,8 +197,9 @@ function plainApply(state: GameState, eff: Effect, ctx: ResolveCtx, out: GameEve
       if (e) enterDying(state, e, eff.order ?? state.seatOrder, eff.allow ?? ['rescue']);
       return out;
     }
-    case 'gainMana': { const p = state.players[eff.player]!; p.maxMana = Math.min(10, p.maxMana + eff.n); p.mana = p.maxMana; return out; }
-    case 'spendMana': { const p = state.players[eff.player]!; p.mana = Math.max(0, p.mana - eff.n); return out; }
+    case 'gainResource': { const r = resource(state, eff.player, eff.key); r.max += eff.n; r.cur = r.max; return out; }
+    case 'setResource': { const r = resource(state, eff.player, eff.key); if (eff.max !== undefined) r.max = eff.max; if (eff.cur !== undefined) r.cur = eff.cur; return out; }
+    case 'spendResource': { const r = resource(state, eff.player, eff.key); r.cur = Math.max(0, r.cur - eff.n); return out; }
     case 'draw': { drawCards(state, eff.player, eff.n); return out; }
     case 'summon': { summon(state, eff.player, eff.def, eff.area ?? 'board', ctx, out); return out; }
     default: return out;

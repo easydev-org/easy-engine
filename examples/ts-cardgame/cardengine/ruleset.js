@@ -1,4 +1,4 @@
-import { newGame as baseNewGame, inArea } from './state.js';
+import { newGame as baseNewGame, inArea, resource } from './state.js';
 import { applyEffects, register } from './effects.js';
 /** Default areas for a Hearthstone-like game. Limits are DATA — change or add areas freely. */
 export const DEFAULT_AREAS = [
@@ -81,8 +81,9 @@ export function createGame(opts = {}) {
 export function beginTurn(state, p) {
     state.turn = { active: p, number: state.turn.number, phase: state.phases[0] ?? 'main' };
     const pl = state.players[p];
-    pl.maxMana = Math.min(10, pl.maxMana + 1);
-    pl.mana = pl.maxMana;
+    const mana = resource(state, p, 'mana');
+    mana.max = Math.min(10, mana.max + 1);
+    mana.cur = mana.max;
     for (const m of inArea(state, p, 'board'))
         m.exhausted = false;
     const h = state.entities.get(state.players[p].hero);
