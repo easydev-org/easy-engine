@@ -923,6 +923,51 @@ async function main() {
       } finally { srv.kill(); }
     }
 
+    // ---- 三国杀 ONLINE: player + spectator in one room (real ss-server) ----
+    {
+      console.log('\n[sg online: player + spectator]');
+      const port = 24000 + Math.floor(Math.random() * 9000);
+      const srv = spawn(process.execPath, ['dist/server/ss-server.js'], { env: { ...process.env, PORT: String(port), SG_SNAP_DIR: `/tmp/sg-e2e-${Date.now()}`, SG_SNAP_MS: '999999' }, stdio: ['ignore', 'pipe', 'pipe'] });
+      srv.stderr.on('data', (d) => console.error('[ss-server]', d.toString().trim()));
+      const up = await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes('sanguosha server on')) res(true); }); setTimeout(() => res(false), 3000); });
+      if (!up) ok(false, 'sanguosha server failed to start');
+      else {
+        const room = `sg-${Date.now() % 100000}`;
+        try {
+          // player 0 joins
+          const P = await loadDemo(browser, base, `ts-sanguosha/sanguosha.html?server=ws://127.0.0.1:${port}/&room=${room}`, '__sg');
+          await P.page.waitForFunction(() => window.__sg && window.__sg.view && !window.__sg.spectating, null, { timeout: 8000 });
+          const pv = await P.page.evaluate(() => window.__sg.view);
+          ok(pv.seat === 0 && pv.spectator !== true, `player joined seat 0 (seat ${pv.seat})`);
+          const myHand = pv.players[0].hand.length;
+          ok(myHand > 0, `player sees its own hand (${myHand} cards)`);
+
+          // spectator joins the SAME room
+          const S = await loadDemo(browser, base, `ts-sanguosha/sanguosha.html?server=ws://127.0.0.1:${port}/&room=${room}&spectate=1`, '__sg');
+          await S.page.waitForFunction(() => window.__sg && window.__sg.view && window.__sg.spectating === true, null, { timeout: 8000 });
+          const sv = await S.page.evaluate(() => window.__sg.view);
+          ok(sv.spectator === true, 'joined as a spectator');
+          ok(sv.players.every((q) => q.hand.length === 0), 'spectator sees NO private hands');
+          ok(sv.players.some((q) => q.handCount > 0), 'spectator still sees hand COUNTS');
+          // spectator UI must be read-only: no clickable hand cards, no end-turn button
+          const ro = await S.page.evaluate(() => ({ cards: document.querySelectorAll('.card').length, endTurn: document.querySelectorAll('.endturn').length }));
+          ok(ro.cards === 0, `spectator UI shows no clickable hand cards (${ro.cards})`);
+          ok(ro.endTurn === 0, `spectator UI shows no end-turn button (${ro.endTurn})`);
+
+          // the player ends the turn; the spectator's view advances (still masked)
+          const turn0 = await S.page.evaluate(() => window.__sg.view.turn.active);
+          await P.page.evaluate(() => window.__sg.send({ type: 'end' }));
+          await S.page.waitForFunction((t) => window.__sg.view.turn.active !== t, turn0, { timeout: 5000 });
+          const sv2 = await S.page.evaluate(() => window.__sg.view);
+          ok(sv2.turn.active !== turn0, `spectator saw the turn advance (${turn0} -> ${sv2.turn.active})`);
+          ok(sv2.players.every((q) => q.hand.length === 0), 'still masked after update');
+          ok(P.errors.length === 0 && S.errors.length === 0, `no console/page errors (P ${P.errors.length}, S ${S.errors.length})`);
+          if (P.errors.length || S.errors.length) console.error('   errors P:', P.errors.slice(0,3), 'S:', S.errors.slice(0,3));
+          await P.page.close(); await S.page.close();
+        } finally { srv.kill(); }
+      }
+    }
+
     // ---- split deployment: standalone server + separate client build ----
     {
       console.log('\n[split mode: server + client]');

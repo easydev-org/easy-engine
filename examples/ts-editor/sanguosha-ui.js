@@ -17,6 +17,7 @@ const SUIT = { spade: '♠', heart: '♥', club: '♣', diamond: '♦' };
 // State our UI holds. In online mode `view` comes from the server; in local mode we derive it.
 let view;
 let online = false;
+let spectating = false;
 let net;
 // ---------- rendering ----------
 function render() {
@@ -25,7 +26,7 @@ function render() {
         return;
     }
     const v = view;
-    hud.textContent = `回合 ${v.turn.number} · 阶段 ${v.turn.phase} · 轮到 ${v.players[v.turn.active]?.name ?? '?'}`;
+    hud.textContent = `${v.spectator ? '👁 观战 · ' : ''}回合 ${v.turn.number} · 阶段 ${v.turn.phase} · 轮到 ${v.players[v.turn.active]?.name ?? '?'}`;
     root.innerHTML = '';
     // the table: one card per player
     for (const p of v.players) {
@@ -41,10 +42,13 @@ function render() {
         root.appendChild(card);
     }
     // your hand
-    const me = v.players[v.seat];
+    const me = v.spectator ? undefined : v.players[v.seat];
     const handWrap = document.createElement('div');
     handWrap.className = 'hand';
-    if (me && me.hand.length) {
+    if (v.spectator) {
+        handWrap.innerHTML = '<span class="muted">观战中 —— 手牌对观众隐藏</span>';
+    }
+    else if (me && me.hand.length) {
         for (const c of me.hand) {
             const el = document.createElement('button');
             el.className = 'card ' + c.kind;
@@ -58,8 +62,8 @@ function render() {
         handWrap.innerHTML = '<span class="muted">（无手牌）</span>';
     }
     root.appendChild(handWrap);
-    // prompt controls (a response window is open)
-    if (v.prompt) {
+    // prompt controls (a response window is open) — spectators never act
+    if (v.prompt && !v.spectator) {
         const pr = document.createElement('div');
         pr.className = 'prompt' + (v.prompt.yours ? ' yours' : '');
         pr.textContent = v.prompt.yours ? `请你响应：${v.prompt.reason}` : `等待 ${v.players[v.prompt.player]?.name ?? ''} 响应…`;
@@ -72,7 +76,7 @@ function render() {
         root.appendChild(pr);
     }
     // end turn
-    if (!v.over && !v.prompt && v.turn.active === v.seat) {
+    if (!v.over && !v.prompt && !v.spectator && v.turn.active === v.seat) {
         const end = document.createElement('button');
         end.className = 'endturn';
         end.textContent = '结束回合';
@@ -152,7 +156,16 @@ let localAct = () => { };
 async function main() {
     const params = new URLSearchParams(location.search);
     const serverUrl = params.get('server');
-    if (serverUrl) {
+    if (params.get('spectate') === '1') {
+        if (!serverUrl) {
+            root.innerHTML = '<div class="waiting">观战需要 ?server=ws://…</div>';
+            return;
+        }
+        online = true;
+        spectating = true;
+        startOnline(serverUrl, params.get('room') || 'sg');
+    }
+    else if (serverUrl) {
         online = true;
         startOnline(serverUrl, params.get('room') || 'sg');
     }
@@ -164,14 +177,23 @@ async function main() {
 function startOnline(url, room) {
     let mySeat = 0;
     net = new NetClient(url, {
-        onOpen: () => { log('已连接服务器'); net.send({ type: 'join', room }); },
-        onState: (s) => { view = s; mySeat = view.seat; render(); },
+        onOpen: () => { log(spectating ? '已连接 · 观战' : '已连接服务器'); net.send({ type: spectating ? 'spectate' : 'join', room }); },
+        onState: (s) => {
+            // NetClient delivers ALL frames (joined/error/state) here; only a state frame has `turn`
+            const st = s;
+            if (st.type !== 'state' || !st.turn)
+                return;
+            view = s;
+            mySeat = view.seat;
+            render();
+        },
         onError: (e) => { log('错误：' + String(e?.reason ?? e)); },
         onClose: () => log('连接断开'),
     });
     window.__sg = {
         get seat() { return mySeat; },
         get view() { return view; },
+        get spectating() { return spectating; },
         send: (m) => net?.send(m),
         get online() { return true; },
     };

@@ -366,7 +366,10 @@ export function checkWin(state) {
 }
 // Convenience: a public act() that matches the default ruleset's shape.
 export function act(state, action) { return perform(state, action); }
-export function viewOf(g, seat) {
+export function viewOf(g, viewer) {
+    const spectator = viewer === null;
+    // a spectator never matches any seat, so every hand is masked; prompts are never "yours"
+    const seat = spectator ? -1 : viewer;
     const players = g.players.map((p) => {
         const h = g.entities.get(p.hero);
         const hand = (p.areas.hand?.items ?? []).map((id) => g.entities.get(id));
@@ -382,12 +385,15 @@ export function viewOf(g, seat) {
     });
     return {
         turn: { active: g.turn.active, number: g.turn.number, phase: g.turn.phase }, seat, players,
+        ...(spectator ? { spectator: true } : {}),
         over: g.over ?? null,
-        prompt: g.prompt ? { yours: g.prompt.player === seat, player: g.prompt.player, reason: g.prompt.reason, allow: g.prompt.allow ?? null, onPassCount: g.prompt.onPass ? g.prompt.onPass.length : 0 } : null,
+        prompt: g.prompt ? { yours: !spectator && g.prompt.player === seat, player: g.prompt.player, reason: g.prompt.reason, allow: g.prompt.allow ?? null, onPassCount: g.prompt.onPass ? g.prompt.onPass.length : 0 } : null,
         dying: g.dying ? { entity: g.dying.entity, seat: g.entities.get(g.dying.entity)?.owner ?? -1 } : null,
-        deckCount: g.players[seat]?.areas.deck?.items.length ?? 0,
+        deckCount: g.players[g.turn.active]?.areas.deck?.items.length ?? 0,
     };
 }
+/** Spectator projection: masked hands, read-only. Convenience over viewOf(g, null). */
+export function spectatorView(g) { return viewOf(g, null); }
 // register a named factory so a replay that carries only {seed} can rebuild the start.
 registerFactory('sanguosha', () => createSanguosha({ seed: 1 }));
 /** Record a fresh, empty 三国杀 replay anchored at a seed (or a snapshot for mid-game start). */

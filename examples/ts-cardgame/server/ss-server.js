@@ -12,7 +12,7 @@
 // Run: node dist/server/ss-server.js   (env PORT, default 8094).
 import { WebSocketServer } from 'ws';
 import http from 'node:http';
-import { createSanguosha, sgEndTurn, viewOf, newSGReplay, } from '../cardengine/sanguosha.js';
+import { createSanguosha, sgEndTurn, viewOf, spectatorView, newSGReplay, } from '../cardengine/sanguosha.js';
 import { perform, pass } from '../cardengine/effects.js';
 import { snapshot, restore } from '../cardengine/persist.js';
 import fs from 'node:fs';
@@ -64,7 +64,7 @@ export function createSGMatch(opts = {}) {
     }
     return {
         apply,
-        snap(seat) { return { type: 'state', ...viewOf(g, seat) }; },
+        snap(seat) { return { type: 'state', ...(seat === null ? spectatorView(g) : viewOf(g, seat)) }; },
         /** serialize the match (game state + replay log) for disk persistence */
         toJSON() { return { state: snapshot(g), replay }; },
         /** replace the live game with a restored snapshot (used when loading a room from disk) */
@@ -95,6 +95,14 @@ function broadcast(room) {
         }
         catch { /* ignore */ }
     }
+    // watchers get the masked spectator projection
+    const spec = JSON.stringify(room.match.snap(null));
+    for (const w of room.spectators) {
+        try {
+            w.send(spec);
+        }
+        catch { /* ignore */ }
+    }
 }
 export function startServer(port = Number(process.env.PORT) || 8094) {
     const server = http.createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('sanguosha server\n'); });
@@ -103,6 +111,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
     wss.on('connection', (sock) => {
         let room;
         let seat = 0;
+        let spectating = false;
         sock.on('message', (buf) => {
             let msg;
             try {
@@ -112,7 +121,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                 sock.send(JSON.stringify({ type: 'error', reason: 'bad json' }));
                 return;
             }
-            if (msg.type === 'join') {
+            if (msg.type === 'join' || msg.type === 'spectate') {
                 const name = (msg.room || 'default').slice(0, 32);
                 let r = rooms.get(name);
                 if (!r) {
@@ -124,7 +133,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                             match = matchFromJSON(JSON.parse(fs.readFileSync(file, 'utf8')));
                     }
                     catch { /* corrupt snapshot -> fresh match */ }
-                    r = { name, match, seats: new Array(NUM_SEATS).fill(undefined), reserved: new Array(NUM_SEATS).fill(undefined) };
+                    r = { name, match, seats: new Array(NUM_SEATS).fill(undefined), reserved: new Array(NUM_SEATS).fill(undefined), spectators: new Set() };
                     rooms.set(name, r);
                 }
                 const now = Date.now();
@@ -132,6 +141,18 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                     const rv = r.reserved[i];
                     if (rv && rv.until < now)
                         r.reserved[i] = undefined;
+                }
+                // SPECTATOR: join read-only, take no seat, receive masked views
+                if (msg.type === 'spectate') {
+                    spectating = true;
+                    room = r;
+                    r.spectators.add(sock);
+                    sock.send(JSON.stringify({ type: 'joined', room: name, spectator: true }));
+                    try {
+                        sock.send(JSON.stringify(room.match.snap(null)));
+                    }
+                    catch { /* ignore */ }
+                    return;
                 }
                 // reconnect: reclaim a reserved seat by token
                 if (msg.token) {
@@ -173,6 +194,10 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                 sock.send(JSON.stringify({ type: 'error', reason: 'join a room first' }));
                 return;
             }
+            if (spectating) {
+                sock.send(JSON.stringify({ type: 'error', reason: 'spectators cannot act' }));
+                return;
+            }
             const err = room.match.apply({ ...msg, seat });
             if (err)
                 sock.send(JSON.stringify({ type: 'error', reason: err }));
@@ -181,10 +206,14 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         sock.on('close', () => {
             if (!room)
                 return;
+            if (spectating) {
+                room.spectators.delete(sock);
+                return;
+            }
             room.seats[seat] = undefined;
             room.reserved[seat] = { token: seatToken.get(sock) ?? Math.random().toString(36).slice(2), until: Date.now() + GRACE_MS };
             setTimeout(() => {
-                if (occupants(room) === 0 && room.reserved.every((rv) => !rv || rv.until < Date.now()))
+                if (occupants(room) === 0 && room.spectators.size === 0 && room.reserved.every((rv) => !rv || rv.until < Date.now()))
                     rooms.delete(room.name);
             }, GRACE_MS + 50);
         });
@@ -197,7 +226,7 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         }
         catch { /* ignore */ }
         for (const r of rooms.values()) {
-            if (occupants(r) === 0 && r.reserved.every((rv) => !rv || rv.until < Date.now())) {
+            if (occupants(r) === 0 && r.spectators.size === 0 && r.reserved.every((rv) => !rv || rv.until < Date.now())) {
                 try {
                     fs.unlinkSync(snapPath(r.name));
                 }
