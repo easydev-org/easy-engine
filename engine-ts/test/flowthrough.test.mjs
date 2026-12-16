@@ -31,16 +31,21 @@ test('uno: repeatedly drawing eventually ends or advances many turns (flow progr
   assert.ok(acted > 5, `turns advanced (${acted})`);
 });
 
-test('doudizhu: landlord can play a legal single and flow advances / or passes reset', () => {
+test('doudizhu: bidding picks a landlord who receives the 3 bottom cards, then play begins', () => {
   const m = getGame('doudizhu');
   const g = m.create(3);
-  // seat 0 leads with its lowest single card
-  const hand = m.view(g, 0).seats[0].hand;
-  assert.ok(hand.length === 17 || hand.length === 20);
+  // seat 0 passes, seat 1 bids 3 -> seat 1 is landlord
+  m.intent(g, { type: 'bid', value: 0 }, 0);
+  m.intent(g, { type: 'bid3' }, 1);
+  assert.equal(g.vars.landlord, 1, 'seat 1 won the bid as landlord');
+  assert.equal(g.vars.phase, 1, 'play phase started');
+  const hand = m.view(g, 1).seats[1].hand;
+  assert.equal(hand.length, 20, 'landlord holds 17 + 3 bottom = 20');
+  assert.equal(g.flow.actor, 1, 'landlord leads');
+  // landlord can play a legal single
   const first = hand[0];
-  const r = m.intent(g, { type: 'play', uids: [first.uid] }, 0);
-  assert.equal(r, undefined, 'legal single accepted');
-  assert.equal(g.flow.actor, 1, 'turn passed to seat 1');
+  const r = m.intent(g, { type: 'play', uids: [first.uid] }, 1);
+  assert.equal(r, undefined, 'legal single accepted after bidding');
 });
 
 test('holdem: folding everyone down to one seat ends the hand', () => {

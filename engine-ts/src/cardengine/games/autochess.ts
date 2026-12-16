@@ -19,7 +19,9 @@ for (const u of UNITS) DEFS[u.key] = { key: u.key, name: u.name, kind: 'unit' };
 function spawnUnit(g: GameState, p: PlayerId, def: { key: string; name: string; atk: number; hp: number; tribe?: string }, star = 1): number {
   const id = g.counters.nextId++;
   const mult = star === 1 ? 1 : star === 2 ? 2 : 4; // 2★ doubles, 3★ quadruples
-  g.entities.set(id, { id, def: def.key, name: def.name, owner: p, area: 'board', stats: { atk: def.atk * mult, maxHp: def.hp * mult }, tags: new Set(), data: { kind: 'unit', tribe: def.tribe ?? 'beast', star }, damage: 0 });
+  const used = inArea(g, p, 'board').map((e) => Number(e.data.pos ?? 0));
+  let pos = 0; while (used.includes(pos)) pos++;
+  g.entities.set(id, { id, def: def.key, name: def.name, owner: p, area: 'board', stats: { atk: def.atk * mult, maxHp: def.hp * mult }, tags: new Set(), data: { kind: 'unit', tribe: def.tribe ?? 'beast', star, pos }, damage: 0 });
   area(g, p, 'board').items.push(id); return id;
 }
 
@@ -48,19 +50,27 @@ function refillShop(g: GameState) {
   for (let i = 0; i < 5; i++) { const u = UNITS[randInt(g, UNITS.length)]!; const id = g.counters.nextId++; g.entities.set(id, { id, def: u.key, name: u.name, owner: 0, area: 'shop', stats: {}, tags: new Set(), data: { kind: 'unit', cost: u.cost, atk: u.atk, hp: u.hp, tribe: u.tribe }, damage: 0 }); shop.items.push(id); }
 }
 function combat(g: GameState) {
-  // deterministic: each alive unit trades in order until one side has none
-  for (let round = 0; round < 100; round++) {
-    const alive = (p: number) => inArea(g, p as PlayerId, 'board').filter((e) => (e.stats.hp ?? (e.stats.maxHp ?? 0)) - (e.damage ?? 0) > 0);
-    if (alive(0).length === 0 || alive(1).length === 0) break;
-    for (let side = 0; side < 2; side++) {
-      const atk = alive(side); const foe = alive(1 - side);
-      if (!atk.length || !foe.length) continue;
-      const a = atk[0]!; const t = foe[0]!;
-      t.damage = (t.damage ?? 0) + (a.stats.atk ?? 1) + Number(a.data.synergy ?? 0);
+  // Positioned auto-battler combat: each unit repeatedly attacks the NEAREST living enemy (by board
+  // column). A round resolves by having all living units trade in initiative order; damage carries over.
+  const living = (p: number) => inArea(g, p as PlayerId, 'board').filter((e) => (e.stats.maxHp ?? 0) - (e.damage ?? 0) > 0);
+  const posOf = (e: { data: Record<string, unknown> }) => Number(e.data.pos ?? 0);
+  let guard = 0;
+  while (living(0).length > 0 && living(1).length > 0 && guard++ < 500) {
+    for (const side of [0, 1]) {
+      const me = living(side); const foes = living(1 - side);
+      if (!me.length || !foes.length) break;
+      for (const a of me.slice()) {
+        if ((a.stats.maxHp ?? 0) - (a.damage ?? 0) <= 0) continue; // died earlier this swing
+        const curFoes = living(1 - side);
+        if (!curFoes.length) break;
+        // target = nearest enemy by column distance
+        let target = curFoes[0]!; let best = Math.abs(posOf(a) - posOf(target));
+        for (const f of curFoes) { const d = Math.abs(posOf(a) - posOf(f)); if (d < best) { best = d; target = f; } }
+        target.damage = (target.damage ?? 0) + (a.stats.atk ?? 1) + Number(a.data.synergy ?? 0);
+      }
     }
   }
-  const a0 = inArea(g, 0, 'board').filter((e) => (e.stats.maxHp ?? 0) - (e.damage ?? 0) > 0).length;
-  const a1 = inArea(g, 1, 'board').filter((e) => (e.stats.maxHp ?? 0) - (e.damage ?? 0) > 0).length;
+  const a0 = living(0).length, a1 = living(1).length;
   g.over = { winner: a0 === a1 ? 'draw' : (a0 > a1 ? 0 : 1) };
 }
 
@@ -70,7 +80,7 @@ export const autochess: GameModule = {
     const cards: Record<string, never> = {}; for (const k of Object.keys(DEFS)) cards[k] = DEFS[k] as never;
     const g = buildGame({ seed, seats, cards: cards as never, areas: [{ id: 'deck' }, { id: 'hand' }, { id: 'board', limit: 7 }], shared: ['shop'], heroStats: () => ({}) });
     for (const p of g.players) p.resources.gold = { cur: 10, max: 10 };
-    refillShop(g); g.flow.actor = 0; g.vars.phase = 0; g.vars.ready0 = 0; g.vars.ready1 = 0;
+    refillShop(g); g.flow.actor = 0; g.vars.phase = 0; g.vars.ready0 = 0; g.vars.ready1 = 0; g.vars.round = 1; g.vars.lives0 = 3; g.vars.lives1 = 3;
     return g;
   },
   view(g, viewer): GameView {
@@ -78,7 +88,7 @@ export const autochess: GameModule = {
       const board = inArea(g, p.id, 'board');
       return {
         seat: p.id, name: p.name, alive: true,
-        status: [`金币 ${p.resources.gold?.cur ?? 0}`], handCount: 0, hand: [],
+        status: [`金币 ${p.resources.gold?.cur ?? 0}`, `命 ${g.vars['lives' + p.id] ?? 3}`], handCount: 0, hand: [],
         zones: { 战场: board.map((e) => ({ uid: e.id, name: `${e.name} ${e.stats.atk}/${(e.stats.maxHp ?? 0) - (e.damage ?? 0)}` })) },
       };
     });
@@ -86,8 +96,8 @@ export const autochess: GameModule = {
     const isTurn = viewer !== null && (g.vars.phase ?? 0) === 0 && (g.vars[`ready${viewer}`] ?? 0) === 0 && !g.over;
     return {
       game: 'autochess', title: '自走棋', you: viewer ?? -1, seats, table: shop,
-      chips: [(g.vars.phase ?? 0) === 0 ? '准备阶段' : '结束'],
-      turn: { actor: g.flow.actor ?? null, step: (g.vars.phase ?? 0) === 0 ? '准备' : '结束', round: 1 },
+      chips: [(g.vars.phase ?? 0) === 0 ? '准备阶段' : '结束', `第 ${g.vars.round ?? 1} 回合`],
+      turn: { actor: g.flow.actor ?? null, step: (g.vars.phase ?? 0) === 0 ? '准备' : '结束', round: g.vars.round ?? 1 },
       prompt: isTurn ? { yours: true, text: '买棋子 / 准备好', actions: [{ type: 'refresh', label: '刷新商店' }, { type: 'ready', label: '准备好' }] } : null,
       over: g.over ? { winner: g.over.winner as never, text: g.over.winner === 'draw' ? '平局' : `${g.players[g.over.winner as number]?.name} 胜` } : null,
     };
@@ -105,8 +115,38 @@ export const autochess: GameModule = {
       applySynergy(g, seat);
       return undefined;
     }
+    if (msg.type === 'place') {
+      const id = Number(msg.uid); const pos = Number(msg.pos);
+      const e = g.entities.get(id); if (!e || e.owner !== seat || e.area !== 'board') return 'not your unit';
+      e.data.pos = pos; return undefined;
+    }
     if (msg.type === 'refresh') { if (g.players[seat]!.resources.gold!.cur < 1) return 'need 1 gold'; g.players[seat]!.resources.gold!.cur -= 1; refillShop(g); return undefined; }
-    if (msg.type === 'ready') { g.vars[`ready${seat}`] = 1; if ((g.vars.ready0 ?? 0) && (g.vars.ready1 ?? 0)) { g.vars.phase = 1; combat(g); } return undefined; }
+    if (msg.type === 'ready') {
+      g.vars[`ready${seat}`] = 1;
+      if ((g.vars.ready0 ?? 0) && (g.vars.ready1 ?? 0)) {
+        g.vars.phase = 1;
+        combat(g);
+        const w = g.over!.winner;
+        // loser(s) lose a life; winner deals damage equal to surviving units (simplified)
+        if (w === 0) g.vars.lives1 = (g.vars.lives1 ?? 3) - 1;
+        else if (w === 1) g.vars.lives0 = (g.vars.lives0 ?? 3) - 1;
+        else { g.vars.lives0 = (g.vars.lives0 ?? 3) - 1; g.vars.lives1 = (g.vars.lives1 ?? 3) - 1; }
+        // eliminate at 0 lives -> real game over; else start the next round (economy loop)
+        g.over = undefined;
+        if ((g.vars.lives0 ?? 0) <= 0 || (g.vars.lives1 ?? 0) <= 0) {
+          g.over = { winner: (g.vars.lives0 ?? 0) <= 0 && (g.vars.lives1 ?? 0) <= 0 ? 'draw' : ((g.vars.lives0 ?? 0) <= 0 ? 1 : 0) };
+        } else {
+          // next round: clear board damage, grant income, refill shop
+          g.vars.round = (g.vars.round ?? 1) + 1;
+          for (const p of g.players) {
+            for (const e of inArea(g, p.id, 'board')) e.damage = 0;
+            p.resources.gold!.cur = Math.min(99, p.resources.gold!.cur + 5); // round income
+          }
+          refillShop(g); g.vars.phase = 0; g.vars.ready0 = 0; g.vars.ready1 = 0;
+        }
+      }
+      return undefined;
+    }
     return 'unknown';
   },
 };

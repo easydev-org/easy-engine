@@ -8,6 +8,14 @@ const DEFS = {};
 for (const s of SUITS)
     for (const r of RANKS)
         DEFS[`c${s}${r}`] = { key: `c${s}${r}`, name: r, kind: 'holdem' };
+function postBlind(g, seat, amount) {
+    const chips = g.players[seat].resources.chips;
+    const pay = Math.min(chips.cur, amount);
+    chips.cur -= pay;
+    g.vars.pot = (g.vars.pot ?? 0) + pay;
+    g.vars[`bet${seat}`] = (g.vars[`bet${seat}`] ?? 0) + pay;
+    g.vars[`contrib${seat}`] = (g.vars[`contrib${seat}`] ?? 0) + pay;
+}
 function build(g, seats) {
     const shoe = g.shared.shoe;
     for (const s of SUITS)
@@ -27,12 +35,20 @@ function build(g, seats) {
         p.resources.chips = { cur: 100, max: 100 };
         g.vars[`fold${p.id}`] = 0;
         g.vars[`contrib${p.id}`] = 0;
+        g.vars[`bet${p.id}`] = 0;
+        g.vars[`acted${p.id}`] = 0;
     }
     // deal 2 hole cards each
     for (let i = 0; i < seats; i++)
         for (let k = 0; k < 2; k++)
             hole(g, i);
-    g.flow.actor = (g.vars.dealer + 1) % seats; // small blind acts first (simplified)
+    // POST BLINDS from chips: small blind = dealer+1, big blind = dealer+2
+    const sb = (g.vars.dealer + 1) % seats, bb = (g.vars.dealer + 2) % seats;
+    postBlind(g, sb, 5);
+    postBlind(g, bb, 10);
+    g.vars.currentBet = 10;
+    g.vars.bigBlind = bb;
+    g.flow.actor = (bb + 1) % seats; // under-the-gun acts first preflop
 }
 function hole(g, p) { const id = g.shared.shoe.items.pop(); area(g, p, 'hand').items.push(id); entity(g, id).area = 'hand'; }
 function community(g) { return g.shared.board.items; }
@@ -126,6 +142,10 @@ function street(g) {
     }
     g.vars.currentBet = 0;
     g.vars.actedCount = 0;
+    for (const p of g.players) {
+        g.vars[`bet${p.id}`] = 0;
+        g.vars[`acted${p.id}`] = 0;
+    }
     g.flow.actor = nextActor(g, g.vars.dealer);
 }
 function dealBoard(g) { const id = g.shared.shoe.items.pop(); g.shared.board.items.push(id); entity(g, id).area = 'board'; }
@@ -192,7 +212,7 @@ export const holdem = {
         }));
         const streets = ['翻牌前', '翻牌', '转牌', '河牌'];
         const isTurn = viewer !== null && g.flow.actor === viewer && !g.over && (g.vars[`fold${viewer}`] ?? 0) === 0;
-        const toCall = (g.vars.currentBet ?? 0) - (g.vars.bet ?? 0);
+        const toCall = (g.vars.currentBet ?? 0) - (g.vars[`bet${viewer ?? -1}`] ?? 0);
         return {
             game: 'holdem', title: '德州扑克', you: viewer ?? -1, seats,
             table: community(g).map((id) => { const e = entity(g, id); return { ...cardView(e), suit: String(e.data.suit), note: String(e.data.rank) }; }),
@@ -214,18 +234,22 @@ export const holdem = {
             g.vars[`fold${seat}`] = 1;
         }
         else if (msg.type === 'call') {
-            const toCall = Math.min(chips.cur, (g.vars.currentBet ?? 0) - (g.vars.bet ?? 0));
+            const toCall = Math.min(chips.cur, (g.vars.currentBet ?? 0) - (g.vars[`bet${seat}`] ?? 0));
             chips.cur -= toCall;
             g.vars.pot = (g.vars.pot ?? 0) + toCall;
-            g.vars.bet = (g.vars.bet ?? 0) + toCall;
+            g.vars[`bet${seat}`] = (g.vars[`bet${seat}`] ?? 0) + toCall;
             g.vars[`contrib${seat}`] = (g.vars[`contrib${seat}`] ?? 0) + toCall;
         }
         else if (msg.type === 'raise') {
-            const add = Math.min(chips.cur, (g.vars.currentBet ?? 0) - (g.vars.bet ?? 0) + 10);
+            for (const p of g.players)
+                g.vars[`acted${p.id}`] = 0;
+            g.vars[`acted${seat}`] = 1;
+            const target = (g.vars.currentBet ?? 0) + 10;
+            const add = Math.min(chips.cur, target - (g.vars[`bet${seat}`] ?? 0));
             chips.cur -= add;
             g.vars.pot = (g.vars.pot ?? 0) + add;
-            g.vars.bet = (g.vars.bet ?? 0) + add;
-            g.vars.currentBet = g.vars.bet;
+            g.vars[`bet${seat}`] = (g.vars[`bet${seat}`] ?? 0) + add;
+            g.vars.currentBet = Math.max(g.vars.currentBet ?? 0, g.vars[`bet${seat}`] ?? 0);
             g.vars.actedCount = 0;
             g.vars[`contrib${seat}`] = (g.vars[`contrib${seat}`] ?? 0) + add;
         }
@@ -236,19 +260,21 @@ export const holdem = {
             g.over = { winner: aliveSeats(g)[0] };
             return undefined;
         }
-        // advance betting: after everyone acted once, go to next street
-        g.vars.actedCount = (g.vars.actedCount ?? 0) + 1;
-        const need = aliveSeats(g).filter((id) => (g.vars.bet ?? 0) < (g.vars.currentBet ?? 0) || (g.vars.bet ?? 0) === (g.vars.currentBet ?? 0)).length;
-        const actor = nextActor(g, seat);
-        if (g.vars.actedCount >= aliveSeats(g).length && aliveSeats(g).every((id) => (g.vars[`fold${id}`] ?? 0) === 1 || true)) {
-            // reset per-street bets; move to next street
-            for (const p of g.players) { /* keep chips */ }
+        // mark acted; betting round completes when every alive, non-all-in player has acted AND matched
+        g.vars[`acted${seat}`] = 1;
+        const alive = aliveSeats(g);
+        const allMatched = alive.every((id) => (g.players[id].resources.chips.cur === 0) || (g.vars[`bet${id}`] ?? 0) >= (g.vars.currentBet ?? 0));
+        const allActed = alive.every((id) => (g.vars[`acted${id}`] ?? 0) === 1);
+        if (alive.length <= 1) {
+            g.over = { winner: alive[0] };
+            return undefined;
+        }
+        if (allActed && allMatched) {
             g.vars.bet = 0;
             street(g);
         }
         else
-            g.flow.actor = actor;
-        void need;
+            g.flow.actor = nextActor(g, seat);
         return undefined;
     },
 };

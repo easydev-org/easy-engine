@@ -18,11 +18,13 @@ function build(g: GameState) {
   for (const r of RANKS) for (let c = 0; c < copies[r]!; c++) { const id = g.counters.nextId++; g.entities.set(id, { id, def: `r${r}`, name: r, owner: 0, area: 'deck', stats: {}, tags: new Set(), data: { kind: 'ddz', rank: r, v: RANKVAL[r]! }, damage: 0 }); shoe.items.push(id); }
   shuffleIds(g, shoe.items);
   for (let i = 0; i < 3; i++) for (let k = 0; k < 17; k++) draw(g, i);
-  // bottom 3 to shared, landlord seat 0 later
+  // keep the 3 bottom cards in shared.bottom (revealed); awarded to the bid winner
   for (let k = 0; k < 3; k++) { const id = shoe.items.pop()!; g.shared.bottom!.items.push(id); entity(g, id)!.area = 'bottom'; }
-  for (const id of g.shared.bottom!.items) { area(g, 0, 'hand').items.push(id); entity(g, id)!.owner = 0; entity(g, id)!.area = 'hand'; }
-  g.shared.bottom!.items = [];
-  g.flow.actor = 0; g.vars.lastType = 0; g.vars.lastRank = 0; g.vars.lastLen = 0; g.vars.passCount = 0; g.vars.landlord = 0;
+  // BIDDING phase: each seat in turn bids 0-3; highest bid becomes landlord (0 passes). A bid of 3 ends
+  // bidding immediately. Everyone passes -> redeal handled by the test by re-creating.
+  g.vars.phase = 0; // 0 = bidding, 1 = playing
+  g.vars.bid0 = -1; g.vars.bid1 = -1; g.vars.bid2 = -1; g.vars.highBid = 0; g.vars.landlord = -1;
+  g.flow.actor = 0; g.vars.lastType = 0; g.vars.lastRank = 0; g.vars.lastLen = 0; g.vars.passCount = 0;
 }
 function draw(g: GameState, p: PlayerId) { const id = g.shared.shoe!.items.pop(); if (id === undefined) return; area(g, p, 'hand').items.push(id); entity(g, id)!.area = 'hand'; }
 function handRanks(g: GameState, p: PlayerId): { id: number; rank: string; v: number; suit: string }[] {
@@ -69,10 +71,12 @@ export const doudizhu: GameModule = {
     build(g); return g;
   },
   view(g, viewer): GameView {
+    const bidding = (g.vars.phase ?? 0) === 0;
     const last = (g.vars.lastType ?? 0) > 0 ? `上一手 ${g.vars.lastRank}` : '自由出牌';
+    const landlord = g.vars.landlord ?? -1;
     const seats = g.players.map((p) => ({
       seat: p.id, name: p.name, alive: true,
-      status: [p.id === 0 ? '地主' : '农民', `剩 ${inArea(g, p.id, 'hand').length}`],
+      status: [p.id === landlord ? '地主' : (landlord >= 0 ? '农民' : `叫分 ${g.vars[`bid${p.id}`] ?? '-'}`), `剩 ${inArea(g, p.id, 'hand').length}`],
       handCount: inArea(g, p.id, 'hand').length,
       hand: viewer === p.id ? inArea(g, p.id, 'hand').map((e) => ({ ...cardView(e as never), note: String(e.data.rank) })) : [],
     }));
@@ -80,15 +84,41 @@ export const doudizhu: GameModule = {
     return {
       game: 'doudizhu', title: '斗地主', you: viewer ?? -1, seats,
       table: g.shared.bottom!.items.map((id) => cardView(entity(g, id) as never)),
-      chips: [last, `连过 ${g.vars.passCount}`],
-      turn: { actor: g.flow.actor ?? null, step: '出牌', round: 1 },
-      prompt: isTurn ? { yours: true, text: `${last} · 出牌或过`, actions: [{ type: 'pass', label: '过' }] } : null,
+      chips: bidding ? [`叫地主`, `最高 ${g.vars.highBid ?? 0} 分`] : [last, `连过 ${g.vars.passCount}`],
+      turn: { actor: g.flow.actor ?? null, step: bidding ? '叫地主' : '出牌', round: 1 },
+      prompt: isTurn ? (bidding
+        ? { yours: true, text: '叫地主（0=不叫，1-3 分）', actions: [{ type: 'bid', label: '不叫' }, { type: 'bid1', label: '1 分' }, { type: 'bid2', label: '2 分' }, { type: 'bid3', label: '3 分' }] }
+        : { yours: true, text: `${last} · 出牌或过`, actions: [{ type: 'pass', label: '过' }] }) : null,
       over: g.over ? { winner: g.over.winner as never, text: g.over.winner === 'draw' ? '平局' : `${g.players[g.over.winner as number]?.name} 胜` } : null,
     };
   },
   intent(g, msg, seat) {
     if (g.over) return 'game over';
     if (g.flow.actor !== seat) return 'not your turn';
+    // BIDDING phase
+    if ((g.vars.phase ?? 0) === 0) {
+      let bid = 0;
+      if (msg.type === 'bid') bid = Number(msg.value ?? 0);
+      else if (msg.type === 'bid1') bid = 1; else if (msg.type === 'bid2') bid = 2; else if (msg.type === 'bid3') bid = 3;
+      else return 'bidding: bid 0-3';
+      if (bid < 0 || bid > 3) return 'bid must be 0-3';
+      if (bid > 0 && bid <= (g.vars.highBid ?? 0)) return 'bid must exceed current high';
+      g.vars[`bid${seat}`] = bid;
+      if (bid > (g.vars.highBid ?? 0)) { g.vars.highBid = bid; g.vars.landlord = seat; }
+      // bidding ends when someone bids 3, or all three have bid
+      const allBid = (g.vars.bid0 ?? -1) >= 0 && (g.vars.bid1 ?? -1) >= 0 && (g.vars.bid2 ?? -1) >= 0;
+      if (bid === 3 || allBid) {
+        if ((g.vars.landlord ?? -1) < 0) return 'all passed'; // nobody bid (caller may redeal)
+        // award bottom cards to the landlord, then start play from the landlord
+        const landlord = g.vars.landlord as number;
+        for (const id of g.shared.bottom!.items.slice()) { area(g, landlord, 'hand').items.push(id); entity(g, id)!.owner = landlord; entity(g, id)!.area = 'hand'; }
+        g.shared.bottom!.items = [];
+        g.vars.phase = 1; g.flow.actor = landlord;
+      } else {
+        g.flow.actor = (seat + 1) % 3;
+      }
+      return undefined;
+    }
     const myRanks = handRanks(g, seat);
     if (msg.type === 'pass') {
       if ((g.vars.lastType ?? 0) === 0) return 'must play (leading)';

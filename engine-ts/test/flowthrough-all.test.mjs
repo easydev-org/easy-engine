@@ -94,15 +94,20 @@ test('hearthstone: 2-seat game ends (play minions, attack hero each turn)', () =
   assert.ok(g.over, 'hearthstone reached a game over (someone died)');
 });
 
-test('autochess: buy + ready from both sides resolves combat to a winner', () => {
+test('autochess: buy, ready, and play multiple rounds to elimination (economy loop)', () => {
   const m = getGame('autochess');
   const g = m.create(9);
-  // both buy one unit then ready
-  for (const seat of [0, 1]) {
-    const shop = m.view(g, seat).table;
-    if (shop.length) m.intent(g, { type: 'buy', uid: shop[0].uid }, seat);
+  let guard = 0;
+  while (!g.over && guard++ < 60) {
+    if ((g.vars.phase ?? 0) === 0) {
+      // each side buys the cheapest affordable unit, then readies
+      for (const seat of [0, 1]) {
+        const shop = m.view(g, seat).table;
+        const gold = g.vars[`lives${seat}`] ?? 0; void gold;
+        if (shop[0]) m.intent(g, { type: 'buy', uid: shop[0].uid }, seat);
+        m.intent(g, { type: 'ready' }, seat);
+      }
+    } else { m.intent(g, { type: 'ready' }, 0); }
   }
-  m.intent(g, { type: 'ready' }, 0);
-  m.intent(g, { type: 'ready' }, 1);
-  assert.ok(g.over, 'autochess combat resolved to a winner');
+  assert.ok(g.over, 'autochess reached elimination after multiple rounds');
 });
