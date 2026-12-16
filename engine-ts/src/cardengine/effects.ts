@@ -5,7 +5,7 @@ import {
   type GameState, type Entity, type Effect, type Action, type ActionResult,
 } from './core.js';
 import { entity } from './state.js';
-import { resolveEffect, stat } from './resolution.js';
+import { resolveEffect, healthOf } from './resolution.js';
 
 export function applyEffect(state: GameState, eff: Effect): void {
   resolveEffect(state, eff);
@@ -19,7 +19,7 @@ export function applyEffects(state: GameState, effects: Effect[]): void {
 export function sweepDeaths(state: GameState): void {
   for (const e of [...state.entities.values()]) {
     if (e.area === 'graveyard' || e.area === 'hero') continue;
-    if (stat(state, e, 'hp') <= 0) {
+    if (healthOf(state, e) <= 0) {
       const p = state.players[e.owner]!;
       const from = p.areas[e.area]; if (from) from.items = from.items.filter((x) => x !== e.id);
       const gy = p.areas.graveyard!; gy.items.push(e.id); e.area = 'graveyard';

@@ -37,19 +37,36 @@ export interface AreaState {
 // ---------------------------------------------------------------------------------------------------
 // Components (traits). An entity carries whichever data applies; there is no fixed schema per type.
 // ---------------------------------------------------------------------------------------------------
-export type StatKey = 'atk' | 'hp' | 'maxHp' | 'durability' | 'maxDurability' | 'armor' | 'cost';
+/**
+ * Stats are PLUGGABLE: the engine never hardcodes atk/hp/mana. A game declares its stat table
+ * (StatDef[]) with any ids it likes — game A: hp/atk/mana; game B adds armor; game C adds
+ * magicAtk/resist/speed. The engine only needs `role` semantics (which stat is health, attack, cost).
+ */
+export type StatKey = string;
+
+export interface StatDef {
+  id: string;
+  /** 'capacity' = a max/limit (e.g. maxHp); 'value' = a normal stat (default) */
+  kind?: 'value' | 'capacity';
+  /** for a value stat derived from a capacity: current = capacity − accumulated damage (e.g. hp of maxHp) */
+  capOf?: string;
+  /** semantic role the engine/behaviours can rely on (damage hits health, attack reads attack, cost spends cost) */
+  role?: 'health' | 'attack' | 'cost';
+  /** starting value if not given */
+  default?: number;
+  min?: number;
+  max?: number;
+}
 
 /** Card definition — the immutable template a card entity refers to. Cards declare NO action list:
  *  capabilities are derived from area/state by the ruleset's behaviour predicates. */
 export interface CardDef {
   key: string;
   name: string;
-  cost: number;
   /** a free-form kind tag (minion/spell/weapon/hero/skill/…) — rulesets read it, the engine doesn't */
   kind: string;
-  atk?: number;
-  hp?: number;
-  durability?: number;
+  /** initial stats keyed by the game's StatDef ids (any names the ruleset declares) */
+  stats?: Stats;
   /** behaviour-specific params (dmg/heal/summon/branches/…) */
   data?: Record<string, number | string | boolean>;
 }
@@ -101,6 +118,8 @@ export interface GameState {
   entities: Map<EntityId, Entity>;
   cards: Record<string, CardDef>;
   areaDefs: AreaDef[];
+  /** the game's pluggable stat table (atk/hp/mana/armor/… — whatever the ruleset declares) */
+  statDefs: StatDef[];
   turn: { active: PlayerId; number: number };
   log: LogEntry[];
   rng: number; // deterministic PRNG state

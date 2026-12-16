@@ -36,13 +36,15 @@ export function newGame(opts, seed = 1) {
         entities: new Map(),
         cards: opts.cards,
         areaDefs: opts.areas,
+        statDefs: opts.statDefs,
         turn: { active: 0, number: 1 },
         log: [],
         rng: seed >>> 0,
     };
     opts.players.forEach((pcfg, idx) => {
         const id = idx;
-        const hero = createEntity({ name: pcfg.heroName, owner: id, area: 'hero', stats: { hp: pcfg.heroHp, maxHp: pcfg.heroHp, atk: 0 }, data: { kind: 'hero' } });
+        const hero = createEntity({ name: pcfg.heroName, owner: id, area: 'hero', stats: { ...pcfg.heroStats }, data: { kind: 'hero' } });
+        hero.damage = 0;
         state.entities.set(hero.id, hero);
         const areas = {};
         for (const a of opts.areas)
@@ -55,12 +57,7 @@ export function newGame(opts, seed = 1) {
                 continue;
             const card = createEntity({
                 def: key, name: def.name, owner: id, area: 'deck',
-                stats: {
-                    cost: def.cost,
-                    ...(def.atk !== undefined ? { atk: def.atk } : {}),
-                    ...(def.hp !== undefined ? { hp: def.hp, maxHp: def.hp } : {}),
-                    ...(def.durability !== undefined ? { durability: def.durability, maxDurability: def.durability } : {}),
-                },
+                stats: { ...(def.stats ?? {}) },
                 data: { kind: def.kind, ...(def.data ?? {}) },
             });
             card.damage = 0;

@@ -35,18 +35,36 @@ export function auraBonus(state: GameState, target: Entity, key: StatKey): numbe
   for (const src of state.entities.values()) {
     if (!src.auras || src.auras.length === 0) continue;
     if (src.area !== 'board' && src.area !== 'hero') continue;
-    if ((src.stats.hp ?? 1) - (src.damage ?? 0) <= 0) continue;
+    // liveness check WITHOUT aura recursion: raw base hp − damage
+    if ((src.area === 'board' || src.area === 'hero') && ((src.stats.maxHp ?? src.stats.hp ?? 1) - (src.damage ?? 0)) <= 0) continue;
     for (const a of src.auras) if (a.stat === key && auraApplies(src, target, a.scope)) sum += a.amount;
   }
   return sum;
 }
 
 /** Effective value of a stat (layered: base + permanent mods + auras [− damage for hp]). */
+function statDef(state: GameState, key: StatKey) {
+  return state.statDefs.find((d) => d.id === key);
+}
+
 export function stat(state: GameState, e: Entity, key: StatKey): number {
-  if (key === 'maxHp') return (e.stats.maxHp ?? e.stats.hp ?? 0) + (e.mods?.maxHp ?? 0) + auraBonus(state, e, 'maxHp');
-  if (key === 'hp') return stat(state, e, 'maxHp') - (e.damage ?? 0);
-  const base = e.stats[key] ?? 0;
+  const def = statDef(state, key);
+  // a value stat derived from a capacity (e.g. hp = maxHp − damage): compute via its capacity
+  if (def?.capOf) return stat(state, e, def.capOf) - (e.damage ?? 0);
+  // a capacity stat (maxHp, maxDurability, …): base defaults to the paired value stat if present
+  const base = e.stats[key] ?? def?.default ?? 0;
   return base + (e.mods?.[key] ?? 0) + auraBonus(state, e, key);
+}
+
+/** The stat id that plays a given role for this game (health/attack/cost), or undefined. */
+export function statByRole(state: GameState, role: 'health' | 'attack' | 'cost'): StatKey | undefined {
+  return state.statDefs.find((d) => d.role === role)?.id;
+}
+
+/** Effective health (for death checks) — the stat with role 'health'. */
+export function healthOf(state: GameState, e: Entity): number {
+  const h = statByRole(state, 'health');
+  return h ? stat(state, e, h) : (e.stats.hp ?? 0) - (e.damage ?? 0);
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -71,7 +89,7 @@ function rawHeal(state: GameState, id: EntityId, amount: number) {
 
 /** Collect triggers/replacements from live entities in a deterministic order. */
 function allTriggers(state: GameState) {
-  const live = [...state.entities.values()].filter((e) => (e.area === 'board' || e.area === 'hero') && (e.stats.hp ?? 1) > 0);
+  const live = [...state.entities.values()].filter((e) => (e.area === 'board' || e.area === 'hero') && healthOf(state, e) > 0);
   live.sort((a, b) => a.id - b.id);
   return live;
 }
@@ -135,7 +153,7 @@ function plainApply(state: GameState, eff: Effect, ctx: ResolveCtx, out: GameEve
     case 'addStat': { const e = entity(state, eff.id); if (e) addMod(e, eff.stat, eff.amount); return out; }
     case 'destroy': {
       const e = entity(state, eff.id); if (!e) return out;
-      e.damage = (e.stats.maxHp ?? e.stats.hp ?? 0) + 1; // lethal
+      e.damage = (healthOf(state, e)) + 999; // lethal (exceed current health)
       runSBA(state, ctx, out); return out;
     }
     case 'setExhausted': { const e = entity(state, eff.id); if (e) e.exhausted = eff.value; return out; }
@@ -172,7 +190,7 @@ let summonSeq = 2_000_000;
 function summon(state: GameState, p: PlayerId, def: string, to: string, ctx: ResolveCtx, out: GameEvent[]) {
   const d = state.cards[def]; if (!d) return;
   if ((to === 'board') && !(state.players[p]!.areas.board!.limit === undefined || state.players[p]!.areas.board!.items.length < state.players[p]!.areas.board!.limit!)) return;
-  const t: Entity = { id: ++summonSeq, def, name: d.name, owner: p, area: to, stats: { atk: d.atk ?? 0, hp: d.hp ?? 0, maxHp: d.hp ?? 0 }, tags: new Set(), data: { kind: d.kind, ...(d.data ?? {}) } };
+  const t: Entity = { id: ++summonSeq, def, name: d.name, owner: p, area: to, stats: { ...(d.stats ?? {}) }, tags: new Set(), data: { kind: d.kind, ...(d.data ?? {}) } };
   state.entities.set(t.id, t);
   state.players[p]!.areas[to]!.items.push(t.id);
   const ev: GameEvent = { type: 'summon', target: t.id, player: p };
@@ -188,7 +206,7 @@ function drainTriggers(state: GameState, ev: GameEvent, ctx: ResolveCtx, out: Ga
   for (const src of live) {
     if (!src.triggers) continue;
     const dyingSelf = alsoSource && src.id === alsoSource.id;
-    if (!dyingSelf && (!(src.area === 'board' || src.area === 'hero') || (src.stats.hp ?? 1) <= 0)) continue;
+    if (!dyingSelf && (!(src.area === 'board' || src.area === 'hero') || healthOf(state, src) <= 0)) continue;
     for (const tr of src.triggers) {
       if (tr.on !== ev.type) continue;
       if (tr.when && !tr.when(state, ev, src)) continue;
@@ -207,7 +225,7 @@ function runSBA(state: GameState, ctx: ResolveCtx, out: GameEvent[]) {
     const dead: Entity[] = [];
     for (const e of state.entities.values()) {
       if (e.area !== 'board' && e.area !== 'weapon') continue; // only in-play entities die
-      if (stat(state, e, 'hp') <= 0) dead.push(e);
+      if (healthOf(state, e) <= 0) dead.push(e);
     }
     dead.sort((a, b) => a.id - b.id);
     for (const e of dead) {
@@ -222,5 +240,5 @@ function runSBA(state: GameState, ctx: ResolveCtx, out: GameEvent[]) {
 }
 
 /** Camel: is the entity currently dead (effective hp <= 0)? */
-export function isDead(state: GameState, e: Entity): boolean { return e.area !== 'hero' && stat(state, e, 'hp') <= 0; }
+export function isDead(state: GameState, e: Entity): boolean { return e.area !== 'hero' && healthOf(state, e) <= 0; }
 export { area, entity, resolveTarget };

@@ -1,5 +1,5 @@
 import { entity } from './state.js';
-import { resolveEffect, stat } from './resolution.js';
+import { resolveEffect, healthOf } from './resolution.js';
 export function applyEffect(state, eff) {
     resolveEffect(state, eff);
 }
@@ -12,7 +12,7 @@ export function sweepDeaths(state) {
     for (const e of [...state.entities.values()]) {
         if (e.area === 'graveyard' || e.area === 'hero')
             continue;
-        if (stat(state, e, 'hp') <= 0) {
+        if (healthOf(state, e) <= 0) {
             const p = state.players[e.owner];
             const from = p.areas[e.area];
             if (from)

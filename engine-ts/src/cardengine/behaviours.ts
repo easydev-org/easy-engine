@@ -10,7 +10,7 @@ import {
   type GameState, type Action, type ActionResult, type Effect, type Entity,
 } from './core.js';
 import { areaHasRoom, resolveTarget } from './state.js';
-import { stat } from './resolution.js';
+import { stat, statByRole } from './resolution.js';
 import { register } from './effects.js';
 
 const kind = (e: Entity) => String(e.data.kind ?? '');
@@ -27,7 +27,7 @@ function destinationFor(e: Entity): string | undefined {
 }
 
 function playEffects(state: GameState, c: Entity, action: Action): { ok: true; effects: Effect[] } | { ok: false; reason: string } {
-  const cost = c.stats.cost ?? 0;
+  const cost = stat(state, c, statByRole(state, 'cost') ?? 'cost');
   if (state.players[action.player]!.mana < cost) return { ok: false, reason: 'not enough mana' };
   const dest = destinationFor(c);
   if (!dest) return { ok: false, reason: 'cannot play this card' };
@@ -67,9 +67,9 @@ register('attack', {
     if (!t) return { ok: false, reason: 'no target' };
     const fx: Effect[] = [
       { kind: 'setExhausted', id: actor.id, value: true },
-      { kind: 'damage', target: action.target!, amount: stat(state, actor, 'atk') },
+      { kind: 'damage', target: action.target!, amount: stat(state, actor, statByRole(state, 'attack') ?? 'atk') },
     ];
-    if (t.area === 'board') fx.push({ kind: 'damage', target: { kind: 'entity', id: actor.id }, amount: stat(state, t, 'atk') });
+    if (t.area === 'board') fx.push({ kind: 'damage', target: { kind: 'entity', id: actor.id }, amount: stat(state, t, statByRole(state, 'attack') ?? 'atk') });
     return { ok: true, effects: fx };
   },
 });
@@ -78,7 +78,7 @@ register('attack', {
 register('heroPower', {
   can: (_s, actor) => actor.area === 'hero' ? (actor.exhausted ? 'already used' : true) : 'not a hero',
   run: (state, actor, action): ActionResult => {
-    const cost = actor.stats.cost ?? 0;
+    const cost = stat(state, actor, statByRole(state, 'cost') ?? 'cost');
     if (state.players[action.player]!.mana < cost) return { ok: false, reason: 'not enough mana' };
     const fx: Effect[] = [
       { kind: 'spendMana', player: action.player, n: cost },

@@ -1,7 +1,7 @@
 // State construction + primitive queries for the card engine core. Pure functions over GameState.
 import {
   type GameState, type Player, type PlayerId, type Entity, type EntityId,
-  type CardDef, type AreaDef, type AreaState, type Target,
+  type CardDef, type AreaDef, type AreaState, type Target, type StatDef, type Stats,
 } from './core.js';
 
 // ---- deterministic PRNG (mulberry32) ----
@@ -42,7 +42,9 @@ export function createEntity(args: {
 export interface NewGameOpts {
   cards: Record<string, CardDef>;
   areas: AreaDef[];
-  players: { name: string; heroName: string; heroHp: number; deck: string[] }[];
+  /** the game's pluggable stat table (atk/hp/mana/armor/…) */
+  statDefs: StatDef[];
+  players: { name: string; heroName: string; heroStats: Stats; deck: string[] }[];
 }
 
 /** Build a fresh game: players with heroes, deck areas populated from card keys (shuffled). */
@@ -54,13 +56,15 @@ export function newGame(opts: NewGameOpts, seed = 1): GameState {
     entities: new Map(),
     cards: opts.cards,
     areaDefs: opts.areas,
+    statDefs: opts.statDefs,
     turn: { active: 0, number: 1 },
     log: [],
     rng: seed >>> 0,
   };
   opts.players.forEach((pcfg, idx) => {
     const id = idx as PlayerId;
-    const hero = createEntity({ name: pcfg.heroName, owner: id, area: 'hero', stats: { hp: pcfg.heroHp, maxHp: pcfg.heroHp, atk: 0 }, data: { kind: 'hero' } });
+    const hero = createEntity({ name: pcfg.heroName, owner: id, area: 'hero', stats: { ...pcfg.heroStats }, data: { kind: 'hero' } });
+    hero.damage = 0;
     state.entities.set(hero.id, hero);
     const areas: Record<string, AreaState> = {};
     for (const a of opts.areas) areas[a.id] = makeArea(a.id, opts.areas);
@@ -71,12 +75,7 @@ export function newGame(opts: NewGameOpts, seed = 1): GameState {
       if (!def) continue;
       const card = createEntity({
         def: key, name: def.name, owner: id, area: 'deck',
-        stats: {
-          cost: def.cost,
-          ...(def.atk !== undefined ? { atk: def.atk } : {}),
-          ...(def.hp !== undefined ? { hp: def.hp, maxHp: def.hp } : {}),
-          ...(def.durability !== undefined ? { durability: def.durability, maxDurability: def.durability } : {}),
-        },
+        stats: { ...(def.stats ?? {}) },
         data: { kind: def.kind, ...(def.data ?? {}) },
       });
       card.damage = 0;

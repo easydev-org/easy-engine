@@ -1,5 +1,5 @@
 import { areaHasRoom, resolveTarget } from './state.js';
-import { stat } from './resolution.js';
+import { stat, statByRole } from './resolution.js';
 import { register } from './effects.js';
 const kind = (e) => String(e.data.kind ?? '');
 /** Destination area when a card is played — decided by the behaviour, per card kind. */
@@ -13,7 +13,7 @@ function destinationFor(e) {
     }
 }
 function playEffects(state, c, action) {
-    const cost = c.stats.cost ?? 0;
+    const cost = stat(state, c, statByRole(state, 'cost') ?? 'cost');
     if (state.players[action.player].mana < cost)
         return { ok: false, reason: 'not enough mana' };
     const dest = destinationFor(c);
@@ -59,10 +59,10 @@ register('attack', {
             return { ok: false, reason: 'no target' };
         const fx = [
             { kind: 'setExhausted', id: actor.id, value: true },
-            { kind: 'damage', target: action.target, amount: stat(state, actor, 'atk') },
+            { kind: 'damage', target: action.target, amount: stat(state, actor, statByRole(state, 'attack') ?? 'atk') },
         ];
         if (t.area === 'board')
-            fx.push({ kind: 'damage', target: { kind: 'entity', id: actor.id }, amount: stat(state, t, 'atk') });
+            fx.push({ kind: 'damage', target: { kind: 'entity', id: actor.id }, amount: stat(state, t, statByRole(state, 'attack') ?? 'atk') });
         return { ok: true, effects: fx };
     },
 });
@@ -70,7 +70,7 @@ register('attack', {
 register('heroPower', {
     can: (_s, actor) => actor.area === 'hero' ? (actor.exhausted ? 'already used' : true) : 'not a hero',
     run: (state, actor, action) => {
-        const cost = actor.stats.cost ?? 0;
+        const cost = stat(state, actor, statByRole(state, 'cost') ?? 'cost');
         if (state.players[action.player].mana < cost)
             return { ok: false, reason: 'not enough mana' };
         const fx = [
