@@ -221,7 +221,9 @@ export type Effect =
   /** run state-based actions (deaths) again — used internally by the dying/rescue flow */
   | { kind: 'sba' }
   /** mark an entity DYING and open a save-ask for each seat in `order` (the rescue protocol as data) */
-  | { kind: 'enterDying'; entity: EntityId; order?: PlayerId[]; allow?: string[] };
+  | { kind: 'enterDying'; entity: EntityId; order?: PlayerId[]; allow?: string[] }
+  /** raise a RULESET-DEFINED event ('custom'); triggers with on === name fire, depth-first */
+  | { kind: 'raise'; name: string; data?: Record<string, number | string | boolean> };
 
 export interface LogEntry { turn: number; player: PlayerId; text: string; }
 
@@ -278,6 +280,10 @@ export type GameEvent =
   | { type: 'turnStart'; player: PlayerId }
   | { type: 'turnEnd'; player: PlayerId }
   | { type: 'phaseStart'; player: PlayerId; phase: string }
-  | { type: 'varChange'; key: string; value: number; delta: number; player?: PlayerId };
+  | { type: 'varChange'; key: string; value: number; delta: number; player?: PlayerId }
+  /** a RULESET-DEFINED event: any name + arbitrary scalar payload. Raise it with the `raise` effect and
+   *  subscribe with Trigger.on = '<name>'. This is how a game introduces its own event vocabulary without
+   *  an engine change. */
+  | { type: 'custom'; name: string; data?: Record<string, number | string | boolean> };
 
 export type ActionResult = { ok: true; effects: Effect[] } | { ok: false; reason: string };

@@ -194,6 +194,12 @@ function plainApply(state: GameState, eff: Effect, ctx: ResolveCtx, out: GameEve
       return out;
     }
     case 'sba': { handleDeaths(state, ctx, out); return out; }
+    case 'raise': {
+      const ev = { type: 'custom' as const, name: eff.name, ...(eff.data ? { data: eff.data } : {}) };
+      out.push(ev as GameEvent);
+      drainTriggers(state, ev as GameEvent, ctx, out);
+      return out;
+    }
     case 'enterDying': {
       const e = entity(state, eff.entity);
       if (e) enterDying(state, e, eff.order ?? state.seatOrder, eff.allow ?? ['rescue']);
@@ -253,7 +259,8 @@ function drainTriggers(state: GameState, ev: GameEvent, ctx: ResolveCtx, out: Ga
     const dyingSelf = alsoSource && src.id === alsoSource.id;
     if (!dyingSelf && (!isActive(state, src) || healthOf(state, src) <= 0)) continue;
     for (const tr of src.triggers) {
-      if (tr.on !== ev.type) continue;
+      const evKey = (ev as { type: string }).type === 'custom' ? (ev as unknown as { name: string }).name : (ev as { type: string }).type;
+      if (tr.on !== evKey) continue;
       if (tr.when && !tr.when(state, ev, src)) continue;
       const effects = tr.run(state, ev, src);
       for (const eff of effects) resolveEffect(state, eff, { depth: ctx.depth + 1 }, out);

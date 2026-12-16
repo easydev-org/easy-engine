@@ -98,8 +98,10 @@ These four are **orthogonal** and, empirically, every card effect lands in one o
 
 - **Aura scope** is `AuraScope = string | ((state, source, target) => boolean)` — tag / identity /
   distance / any rule, without engine change.
-- **Events** reactions subscribe to: `damage, heal, death, play, summon, attack, turnStart, turnEnd,
-  phaseStart, varChange`.
+- **Events** reactions subscribe to the 10 built-ins (`damage, heal, death, play, summon, attack, turnStart,
+  turnEnd, phaseStart, varChange`) **and any custom event a ruleset raises** (`raise {name,data}` → a
+  `{type:'custom'}` event; `Trigger.on = '<name>'`). This lets a game invent its own event vocabulary
+  without an engine change.
 
 ---
 
@@ -149,7 +151,7 @@ Same engine, same pipeline, same primitives — only data + behaviours + reactio
 | Assumption | Status | Upgrade path |
 |---|---|---|
 | ~~`exhausted: boolean`~~ | **resolved**: now per-entity `resources` (`actions`), cost is a ruleset policy | — (attacks spend 1 AP; grant N for multi-action) |
-| `Trigger.on` is a fixed event name | 10 built-in events | add event kinds; rulesets cannot invent events yet |
+| ~~`Trigger.on` fixed event name~~ | **resolved**: rulesets raise their own events (`raise` effect → `{type:'custom',name,data}`) and subscribe with `Trigger.on = '<name>'` | — (built-in events unchanged) |
 | Aura layering is flat `Σ` (no ordered layers / timestamps) | sum | add layer keys + tie-break if a game needs CDAs |
 | Effects are a closed union | by design | new mechanics that are not a composition of the ~20 effects need a new kind |
 | Reactions return `Effect[]` (can't rewrite the event payload beyond damage/heal) | partial | generalise Replacement to any event |

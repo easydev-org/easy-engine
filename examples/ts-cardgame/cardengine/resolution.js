@@ -263,6 +263,12 @@ function plainApply(state, eff, ctx, out) {
             handleDeaths(state, ctx, out);
             return out;
         }
+        case 'raise': {
+            const ev = { type: 'custom', name: eff.name, ...(eff.data ? { data: eff.data } : {}) };
+            out.push(ev);
+            drainTriggers(state, ev, ctx, out);
+            return out;
+        }
         case 'enterDying': {
             const e = entity(state, eff.entity);
             if (e)
@@ -362,7 +368,8 @@ function drainTriggers(state, ev, ctx, out, alsoSource) {
         if (!dyingSelf && (!isActive(state, src) || healthOf(state, src) <= 0))
             continue;
         for (const tr of src.triggers) {
-            if (tr.on !== ev.type)
+            const evKey = ev.type === 'custom' ? ev.name : ev.type;
+            if (tr.on !== evKey)
                 continue;
             if (tr.when && !tr.when(state, ev, src))
                 continue;
