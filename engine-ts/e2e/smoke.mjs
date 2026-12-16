@@ -1021,18 +1021,13 @@ async function main() {
           const st = await page.evaluate(() => ({ connected: window.__cardgame.connected, room: window.__cardgame.room, state: window.__cardgame.state }));
           ok(st.connected === true && st.room && st.room.room === 'split-e2e', `split client connected to the standalone server (${JSON.stringify(st.room)})`);
           ok(st.state.turn === 'player' && st.state.php === 30 && st.state.hand.length === 4, `split client got authoritative state (hand ${st.state.hand.length}, hp ${st.state.php})`);
-          await page.evaluate(() => {
-            const g = window.__cardgame.g;
-            let c = g.player.hand.find((x) => x.cost <= g.player.mana);
-            if (!c) { // guarantee a playable card regardless of the shuffled opening hand
-              c = { uid: 9200, name: 'Wolf', cost: Math.min(1, g.player.mana || 1), kind: 'minion', atk: 2, hp: 2, color: 0x6f9f5f };
-              g.player.hand.unshift(c); g.player.mana = Math.max(g.player.mana, c.cost);
-            }
-            g.playMinion(c);
-          });
-          await page.waitForTimeout(250);
+          // Deterministic intent the standalone server MUST accept: end the turn -> turn flips to enemy.
+          // (Playing a specific hand card is not deterministic because the shuffled opening hand may
+          //  contain no affordable card, and inventing one with a fake uid is rejected online.)
+          await page.evaluate(() => window.__cardgame.g.endTurn());
+          await page.waitForFunction(() => window.__cardgame.state.turn !== 'player', null, { timeout: 5000 });
           const after = await page.evaluate(() => window.__cardgame.state);
-          ok(after.pboard > 0 || after.pmana < 1, `split client play applied by the standalone server (mana ${after.pmana}, board ${after.pboard})`);
+          ok(after.turn !== 'player', `split client intent applied by the standalone server (turn -> ${after.turn})`);
           ok(errors.length === 0, `split client no console/page errors (${errors.length})`);
           await page.close();
 
