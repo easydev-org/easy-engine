@@ -1,6 +1,6 @@
 /target
 **/target/
-core.*
+/core.*
 /examples/min-web/pkg/
 /dist/
 /dist/
