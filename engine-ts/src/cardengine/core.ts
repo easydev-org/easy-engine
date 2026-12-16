@@ -249,10 +249,27 @@ export interface Prompt {
 export type AuraScope =
   | 'self' | 'allMinions' | 'friendlyMinions' | 'enemyMinions' | 'friendlyCharacters'
   | ((state: GameState, source: Entity, target: Entity) => boolean);
+
+/** How an aura combines with the running value. */
+export type AuraOp = 'add' | 'set' | 'mul' | 'min' | 'max';
+
+/**
+ * Auras are LAYERED, not summed: the effective stat folds every applicable aura in a deterministic order
+ *   sort key = (layer asc, order asc, sourceId asc, index asc)
+ * so "set attack to 1" and "+2 attack" have a defined, stable result regardless of insertion order —
+ * exactly the ordering a real aura system needs. `op` defaults to 'add' (layer 0), which is why simple
+ * +N auras still behave like plain addition.
+ */
 export interface Aura {
   stat: StatKey;
   amount: number;
   scope: AuraScope;
+  /** application layer; lower applied first. Default 0. e.g. 0=modifiers, 2=set-value(CDA), 3=multiply. */
+  layer?: number;
+  /** operator applied at this layer. Default 'add'. */
+  op?: AuraOp;
+  /** within-layer tiebreak (lower first); ties then break by source id, then aura index. */
+  order?: number;
 }
 
 /** A triggered ability: when an event matching `on` occurs, run these effects (depth-first inserted). */

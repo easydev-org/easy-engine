@@ -96,8 +96,11 @@ consequences of declining — so **passing is itself an action** with effects).
 
 These four are **orthogonal** and, empirically, every card effect lands in one of them.
 
-- **Aura scope** is `AuraScope = string | ((state, source, target) => boolean)` — tag / identity /
-  distance / any rule, without engine change.
+- **Aura is LAYERED, not summed.** Each aura has `layer` (ascending apply order), `op`
+  (`add`|`set`|`mul`|`min`|`max`, default `add`), and `order` (within-layer tiebreak; then source id, then
+  aura index). The effective stat folds applicable auras in that deterministic order — so "set attack to 1"
+  and "+2 attack" have a defined result and declaration order never matters. Aura **scope** is a shorthand
+  string or a predicate `(state, source, target) => boolean` (tag/identity/distance/any rule).
 - **Events** reactions subscribe to the 10 built-ins (`damage, heal, death, play, summon, attack, turnStart,
   turnEnd, phaseStart, varChange`) **and any custom event a ruleset raises** (`raise {name,data}` → a
   `{type:'custom'}` event; `Trigger.on = '<name>'`). This lets a game invent its own event vocabulary
@@ -152,7 +155,7 @@ Same engine, same pipeline, same primitives — only data + behaviours + reactio
 |---|---|---|
 | ~~`exhausted: boolean`~~ | **resolved**: now per-entity `resources` (`actions`), cost is a ruleset policy | — (attacks spend 1 AP; grant N for multi-action) |
 | ~~`Trigger.on` fixed event name~~ | **resolved**: rulesets raise their own events (`raise` effect → `{type:'custom',name,data}`) and subscribe with `Trigger.on = '<name>'` | — (built-in events unchanged) |
-| Aura layering is flat `Σ` (no ordered layers / timestamps) | sum | add layer keys + tie-break if a game needs CDAs |
+| ~~Aura layering flat `Σ`~~ | **resolved**: layered fold (`layer`/`order`/`op` add·set·mul·min·max, deterministic tie-break) | — (CDA-style set-value now expressible) |
 | Effects are a closed union | by design | new mechanics that are not a composition of the ~20 effects need a new kind |
 | Reactions return `Effect[]` (can't rewrite the event payload beyond damage/heal) | partial | generalise Replacement to any event |
 | `resources` are integers | int | fractional/serialized pools if needed |

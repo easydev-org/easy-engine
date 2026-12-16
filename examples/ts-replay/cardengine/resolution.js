@@ -19,8 +19,9 @@ function auraApplies(state, src, target, scope) {
     }
 }
 /** Sum of all live auras in play that affect `target` for `stat`. */
-export function auraBonus(state, target, key) {
-    let sum = 0;
+/** Collect every applicable aura for (target,key) as (source, index, aura), then sort deterministically. */
+function applicableAuras(state, target, key) {
+    const out = [];
     for (const src of state.entities.values()) {
         if (!src.auras || src.auras.length === 0)
             continue;
@@ -29,10 +30,49 @@ export function auraBonus(state, target, key) {
         // liveness check WITHOUT aura recursion: raw base hp − damage
         if (((src.stats.maxHp ?? src.stats.hp ?? 1) - (src.damage ?? 0)) <= 0)
             continue;
-        for (const a of src.auras)
+        for (let i = 0; i < src.auras.length; i++) {
+            const a = src.auras[i];
             if (a.stat === key && auraApplies(state, src, target, a.scope))
-                sum += a.amount;
+                out.push({ a, sid: src.id, idx: i });
+        }
     }
+    out.sort((x, y) => ((x.a.layer ?? 0) - (y.a.layer ?? 0)) ||
+        ((x.a.order ?? 0) - (y.a.order ?? 0)) ||
+        (x.sid - y.sid) ||
+        (x.idx - y.idx));
+    return out;
+}
+/** Fold applicable auras over a starting value in layered order (set/mul/min/max/add). */
+export function applyAuras(state, target, key, base) {
+    let v = base;
+    for (const { a } of applicableAuras(state, target, key)) {
+        switch (a.op ?? 'add') {
+            case 'set':
+                v = a.amount;
+                break;
+            case 'mul':
+                v = v * a.amount;
+                break;
+            case 'min':
+                v = Math.min(v, a.amount);
+                break;
+            case 'max':
+                v = Math.max(v, a.amount);
+                break;
+            default:
+                v = v + a.amount;
+                break;
+        }
+    }
+    return v;
+}
+/** Backwards-compatible helper: the additive contribution of all 'add'-op auras (ignores set/mul/min/max,
+ *  which are meaningless summed). Equal to applyAuras(state,target,key,0) when only adds exist. */
+export function auraBonus(state, target, key) {
+    let sum = 0;
+    for (const { a } of applicableAuras(state, target, key))
+        if ((a.op ?? 'add') === 'add')
+            sum += a.amount;
     return sum;
 }
 /** Effective value of a stat (layered: base + permanent mods + auras [− damage for hp]). */
@@ -44,9 +84,10 @@ export function stat(state, e, key) {
     // a value stat derived from a capacity (e.g. hp = maxHp − damage): compute via its capacity
     if (def?.capOf)
         return stat(state, e, def.capOf) - (e.damage ?? 0);
-    // a capacity stat (maxHp, maxDurability, …): base defaults to the paired value stat if present
-    const base = e.stats[key] ?? def?.default ?? 0;
-    return base + (e.mods?.[key] ?? 0) + auraBonus(state, e, key);
+    // a capacity stat (maxHp, maxDurability, …): base defaults to the paired value stat if present.
+    // permanent mods are folded into the base BEFORE auras; auras then apply in layered order.
+    const base = (e.stats[key] ?? def?.default ?? 0) + (e.mods?.[key] ?? 0);
+    return applyAuras(state, e, key, base);
 }
 /** The stat id that plays a given role for this game (health/attack/cost), or undefined. */
 export function statByRole(state, role) {
