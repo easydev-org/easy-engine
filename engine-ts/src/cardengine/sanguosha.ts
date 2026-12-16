@@ -12,7 +12,7 @@ import {
   type GameState, type PlayerId, type EntityId, type CardDef, type AreaDef, type StatDef,
   type Effect, type Action, type ActionResult, type Entity,
 } from './core.js';
-import { newGame, area, inArea, areaHasRoom, resolveTarget, entity, hero as heroEnt, randInt } from './state.js';
+import { newGame, area, inArea, areaHasRoom, resolveTarget, entity, hero as heroEnt, randInt, entityResource } from './state.js';
 import { register, perform, applyEffects, pass as passFn } from './effects.js';
 import { resolveEffect } from './resolution.js';
 import { registerAbility, markAbility, registerFactory, snapshot, restore as restoreSnapshot, type SerializedGame } from './persist.js';
@@ -193,7 +193,7 @@ export function createSanguosha(opts: SGOpts = {}): GameState {
 export function sgBeginTurn(state: GameState, p: PlayerId) {
   state.turn = { active: p, number: state.turn.number, phase: 'play' };
   const h = heroEnt(state, p);
-  h.exhausted = false;
+  { const r = entityResource(h, 'actions'); r.max = 1; r.cur = 1; }
   applyEffects(state, [{ kind: 'draw', player: p, n: 2 }]);
 }
 
@@ -243,7 +243,7 @@ register('sg:sha', {
   can: (state, actor, action) => {
     if (actor.area !== 'hand') return 'not in hand';
     const h = heroEnt(state, action.player);
-    if (h.exhausted && !hasUnlimitedSha(state, action.player)) return 'already acted this turn';
+    if (entityResource(h, 'actions').cur < 1 && !hasUnlimitedSha(state, action.player)) return 'already acted this turn';
     if (!action.target || action.target.kind === 'none') return 'need a target';
     const t = resolveTarget(state, action.target);
     if (!t || !t.tags.has('player')) return 'target must be a player';
@@ -256,7 +256,7 @@ register('sg:sha', {
     const h = heroEnt(state, action.player);
     const fx: Effect[] = [
       { kind: 'move', id: actor.id, to: 'graveyard' },
-      ...(hasUnlimitedSha(state, action.player) ? [] : [{ kind: 'setExhausted' as const, id: h.id, value: true }]),
+      ...(hasUnlimitedSha(state, action.player) ? [] : [{ kind: 'spendEntityResource' as const, id: h.id, key: 'actions', n: 1 }]),
       { kind: 'openPrompt', player: t.owner, reason: `对 ${t.name} 出「植」? 否则受 1 点伤害`,
         allow: ['sg:shan'],
         onPass: [{ kind: 'damage', target: { kind: 'entity', id: t.id }, amount: 1, source: h.id }] },

@@ -29,7 +29,7 @@ export function snapshot(state) {
         const keys = abilityKeysOf(e);
         entities.push({
             id: e.id, ...(e.def !== undefined ? { def: e.def } : {}), name: e.name, owner: e.owner, area: e.area,
-            stats: { ...e.stats }, ...(e.exhausted !== undefined ? { exhausted: e.exhausted } : {}),
+            stats: { ...e.stats }, ...(e.resources ? { resources: JSON.parse(JSON.stringify(e.resources)) } : {}),
             tags: [...e.tags], data: { ...e.data },
             ...(e.mods ? { mods: { ...e.mods } } : {}), ...(e.damage !== undefined ? { damage: e.damage } : {}),
             ...(keys ? { abilityKeys: [...keys] } : {}),
@@ -61,7 +61,7 @@ export function restore(snap) {
         const e = {
             id: se.id, ...(se.def !== undefined ? { def: se.def } : {}), name: se.name, owner: se.owner, area: se.area,
             stats: { ...se.stats }, tags: new Set(se.tags), data: { ...se.data },
-            ...(se.exhausted !== undefined ? { exhausted: se.exhausted } : {}),
+            ...(se.resources ? { resources: JSON.parse(JSON.stringify(se.resources)) } : {}),
             ...(se.mods ? { mods: { ...se.mods } } : {}), ...(se.damage !== undefined ? { damage: se.damage } : {}),
         };
         if (se.abilityKeys)

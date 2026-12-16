@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, area, inArea } from '../dist/cardengine/index.js';
-import { entity, hero, areaCount, isSharedArea } from '../dist/cardengine/state.js';
+import { entity, hero, areaCount, isSharedArea, entityResource } from '../dist/cardengine/state.js';
 import { stat, resolveEffect, register } from '../dist/cardengine/index.js';
 import { perform } from '../dist/cardengine/effects.js';
 
@@ -83,7 +83,7 @@ test('damage events carry the source entity (for "when damaged by X" triggers)',
   const g = createGame({ seed: 1 });
   const attacker = spawn(g, 0, { area: 'board', stats: { atk: 4 } });
   const victim = spawn(g, 1, { area: 'board' });
-  attacker.exhausted = false;
+  { const r = entityResource(attacker, 'actions'); r.max = Math.max(r.max,1); r.cur = 1; }
   const seen = [];
   victim.triggers = [{ on: 'damage', when: (s, ev, self) => ev.target === self.id, run: (_s, ev) => { seen.push(ev.source); return []; } }];
   const res = perform(g, { type: 'attack', actor: attacker.id, player: 0, target: { kind: 'entity', id: victim.id } });

@@ -102,6 +102,11 @@ export function inArea(state, p, a) {
     return area(state, p, a).items.map((id) => state.entities.get(id)).filter(Boolean);
 }
 export function areaCount(state, p, a) { return area(state, p, a).items.length; }
+/** Read (and lazily create) an entity's resource pool by key. */
+export function entityResource(e, key) {
+    const r = (e.resources ??= {});
+    return (r[key] ??= { cur: 0, max: 0 });
+}
 /** Read (and lazily create) a player's resource pool by key. */
 export function resource(state, p, key) {
     const pl = state.players[p];

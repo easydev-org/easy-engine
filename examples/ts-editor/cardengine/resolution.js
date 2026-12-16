@@ -1,4 +1,4 @@
-import { entity, area, resolveTarget, resource } from './state.js';
+import { entity, area, resolveTarget, resource, entityResource } from './state.js';
 // ---------------------------------------------------------------------------------------------------
 // Layered stats
 // ---------------------------------------------------------------------------------------------------
@@ -168,10 +168,32 @@ function plainApply(state, eff, ctx, out) {
             handleDeaths(state, ctx, out);
             return out;
         }
-        case 'setExhausted': {
+        case 'gainEntityResource': {
             const e = entity(state, eff.id);
-            if (e)
-                e.exhausted = eff.value;
+            if (e) {
+                const r = entityResource(e, eff.key);
+                r.max += eff.n;
+                r.cur = r.max;
+            }
+            return out;
+        }
+        case 'setEntityResource': {
+            const e = entity(state, eff.id);
+            if (e) {
+                const r = entityResource(e, eff.key);
+                if (eff.max !== undefined)
+                    r.max = eff.max;
+                if (eff.cur !== undefined)
+                    r.cur = eff.cur;
+            }
+            return out;
+        }
+        case 'spendEntityResource': {
+            const e = entity(state, eff.id);
+            if (e) {
+                const r = entityResource(e, eff.key);
+                r.cur = Math.max(0, r.cur - eff.n);
+            }
             return out;
         }
         case 'addTag': {

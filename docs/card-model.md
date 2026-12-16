@@ -54,7 +54,7 @@ Everything below is an elaboration of these four sentences.
 
 | Primitive | Shape | Notes |
 |---|---|---|
-| **Entity** | `{ id, area, owner, stats, tags: Set, data, mods?, damage?, auras?, triggers?, replacements?, interceptors? }` | `area` is its ONLY location concept — no `onboard` flag, no stored actions. |
+| **Entity** | `{ id, area, owner, stats, resources?, tags: Set, data, mods?, damage?, auras?, triggers?, replacements?, interceptors? }` | `area` is its ONLY location concept — no `onboard` flag, no stored actions. `resources` (e.g. `actions`) are per-object spendable pools. |
 | **Area** | `AreaDef { id, limit?, order?, shared?, inPlay? }` | `board/hand/deck` are conventions, not enum cases. `shared` = one global bucket (field/judgement); `inPlay` = participates in death. |
 | **Player** | `{ id, hero, resources: Record<key,{cur,max}>, areas, vars }` | `resources` are spendable pools (mana/energy/rage in parallel); `vars` are generic counters. |
 | **GameState** | players · entities(Map) · areas · `vars` (global) · turn{active,number,phase} · prompts · pending · seatOrder · counters · rng | fully serializable (closures handled by an ability registry). |
@@ -148,7 +148,7 @@ Same engine, same pipeline, same primitives — only data + behaviours + reactio
 
 | Assumption | Status | Upgrade path |
 |---|---|---|
-| `exhausted: boolean` ("acted this turn") | field | → a per-turn counter / `vars` for games with action points |
+| ~~`exhausted: boolean`~~ | **resolved**: now per-entity `resources` (`actions`), cost is a ruleset policy | — (attacks spend 1 AP; grant N for multi-action) |
 | `Trigger.on` is a fixed event name | 10 built-in events | add event kinds; rulesets cannot invent events yet |
 | Aura layering is flat `Σ` (no ordered layers / timestamps) | sum | add layer keys + tie-break if a game needs CDAs |
 | Effects are a closed union | by design | new mechanics that are not a composition of the ~20 effects need a new kind |

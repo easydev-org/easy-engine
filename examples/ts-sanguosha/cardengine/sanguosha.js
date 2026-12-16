@@ -1,4 +1,4 @@
-import { newGame, area, inArea, resolveTarget, entity, hero as heroEnt, randInt } from './state.js';
+import { newGame, area, inArea, resolveTarget, entity, hero as heroEnt, randInt, entityResource } from './state.js';
 import { register, perform, applyEffects, pass as passFn } from './effects.js';
 import { resolveEffect } from './resolution.js';
 import { registerAbility, markAbility, registerFactory, snapshot, restore as restoreSnapshot } from './persist.js';
@@ -151,7 +151,11 @@ export function createSanguosha(opts = {}) {
 export function sgBeginTurn(state, p) {
     state.turn = { active: p, number: state.turn.number, phase: 'play' };
     const h = heroEnt(state, p);
-    h.exhausted = false;
+    {
+        const r = entityResource(h, 'actions');
+        r.max = 1;
+        r.cur = 1;
+    }
     applyEffects(state, [{ kind: 'draw', player: p, n: 2 }]);
 }
 export function sgEndTurn(state) {
@@ -199,7 +203,7 @@ register('sg:sha', {
         if (actor.area !== 'hand')
             return 'not in hand';
         const h = heroEnt(state, action.player);
-        if (h.exhausted && !hasUnlimitedSha(state, action.player))
+        if (entityResource(h, 'actions').cur < 1 && !hasUnlimitedSha(state, action.player))
             return 'already acted this turn';
         if (!action.target || action.target.kind === 'none')
             return 'need a target';
@@ -217,7 +221,7 @@ register('sg:sha', {
         const h = heroEnt(state, action.player);
         const fx = [
             { kind: 'move', id: actor.id, to: 'graveyard' },
-            ...(hasUnlimitedSha(state, action.player) ? [] : [{ kind: 'setExhausted', id: h.id, value: true }]),
+            ...(hasUnlimitedSha(state, action.player) ? [] : [{ kind: 'spendEntityResource', id: h.id, key: 'actions', n: 1 }]),
             { kind: 'openPrompt', player: t.owner, reason: `对 ${t.name} 出「植」? 否则受 1 点伤害`,
                 allow: ['sg:shan'],
                 onPass: [{ kind: 'damage', target: { kind: 'entity', id: t.id }, amount: 1, source: h.id }] },

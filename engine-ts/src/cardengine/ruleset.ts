@@ -1,7 +1,7 @@
 // A ready-to-use Hearthstone-like ruleset: areas, a pluggable stat table, a card library, turn logic.
 // Shows how the engine composes: stats/areas are declared as DATA (change them for a different game).
 import { type CardDef, type GameState, type PlayerId, type AreaDef, type StatDef } from './core.js';
-import { newGame as baseNewGame, inArea, resource } from './state.js';
+import { newGame as baseNewGame, inArea, resource, entityResource } from './state.js';
 import { perform, applyEffects, register } from './effects.js';
 
 /** Default areas for a Hearthstone-like game. Limits are DATA — change or add areas freely. */
@@ -88,15 +88,18 @@ export function createGame(opts: CreateGameOpts = {}): GameState {
   return state;
 }
 
+function setActionPoints(e: import('./core.js').Entity, n: number) { const r = entityResource(e, 'actions'); r.max = Math.max(r.max, n); r.cur = n; }
+
 export function beginTurn(state: GameState, p: PlayerId) {
   state.turn = { active: p, number: state.turn.number, phase: state.phases[0] ?? 'main' };
   const pl = state.players[p]!;
   const mana = resource(state, p, 'mana');
   mana.max = Math.min(10, mana.max + 1);
   mana.cur = mana.max;
-  for (const m of inArea(state, p, 'board')) m.exhausted = false;
+  // grant each of the player's characters its per-turn action points (data: 1 AP / turn)
+  for (const m of inArea(state, p, 'board')) setActionPoints(m, 1);
   const h = state.entities.get(state.players[p]!.hero);
-  if (h) h.exhausted = false;
+  if (h) setActionPoints(h, 1);
   applyEffects(state, [{ kind: 'draw', player: p, n: 1 }]);
 }
 

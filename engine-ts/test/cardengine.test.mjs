@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, endTurn, act, canPerform, availableActions } from '../dist/cardengine/index.js';
-import { entity, inArea, area, hero, resource } from '../dist/cardengine/state.js';
+import { entity, inArea, area, hero, resource, entityResource } from '../dist/cardengine/state.js';
 import { stat } from '../dist/cardengine/index.js';
 
 /** Set a player's mana pool (tests). */
+function giveAP(g, id, n) { const r = entityResource(entity(g, id), 'actions'); r.max = Math.max(r.max, n); r.cur = n; }
 function setMana(g, p, n) { const r = resource(g, p, 'mana'); r.cur = n; r.max = Math.max(r.max, n); }
 /** Deterministically put a card of the given def-key into player p's hand (from deck), for setup. */
 function giveToHand(g, p, key) {
@@ -58,7 +59,7 @@ test('play moves hand -> board; the SAME entity now can attack (area-driven), no
   const res = act(g, { type: 'play', actor: w.id, player: 0 });
   assert.equal(res.ok, true);
   assert.equal(entity(g, w.id).area, 'board');
-  entity(g, w.id).exhausted = false;
+  giveAP(g, w.id, 1);
   assert.equal(canPerform(g, { type: 'attack', actor: w.id, player: 0 }), true);
   assert.equal(canPerform(g, { type: 'play', actor: w.id, player: 0 }), false);
 });
@@ -79,13 +80,13 @@ test('attack damages target, exhausts attacker, does NOT move the attacker', () 
   const w = giveToHand(g, 0, 'wolf');
   setMana(g, 0, 5);
   act(g, { type: 'play', actor: w.id, player: 0 });
-  entity(g, w.id).exhausted = false;
+  giveAP(g, w.id, 1);
   const eh = hero(g, 1);
   const res = act(g, { type: 'attack', actor: w.id, player: 0, target: { kind: 'entity', id: eh.id } });
   assert.equal(res.ok, true);
   assert.equal(stat(g, hero(g, 1), 'hp'), 28);
   assert.equal(entity(g, w.id).area, 'board', 'attacker stayed on board');
-  assert.equal(entity(g, w.id).exhausted, true);
+  assert.equal(entityResource(entity(g, w.id), 'actions').cur, 0, 'attack spent the action point');
 });
 
 test('turn transition: mana grows, board un-exhausts', () => {
@@ -96,7 +97,7 @@ test('turn transition: mana grows, board un-exhausts', () => {
   assert.equal(g.turn.active, 1);
   endTurn(g);
   assert.equal(g.turn.active, 0);
-  assert.equal(entity(g, w.id).exhausted, false, 'own board un-exhausts on turn start');
+  assert.equal(entityResource(entity(g, w.id), 'actions').cur, 1, 'own board regains action points on turn start');
 });
 
 test('chooseOne: area=hand capability + chosen branch', () => {
@@ -136,7 +137,7 @@ test('availableActions is computed from state (hand -> [play], board -> [attack]
   assert.ok(availableActions(g, w.id, 0).includes('play'), 'hand: can play');
   assert.ok(!availableActions(g, w.id, 0).includes('attack'), 'hand: cannot attack');
   act(g, { type: 'play', actor: w.id, player: 0 });
-  entity(g, w.id).exhausted = false;
+  giveAP(g, w.id, 1);
   assert.ok(availableActions(g, w.id, 0).includes('attack'));
   assert.ok(!availableActions(g, w.id, 0).includes('play'));
 });

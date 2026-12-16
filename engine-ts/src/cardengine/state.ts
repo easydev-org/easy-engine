@@ -1,7 +1,7 @@
 // State construction + primitive queries for the card engine core. Pure functions over GameState.
 import {
   type GameState, type Player, type PlayerId, type Entity, type EntityId,
-  type CardDef, type AreaDef, type AreaState, type Target, type StatDef, type Stats,
+  type CardDef, type AreaDef, type AreaState, type Target, type StatDef, type Stats, type Resource,
 } from './core.js';
 
 // ---- deterministic PRNG (mulberry32) ----
@@ -122,6 +122,12 @@ export function inArea(state: GameState, p: PlayerId, a: string): Entity[] {
   return area(state, p, a).items.map((id) => state.entities.get(id)!).filter(Boolean);
 }
 export function areaCount(state: GameState, p: PlayerId, a: string): number { return area(state, p, a).items.length; }
+
+/** Read (and lazily create) an entity's resource pool by key. */
+export function entityResource(e: Entity, key: string): Resource {
+  const r = (e.resources ??= {});
+  return (r[key] ??= { cur: 0, max: 0 });
+}
 
 /** Read (and lazily create) a player's resource pool by key. */
 export function resource(state: GameState, p: PlayerId, key: string): { cur: number; max: number } {

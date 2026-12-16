@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, area, act } from '../dist/cardengine/index.js';
-import { entity, hero, resource } from '../dist/cardengine/state.js';
+import { entity, hero, resource, entityResource } from '../dist/cardengine/state.js';
 import { stat, resolveEffect, drainPending } from '../dist/cardengine/index.js';
 import { perform, pass } from '../dist/cardengine/effects.js';
 
@@ -65,7 +65,7 @@ test('pass(): prompted player declines -> window closes, continuation resolves',
 test('actions outside the allowed set are rejected during a window', () => {
   const g = createGame({ seed: 1 });
   const m = spawn(g, 1, { area: 'board', stats: { atk: 2 } }); // a board minion that could attack
-  m.exhausted = false;
+  { const r = entityResource(m, 'actions'); r.max = Math.max(r.max,1); r.cur = 1; }
   resolveEffect(g, { kind: 'openPrompt', player: 1, reason: 'only spells', allow: ['play'] });
   const res = perform(g, { type: 'attack', actor: m.id, player: 1, target: { kind: 'entity', id: hero(g, 0).id } });
   assert.equal(res.ok, false);

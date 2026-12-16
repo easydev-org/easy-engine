@@ -8,7 +8,7 @@ import {
   type GameState, type Entity, type EntityId, type PlayerId, type StatKey, type Effect,
   type GameEvent, type Aura, type Trigger, type Replacement,
 } from './core.js';
-import { entity, area, resolveTarget, resource } from './state.js';
+import { entity, area, resolveTarget, resource, entityResource } from './state.js';
 
 // ---------------------------------------------------------------------------------------------------
 // Layered stats
@@ -157,7 +157,9 @@ function plainApply(state: GameState, eff: Effect, ctx: ResolveCtx, out: GameEve
       e.damage = (healthOf(state, e)) + 999; // lethal (exceed current health)
       handleDeaths(state, ctx, out); return out;
     }
-    case 'setExhausted': { const e = entity(state, eff.id); if (e) e.exhausted = eff.value; return out; }
+    case 'gainEntityResource': { const e = entity(state, eff.id); if (e) { const r = entityResource(e, eff.key); r.max += eff.n; r.cur = r.max; } return out; }
+    case 'setEntityResource': { const e = entity(state, eff.id); if (e) { const r = entityResource(e, eff.key); if (eff.max !== undefined) r.max = eff.max; if (eff.cur !== undefined) r.cur = eff.cur; } return out; }
+    case 'spendEntityResource': { const e = entity(state, eff.id); if (e) { const r = entityResource(e, eff.key); r.cur = Math.max(0, r.cur - eff.n); } return out; }
     case 'addTag': { const e = entity(state, eff.id); if (e) e.tags.add(eff.tag); return out; }
     case 'removeTag': { const e = entity(state, eff.id); if (e) e.tags.delete(eff.tag); return out; }
     case 'addVar': {

@@ -1,4 +1,4 @@
-import { areaHasRoom, resolveTarget, resource } from './state.js';
+import { areaHasRoom, resolveTarget, resource, entityResource } from './state.js';
 import { stat, statByRole } from './resolution.js';
 import { register } from './effects.js';
 const kind = (e) => String(e.data.kind ?? '');
@@ -26,8 +26,9 @@ function playEffects(state, c, action) {
         { kind: 'spendResource', player: action.player, key: 'mana', n: cost },
         { kind: 'move', id: c.id, to: dest, at: 'end' },
     ];
+    // a freshly played character has summoning sickness: 0 action points until the next turn start
     if (dest === 'board' || dest === 'weapon')
-        fx.push({ kind: 'setExhausted', id: c.id, value: true });
+        fx.push({ kind: 'setEntityResource', id: c.id, key: 'actions', cur: 0, max: 1 });
     return { ok: true, effects: fx };
 }
 function cardEffect(state, c, action) {
@@ -53,13 +54,13 @@ register('play', {
 });
 // ---- attack: capability = "on board/weapon and not exhausted"; effect does NO zone move ----
 register('attack', {
-    can: (_s, actor) => (actor.area === 'board' || actor.area === 'weapon') ? (actor.exhausted ? 'already attacked' : true) : 'not on board',
+    can: (_s, actor) => (actor.area === 'board' || actor.area === 'weapon') ? (entityResource(actor, 'actions').cur >= 1 ? true : 'no action points') : 'not on board',
     run: (state, actor, action) => {
         const t = action.target ? resolveTarget(state, action.target) : undefined;
         if (!t)
             return { ok: false, reason: 'no target' };
         const fx = [
-            { kind: 'setExhausted', id: actor.id, value: true },
+            { kind: 'spendEntityResource', id: actor.id, key: 'actions', n: 1 },
             { kind: 'damage', target: action.target, amount: stat(state, actor, statByRole(state, 'attack') ?? 'atk'), source: actor.id },
         ];
         if (t.area === 'board')
@@ -69,14 +70,14 @@ register('attack', {
 });
 // ---- heroPower: capability = "is a hero and not used this turn" ----
 register('heroPower', {
-    can: (_s, actor) => actor.area === 'hero' ? (actor.exhausted ? 'already used' : true) : 'not a hero',
+    can: (_s, actor) => actor.area === 'hero' ? (entityResource(actor, 'actions').cur >= 1 ? true : 'no action points') : 'not a hero',
     run: (state, actor, action) => {
         const cost = stat(state, actor, statByRole(state, 'cost') ?? 'cost');
         if (resource(state, action.player, 'mana').cur < cost)
             return { ok: false, reason: 'not enough mana' };
         const fx = [
             { kind: 'spendResource', player: action.player, key: 'mana', n: cost },
-            { kind: 'setExhausted', id: actor.id, value: true },
+            { kind: 'spendEntityResource', id: actor.id, key: 'actions', n: 1 },
         ];
         if (actor.data.dmg !== undefined && action.target)
             fx.push({ kind: 'damage', target: action.target, amount: Number(actor.data.dmg) });

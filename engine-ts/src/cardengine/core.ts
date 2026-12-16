@@ -90,8 +90,9 @@ export interface Entity {
   /** the entity's current area id (a free-form string; 'hand'/'board'/'deck' are just conventions) */
   area: string;
   stats: Stats;
-  /** per-turn flag (attacked / used this turn) */
-  exhausted?: boolean;
+  /** per-entity spendable resources (action points, charges, ammo, …) keyed by any name. This replaces
+   *  the old hardcoded `exhausted` flag: an attack that "costs 1 action point" is just a ruleset rule. */
+  resources?: Record<string, Resource>;
   /** arbitrary tags for predicate matching (taunt, divineShield, frozen, …) */
   tags: Set<string>;
   /** gameplay data for behaviours (a spell's damage/heal, a weapon's params, …) */
@@ -205,7 +206,9 @@ export type Effect =
   | { kind: 'gainResource'; player: PlayerId; key: string; n: number }
   | { kind: 'setResource'; player: PlayerId; key: string; cur?: number; max?: number }
   | { kind: 'spendResource'; player: PlayerId; key: string; n: number }
-  | { kind: 'setExhausted'; id: EntityId; value: boolean }
+  | { kind: 'gainEntityResource'; id: EntityId; key: string; n: number }
+  | { kind: 'setEntityResource'; id: EntityId; key: string; cur?: number; max?: number }
+  | { kind: 'spendEntityResource'; id: EntityId; key: string; n: number }
   | { kind: 'addTag'; id: EntityId; tag: string }
   | { kind: 'removeTag'; id: EntityId; tag: string }
   | { kind: 'addVar'; key: string; amount: number; player?: PlayerId }
