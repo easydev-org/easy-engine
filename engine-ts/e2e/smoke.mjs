@@ -34,6 +34,25 @@ function serve(dir) {
 let failures = 0;
 function ok(cond, msg) { if (cond) console.log('  ok  ', msg); else { console.error('  FAIL', msg); failures++; } }
 
+/** Spawn a node server, retrying on a fresh port if it hits EADDRINUSE. Returns { srv, port, up }. */
+async function spawnServer(script, env = {}, readyText = 'server on', attempts = 6) {
+  for (let i = 0; i < attempts; i++) {
+    const port = 20000 + Math.floor(Math.random() * 40000);
+    const srv = spawn(process.execPath, [script], { env: { ...process.env, ...env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    srv.stderr.on('data', (d) => { err += d.toString(); });
+    const up = await new Promise((res) => {
+      srv.stdout.on('data', (d) => { if (d.toString().includes(readyText)) res(true); });
+      srv.on('exit', () => res(false));
+      setTimeout(() => res(false), 4000);
+    });
+    if (up) return { srv, port, up: true };
+    try { srv.kill(); } catch { /* ignore */ }
+    if (!/EADDRINUSE/.test(err)) return { srv, port, up: false }; // a real failure, don't retry meaninglessly
+  }
+  return { srv: null, port: 0, up: false };
+}
+
 async function loadDemo(browser, base, rel, wantGlobal) {
   const page = await browser.newPage({ viewport: { width: 960, height: 720 } });
   const errors = [];
@@ -826,10 +845,8 @@ async function main() {
     {
       console.log('\n[online match: real TS server]');
       // launch the ACTUAL authoritative server (dist/server/card-server.js) on an ephemeral port
-      const port = 21000 + Math.floor(Math.random() * 9000);
-      const srv = spawn(process.execPath, ['dist/server/card-server.js'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
-      srv.stderr.on('data', (d) => console.error('[card-server]', d.toString().trim()));
-      await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes('card server on')) res(undefined); }); setTimeout(res, 3000); });
+      const _cs = await spawnServer('dist/server/card-server.js', {}, 'card server on');
+      const srv = _cs.srv; const port = _cs.port;
       try {
         const { page, errors } = await loadDemo(browser, base, `ts-uikit/net-demo.html?server=ws://127.0.0.1:${port}/`, '__net');
         await page.waitForFunction(() => window.__net && window.__net.state && window.__net.state.player, null, { timeout: 8000 });
@@ -855,10 +872,8 @@ async function main() {
     // ---- playable online cardgame: the game itself driven by the authoritative TS server ----
     {
       console.log('\n[online cardgame: real server + real game]');
-      const port = 31000 + Math.floor(Math.random() * 9000);
-      const srv = spawn(process.execPath, ['dist/server/card-server.js'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
-      srv.stderr.on('data', (d) => console.error('[card-server]', d.toString().trim()));
-      await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes('card server on')) res(undefined); }); setTimeout(res, 3000); });
+      const _cs = await spawnServer('dist/server/card-server.js', {}, 'card server on');
+      const srv = _cs.srv; const port = _cs.port;
       try {
         const { page, errors } = await loadDemo(browser, base, `ts-cardgame/index.html?server=ws://127.0.0.1:${port}/`, '__cardgame');
         await page.waitForFunction(() => window.__cardgame && window.__cardgame.connected === true && window.__cardgame.room && window.__cardgame.state.hand.length === 4, null, { timeout: 8000 });
@@ -895,10 +910,8 @@ async function main() {
     // ---- two-client PvP: two card games in one room over the real server ----
     {
       console.log('\n[online PvP: two clients, one room]');
-      const port = 41000 + Math.floor(Math.random() * 9000);
-      const srv = spawn(process.execPath, ['dist/server/card-server.js'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
-      srv.stderr.on('data', (d) => console.error('[card-server]', d.toString().trim()));
-      await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes('card server on')) res(undefined); }); setTimeout(res, 3000); });
+      const _cs = await spawnServer('dist/server/card-server.js', {}, 'card server on');
+      const srv = _cs.srv; const port = _cs.port;
       const url = `ts-cardgame/index.html?server=ws://127.0.0.1:${port}/&room=pvp-e2e`;
       try {
         const A = await loadDemo(browser, base, url, '__cardgame');
@@ -926,10 +939,8 @@ async function main() {
     // ---- 三国杀 ONLINE: player + spectator in one room (real ss-server) ----
     {
       console.log('\n[sg online: player + spectator]');
-      const port = 24000 + Math.floor(Math.random() * 9000);
-      const srv = spawn(process.execPath, ['dist/server/ss-server.js'], { env: { ...process.env, PORT: String(port), SG_SNAP_DIR: `/tmp/sg-e2e-${Date.now()}`, SG_SNAP_MS: '999999' }, stdio: ['ignore', 'pipe', 'pipe'] });
-      srv.stderr.on('data', (d) => console.error('[ss-server]', d.toString().trim()));
-      const up = await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes('sanguosha server on')) res(true); }); setTimeout(() => res(false), 3000); });
+      const _ss = await spawnServer('dist/server/ss-server.js', { SG_SNAP_DIR: `/tmp/sg-e2e-${Date.now()}`, SG_SNAP_MS: '999999' }, 'sanguosha server on');
+      const srv = _ss.srv; const port = _ss.port; const up = _ss.up;
       if (!up) ok(false, 'sanguosha server failed to start');
       else {
         const room = `sg-${Date.now() % 100000}`;
