@@ -21,6 +21,7 @@
     "accumulatorSteps",
     "advanceFrame",
     "anchored",
+    "cardengine",
     "clamp",
     "columns",
     "contrastRatio",
