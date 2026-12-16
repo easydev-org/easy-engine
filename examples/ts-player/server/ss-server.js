@@ -107,6 +107,8 @@ export function matchFromJSON(data) {
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
 /** how long a persisted seat token stays reclaimable (survives restart); default 60 min */
 const TOKEN_TTL_MS = Number(process.env.SG_TOKEN_TTL_MS) || 60 * 60 * 1000;
+/** server heartbeat: ping every HEARTBEAT_MS; a socket that missed a pong is terminated. */
+const HEARTBEAT_MS = Number(process.env.SG_HEARTBEAT_MS) || 30000;
 const rooms = new Map();
 const occupants = (r) => r.seats.filter(Boolean).length;
 function saveRoom(r) {
@@ -154,6 +156,11 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
         let room;
         let seat = 0;
         let spectating = false;
+        // heartbeat + delta ack state
+        const conn = sock;
+        conn.isAlive = true;
+        conn.lastAck = -1;
+        sock.on('pong', () => { conn.isAlive = true; });
         sock.on('message', (buf) => {
             let msg;
             try {
@@ -272,6 +279,13 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
                 sock.send(JSON.stringify({ type: 'error', reason: 'join a room first' }));
                 return;
             }
+            // ACK: a delta client reports the highest seq it has applied (loss detection / future resend)
+            if (msg.type === 'ack') {
+                const seqv = msg.seq;
+                if (typeof seqv === 'number')
+                    conn.lastAck = seqv;
+                return;
+            }
             // SYNC: send the authoritative replay log so a client can rebuild the whole game locally
             // (delta transport). Works for players and spectators; read-only.
             if (msg.type === 'sync') {
@@ -338,6 +352,25 @@ export function startServer(port = Number(process.env.PORT) || 8094) {
     };
     const timer = setInterval(saveAll, Number(process.env.SG_SNAP_MS) || 5000);
     timer.unref?.();
+    // heartbeat: ping every client; terminate those that missed a pong (dead TCP / half-open sockets)
+    const hb = setInterval(() => {
+        for (const sock of wss.clients) {
+            const c = sock;
+            if (c.isAlive === false) {
+                try {
+                    sock.terminate();
+                }
+                catch { /* ignore */ }
+                continue;
+            }
+            c.isAlive = false;
+            try {
+                sock.ping();
+            }
+            catch { /* ignore */ }
+        }
+    }, HEARTBEAT_MS);
+    hb.unref?.();
     server.listen(port, '0.0.0.0', () => console.log('sanguosha server on :' + port));
     return { server, wss, rooms, saveAll };
 }

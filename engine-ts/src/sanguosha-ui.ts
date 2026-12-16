@@ -217,6 +217,7 @@ function startOnline(url: string, room: string) {
       }
       if (typeof f.seq === 'number') localSeq = f.seq; else localSeq += tail.length;
       if (local) { view = sgmod.viewOf(local, spectating ? null : mySeat); render(); }
+      if (useDelta) net!.send({ type: 'ack', seq: localSeq });
     } catch (e) { log('重建失败：' + String(e)); console.error('onLog', e); }
   };
 
@@ -245,7 +246,7 @@ function startOnline(url: string, room: string) {
           if (d.seq !== localSeq + 1) { if (!syncing) { syncing = true; net!.send({ type: 'sync', since: Math.max(0, localSeq) }); } return; } // gap -> incremental resync
         }
         sgmod.applyReplayAction(local, d.seat, d.action as never);
-        if (d.seq !== undefined) localSeq = d.seq;
+        if (d.seq !== undefined) { localSeq = d.seq; net!.send({ type: 'ack', seq: localSeq }); }
         view = sgmod.viewOf(local, spectating ? null : mySeat);
         render();
         return;
@@ -266,7 +267,7 @@ function startOnline(url: string, room: string) {
     },
     onError: (e) => { log('错误：' + String((e as { reason?: string })?.reason ?? e)); },
     onClose: () => log('连接断开（自动重连中…）'),
-  }, undefined, { autoReconnect: true, jitter: 0.3 });
+  }, undefined, { autoReconnect: true, jitter: 0.3, stallTimeoutMs: 45000 });
 
   (window as unknown as { __sg: unknown }).__sg = {
     get seat() { return mySeat; },

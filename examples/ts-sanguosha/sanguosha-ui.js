@@ -212,6 +212,8 @@ function startOnline(url, room) {
                 view = sgmod.viewOf(local, spectating ? null : mySeat);
                 render();
             }
+            if (useDelta)
+                net.send({ type: 'ack', seq: localSeq });
         }
         catch (e) {
             log('重建失败：' + String(e));
@@ -268,8 +270,10 @@ function startOnline(url, room) {
                     } // gap -> incremental resync
                 }
                 sgmod.applyReplayAction(local, d.seat, d.action);
-                if (d.seq !== undefined)
+                if (d.seq !== undefined) {
                     localSeq = d.seq;
+                    net.send({ type: 'ack', seq: localSeq });
+                }
                 view = sgmod.viewOf(local, spectating ? null : mySeat);
                 render();
                 return;
@@ -306,7 +310,7 @@ function startOnline(url, room) {
         },
         onError: (e) => { log('错误：' + String(e?.reason ?? e)); },
         onClose: () => log('连接断开（自动重连中…）'),
-    }, undefined, { autoReconnect: true, jitter: 0.3 });
+    }, undefined, { autoReconnect: true, jitter: 0.3, stallTimeoutMs: 45000 });
     window.__sg = {
         get seat() { return mySeat; },
         get view() { return view; },

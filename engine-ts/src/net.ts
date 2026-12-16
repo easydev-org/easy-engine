@@ -39,6 +39,8 @@ export interface NetOptions {
   jitter?: number;
   /** RNG for jitter in [0,1) — injectable for deterministic tests (default Math.random) */
   rng?: () => number;
+  /** if set, close+reconnect when no frame arrives for this many ms (dead-link watchdog; 0/undefined=off) */
+  stallTimeoutMs?: number;
 }
 
 export class NetClient {
@@ -52,6 +54,8 @@ export class NetClient {
   private retryTimer: unknown = undefined;
   private attempt = 0;
   private intentionallyClosed = false;
+  private stallTimer: unknown = undefined;
+  private sawFrameSinceArm = false;
   /** last authoritative state received */
   state: NetState | undefined;
 
@@ -73,14 +77,16 @@ export class NetClient {
     let sock: WebSocketLike;
     try { sock = this.factory(this.url); } catch (e) { this.handlers.onError?.(e); this.scheduleReconnect(); return; }
     this.sock = sock;
-    sock.onopen = () => { this._open = true; this.attempt = 0; this.handlers.onOpen?.(); };
+    sock.onopen = () => { this._open = true; this.attempt = 0; this.sawFrameSinceArm = false; this.armStall(); this.handlers.onOpen?.(); };
     sock.onclose = () => {
       this._open = false;
+      this.clearStall();
       this.handlers.onClose?.();
       if (!this.intentionallyClosed) this.scheduleReconnect();
     };
     sock.onerror = (e) => { this.handlers.onError?.(e); };
     sock.onmessage = (e) => {
+      this.sawFrameSinceArm = true;
       let msg: unknown;
       try { msg = JSON.parse(String(e.data)); } catch { this.handlers.onError?.(new Error('malformed frame')); return; }
       this.handleMessage(msg);
@@ -113,6 +119,20 @@ export class NetClient {
   }
 
   private clearRetry() { if (this.retryTimer !== undefined) { this.sched.clearTimeout(this.retryTimer); this.retryTimer = undefined; } }
+
+  /** Arm the dead-link watchdog: if no frame arrives for stallTimeoutMs, drop and reconnect. */
+  private armStall() {
+    this.clearStall();
+    const ms = this.opts.stallTimeoutMs ?? 0;
+    if (!ms) return;
+    this.stallTimer = this.sched.setTimeout(() => {
+      if (!this._open) return;
+      if (!this.sawFrameSinceArm) {
+        try { this.sock?.close(); } catch { /* ignore */ } // onclose -> scheduleReconnect
+      } else { this.sawFrameSinceArm = false; this.armStall(); }
+    }, ms);
+  }
+  private clearStall() { if (this.stallTimer !== undefined) { this.sched.clearTimeout(this.stallTimer); this.stallTimer = undefined; } }
 
   private scheduleReconnect() {
     if (!this.opts.autoReconnect || this.intentionallyClosed) return;

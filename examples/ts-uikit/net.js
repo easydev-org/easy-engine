@@ -9,6 +9,8 @@ export class NetClient {
     retryTimer = undefined;
     attempt = 0;
     intentionallyClosed = false;
+    stallTimer = undefined;
+    sawFrameSinceArm = false;
     /** last authoritative state received */
     state;
     constructor(url, handlers = {}, factory, opts = {}, sched) {
@@ -34,15 +36,17 @@ export class NetClient {
             return;
         }
         this.sock = sock;
-        sock.onopen = () => { this._open = true; this.attempt = 0; this.handlers.onOpen?.(); };
+        sock.onopen = () => { this._open = true; this.attempt = 0; this.sawFrameSinceArm = false; this.armStall(); this.handlers.onOpen?.(); };
         sock.onclose = () => {
             this._open = false;
+            this.clearStall();
             this.handlers.onClose?.();
             if (!this.intentionallyClosed)
                 this.scheduleReconnect();
         };
         sock.onerror = (e) => { this.handlers.onError?.(e); };
         sock.onmessage = (e) => {
+            this.sawFrameSinceArm = true;
             let msg;
             try {
                 msg = JSON.parse(String(e.data));
@@ -82,6 +86,31 @@ export class NetClient {
     clearRetry() { if (this.retryTimer !== undefined) {
         this.sched.clearTimeout(this.retryTimer);
         this.retryTimer = undefined;
+    } }
+    /** Arm the dead-link watchdog: if no frame arrives for stallTimeoutMs, drop and reconnect. */
+    armStall() {
+        this.clearStall();
+        const ms = this.opts.stallTimeoutMs ?? 0;
+        if (!ms)
+            return;
+        this.stallTimer = this.sched.setTimeout(() => {
+            if (!this._open)
+                return;
+            if (!this.sawFrameSinceArm) {
+                try {
+                    this.sock?.close();
+                }
+                catch { /* ignore */ } // onclose -> scheduleReconnect
+            }
+            else {
+                this.sawFrameSinceArm = false;
+                this.armStall();
+            }
+        }, ms);
+    }
+    clearStall() { if (this.stallTimer !== undefined) {
+        this.sched.clearTimeout(this.stallTimer);
+        this.stallTimer = undefined;
     } }
     scheduleReconnect() {
         if (!this.opts.autoReconnect || this.intentionallyClosed)
