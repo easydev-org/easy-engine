@@ -151,8 +151,7 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
         const t = n === 1 ? 0.5 : i / (n - 1);
         lx = t * span;
         const arc = (lay?.arc ?? 14) * Math.PI / 180;
-        const off = Math.sin((t - 0.5) * Math.PI) * (lay?.arc ?? 14) / 100;
-        ly = (1 - lh) - off;
+        ly = 1 - lh; // bottoms aligned; the fan angle comes from rotation (pivot below the card)
         rot = (t - 0.5) * arc * 180 / Math.PI;
       } else if (type === 'stack') {
         lw = style?.w ?? 0.5; lh = style?.h ?? 0.85;

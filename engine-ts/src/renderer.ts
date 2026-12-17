@@ -94,15 +94,16 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
     el.style.left = pct(it.x); el.style.top = pct(it.y); el.style.width = pct(it.w); el.style.height = pct(it.h);
     el.style.zIndex = String(Math.round(it.z * 1000) + 1000);
-    if (it.rotate) el.style.transform = `rotate(${it.rotate}deg)`;
+    if (it.rotate) { el.style.transform = `rotate(${it.rotate}deg)`; el.style.transformOrigin = '50% 120%'; }
     el.dataset.uid = String(it.uid);
     if (it.seat !== undefined) el.dataset.seat = String(it.seat);
     if (it.zone) el.dataset.zone = it.zone;
 
     if (it.kind === 'plate') {
-      el.className = 'unit plate';
+      el.className = 'unit plate' + (it.seat === view.you ? ' you' : '');
       const [nm, ...rest] = String(it.text ?? '').split('\n');
-      el.innerHTML = `<span class="nm">${esc(nm ?? it.name)}</span><span class="st">${esc(rest.join(' · '))}</span>`;
+      const who = it.seat === view.you ? '（你）' : '';
+      el.innerHTML = `<span class="nm">${esc(nm ?? it.name)}${who}</span><span class="st">${esc(rest.join(' · '))}</span>`;
     } else if (it.shape === 'circle') {
       el.className = 'unit shape-circle' + (it.faceDown ? ' back' : '');
       el.innerHTML = `<span class="cname">${esc(it.name)}</span>`;
@@ -120,12 +121,18 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
           el.style.backgroundImage = `url("${img}")`;
           el.innerHTML = it.note ? `<b class="note">${esc(it.note)}</b>` : '';
         } else {
-          const corner = it.suit ? `${esc(it.rank ?? it.name)} ${esc(it.suit)}` : esc(it.rank ?? it.name);
           el.className = 'unit card face';
           const tint = colourTint(it.suit);
-          if (tint) { el.classList.add('tinted'); el.style.backgroundColor = tint.bg; el.style.borderColor = tint.border; el.style.color = tint.fg; }
-          if (color) el.style.setProperty('--suit-color', color);
-          el.innerHTML = `<span class="corner"${color ? ` style="color:${color}"` : ''}>${corner}</span><span class="cname">${esc(it.name)}</span>${it.note ? `<b>${esc(it.note)}</b>` : ''}`;
+          if (tint) {
+            // UNO-style colour card: the colour IS the tint — show only the value once (no "yellow" text)
+            el.classList.add('tinted');
+            el.style.backgroundColor = tint.bg; el.style.borderColor = tint.border; el.style.color = tint.fg;
+            el.innerHTML = `<span class="cname">${esc(it.name === it.rank ? it.name : it.name)}</span>${it.note ? `<b>${esc(it.note)}</b>` : ''}`;
+          } else {
+            const corner = it.suit ? `${esc(it.rank ?? it.name)} ${esc(it.suit)}` : esc(it.rank ?? it.name);
+            if (color) el.style.setProperty('--suit-color', color);
+            el.innerHTML = `<span class="corner"${color ? ` style="color:${color}"` : ''}>${corner}</span><span class="cname">${esc(it.name)}</span>${it.note ? `<b>${esc(it.note)}</b>` : ''}`;
+          }
         }
       }
     }

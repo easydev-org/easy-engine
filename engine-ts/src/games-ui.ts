@@ -24,7 +24,7 @@ const tokenKey = () => `easy-engine:game-seat:${gameId}:${new URLSearchParams(lo
 function render() {
   if (!view) { board.innerHTML = '<div class="waiting">连接中…</div>'; return; }
   const v = view;
-  hud.textContent = `${v.title} · 回合 ${v.turn.round} · ${v.turn.step}${(v as { spectator?: boolean }).spectator ? ' · 观战' : ''}`;
+  hud.textContent = `${v.title} · ${v.seats.length} 人局 · 回合 ${v.turn.round} · ${v.turn.step}${(v as { spectator?: boolean }).spectator ? ' · 观战' : ''}`;
   draw(board, v, sendIntent);
 }
 
