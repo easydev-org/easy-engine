@@ -118,7 +118,7 @@ main{max-width:1200px;margin:0 auto;padding:18px 16px 48px}
 @media (hover:hover){.game:hover .game__icon{box-shadow:var(--sh-3);transform:translateY(-2px)}}
 .game:active .game__icon{transform:scale(.97);box-shadow:var(--sh-1)}
 .game__name{font-weight:800;font-size:15px;line-height:1.25;color:var(--c-text)}
-.game__sub{font-size:11px;color:var(--c-text-dim);line-height:1.3}
+.game__sub{font-size:11px;color:var(--c-text-dim);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .badge{position:absolute;top:6px;inset-inline-start:6px;font-size:10px;font-weight:800;padding:1px 7px;border-radius:var(--r-pill);background:var(--c-surface);color:var(--c-text-dim);box-shadow:var(--sh-1);line-height:1.6}
 .badge.ready{color:var(--c-good);background:var(--c-good-soft)}
 .badge.local{color:var(--c-accent);background:var(--c-accent-soft)}
@@ -140,8 +140,6 @@ main{max-width:1200px;margin:0 auto;padding:18px 16px 48px}
 code{background:var(--c-surface-2);padding:1px 6px;border-radius:6px;font-size:12px}
 #qr{background:#fff;border-radius:var(--r-sm);display:inline-block;line-height:0;padding:8px;box-shadow:var(--sh-1)}
 #qr svg{width:170px;height:170px}
-.drop{border:2px dashed var(--c-line);border-radius:var(--r-md);padding:18px;text-align:center;color:var(--c-text-dim);cursor:pointer;transition:border-color var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
-.drop:hover,.drop.over{border-color:var(--c-accent);background:var(--c-accent-soft);color:var(--c-accent)}
 .rooms{display:flex;flex-direction:column;gap:8px}
 .room{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--c-line);border-radius:var(--r-md);padding:10px 12px;background:var(--c-surface-2)}
 .room .rt{font-weight:800}
@@ -182,7 +180,6 @@ details.panel[open]>summary::after{transform:rotate(180deg)}
     <button id="sessionRename" class="btn btn--sm btn--ghost">改名</button>
     <button id="sessionDel" class="btn btn--sm btn--ghost">删除</button>
   </span>
-  <button id="updateAll" class="btn btn--sm btn--ghost">全部更新</button>
   <label class="muted">主题 <select id="theme" class="sel"></select></label>
   <button id="themeDark" class="btn btn--icon" title="切换深色 / 浅色" aria-label="切换深色 / 浅色">◐</button>
 </div></header>
@@ -201,19 +198,6 @@ details.panel[open]>summary::after{transform:rotate(180deg)}
   </section>
 
   <div id="games" class="grid"></div>
-
-  <section class="panel" id="artPanel">
-    <h2>共享客户端资源（所有游戏共用：卡面贴图 / 主题 · 约 1.5 MB）</h2>
-    <div class="vline"><span class="k">当前</span><span class="ver" id="artInstalled">未安装</span></div>
-    <div class="vline"><span class="k">最新</span><span class="ver" id="artLatest">-</span></div>
-    <div class="bar" style="height:6px;border-radius:4px;background:var(--c-surface-3);overflow:hidden;margin-top:8px"><i id="artBar" style="display:block;height:100%;width:0%;background:var(--c-accent);transition:width .2s"></i></div>
-    <div class="row" style="margin-bottom:0">
-      <button id="artUpdate" class="btn btn--sm btn--primary">下载客户端资源</button>
-      <button id="artUninstall" class="btn btn--sm btn--ghost">清除</button>
-      <span class="muted" id="artInfo"></span>
-    </div>
-    <p class="muted" style="margin:8px 0 0">每个游戏的逻辑包 (.wasm) 只有 10–36 KB；点游戏图标会一次下载共享贴图（只下一次，之后增量更新）和该游戏 wasm，然后打开房间大厅。</p>
-  </section>
 
   <section class="panel" id="onlinePanel">
     <h2>联机 · 公共房间 · 局域网托管</h2>
@@ -242,12 +226,6 @@ details.panel[open]>summary::after{transform:rotate(180deg)}
     <div id="rooms" class="rooms"></div>
   </section>
 
-  <details class="panel" id="packPanel">
-    <summary>加载本地游戏包（.wasm）</summary>
-    <div id="drop" class="drop" style="margin-top:12px">把 <code>.wasm</code> 游戏包拖到这里，或点此选择文件</div>
-    <input id="file" type="file" accept=".wasm" class="hidden"/>
-    <p class="muted" style="margin:8px 0 0">本地/离线游玩、回放或自建本地服务器都需要逻辑包 (.wasm)。</p>
-  </details>
 </main>
 
 <div id="lobby" class="scrim hidden" role="dialog" aria-modal="true" aria-labelledby="lobbyTitle">

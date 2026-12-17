@@ -8,7 +8,7 @@
 // Sessions: a top-bar switcher lets one browser hold several identities with their own seat tokens.
 import { BUILTIN_THEMES, applyTheme, parseTheme, type Theme } from './theme.js';
 import { joinQRSvg, guestPageUrl, parseManualEntry, lanAddresses } from './lan-discovery.js';
-import { fetchManifest, statusFor, installArt, installLogic, uninstallLogic, uninstallArt, loadState, type AssetManifest } from './assets.js';
+import { fetchManifest, statusFor, installArt, installLogic, type AssetManifest } from './assets.js';
 import type { GameManifest } from './assets.js';
 import { loadSessions, createSession, renameSession, selectSession, deleteSession, activeSession } from './session.js';
 import { GAME_META, metaFor, iconSvg, CATEGORY_LABEL, type GameCategory, type GameMeta } from './game-meta.js';
@@ -105,17 +105,6 @@ function renderSessions() {
 }
 
 // ---------- game library ----------
-function renderArtCard() {
-  const st = loadState();
-  $('artInstalled').textContent = st.artVersion ?? '未安装';
-  $('artLatest').textContent = manifest?.art?.version ?? '-';
-  $('artInfo').textContent = manifest?.art ? `${manifest.art.files.length} 个文件 · ${fmtBytes(manifest.art.files.reduce((a, f) => a + f.bytes, 0))}` : '';
-  const btn = $('artUpdate') as HTMLButtonElement;
-  const upToDate = !!manifest?.art && st.artVersion === manifest.art.version;
-  btn.textContent = upToDate ? '已是最新' : (st.artVersion ? '增量更新客户端资源' : '下载客户端资源');
-  btn.disabled = !manifest?.art || upToDate;
-}
-
 function renderCats() {
   const box = $('cats');
   box.innerHTML = '';
@@ -189,7 +178,7 @@ function renderGames() {
             pmsg.textContent = `下载中（逻辑包 ${p.filesDone}/${p.filesTotal}）· ${pct}%`;
           });
         }
-        renderArtCard(); renderGames();
+        renderGames();
       } catch (e) { pmsg.textContent = '下载失败: ' + String(e); playBtn.disabled = false; return; }
       openLobby(m);
     };
@@ -259,27 +248,12 @@ function renderLobby() {
 
 async function initManifest() {
   try { manifest = await fetchManifest(); $('appver').textContent = 'v' + manifest.app.version; } catch { manifest = undefined; }
-  renderGames(); renderArtCard();
+  renderGames();
 }
 
 function initButtons() {
-  ($('artUpdate') as HTMLButtonElement).onclick = async () => {
-    if (!manifest?.art) return;
-    const btn = $('artUpdate') as HTMLButtonElement; btn.disabled = true; const bar = $('artBar');
-    try {
-      await installArt(manifest.art, (p) => { const pct = p.total ? Math.round((p.bytes / p.total) * 100) : 0; bar.style.width = pct + '%'; $('artInfo').textContent = `下载中 ${p.filesDone}/${p.filesTotal} · ${pct}%`; });
-      $('artInfo').textContent = '客户端资源已更新'; renderArtCard(); renderGames();
-    } catch (e) { $('artInfo').textContent = '失败: ' + String(e); btn.disabled = false; }
-  };
-  ($('artUninstall') as HTMLButtonElement).onclick = async () => { await uninstallArt(); renderArtCard(); renderGames(); };
   const roomsBtn = document.getElementById('roomsRefresh') as HTMLButtonElement | null;
   if (roomsBtn) roomsBtn.onclick = () => void refreshRooms();
-  ($('updateAll') as HTMLButtonElement).onclick = async () => {
-    if (!manifest) return;
-    if (manifest.art) await installArt(manifest.art);
-    for (const g of manifest.games) { try { await installLogic(g); } catch (e) { console.warn('update failed', g.id, e); } }
-    renderGames(); renderArtCard();
-  };
   const search = $('search') as HTMLInputElement;
   search.oninput = () => { query = search.value; renderGames(); };
 }
@@ -306,23 +280,6 @@ async function initJoinHost() {
   };
 }
 
-function initPackLoader() {
-  const drop = $('drop'); const file = $('file') as HTMLInputElement;
-  drop.onclick = () => file.click();
-  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
-  drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer?.files?.[0]; if (f) loadPackFile(f); };
-  file.onchange = () => { const f = file.files?.[0]; if (f) loadPackFile(f); };
-}
-
-async function loadPackFile(f: File) {
-  const buf = await f.arrayBuffer(); const blob = new Blob([buf], { type: 'application/wasm' }); const url = URL.createObjectURL(blob);
-  const u = new URL('./games.html', location.href);
-  u.searchParams.set('pack', url); u.searchParams.set('seat', '0');
-  u.searchParams.set('seats', String(Number(prompt('几人游戏？(seats)', '2') || '2'))); u.searchParams.set('theme', theme.id);
-  location.href = u.toString();
-}
-
 async function loadExternalTheme(url: string) {
   try { const res = await fetch(url); const t = parseTheme(await res.text()); themes.push(t); initThemes(); const sel = $('theme') as HTMLSelectElement; sel.value = t.id; theme = t; applyTheme(t); }
   catch (e) { console.warn('theme pack load failed', e); }
@@ -340,10 +297,9 @@ function boot() {
   void initManifest();
   initButtons();
   initJoinHost();
-  initPackLoader();
   if (serverUrl() || (window as unknown as { __EASY_SERVER__?: number }).__EASY_SERVER__) void refreshRooms();
   const tp = params().get('theme-pack');
   if (tp) void loadExternalTheme(tp);
 }
 boot();
-export { guestPageUrl, loadPackFile };
+export { guestPageUrl };

@@ -13,7 +13,7 @@ const sel = () => new URLSearchParams(typeof location !== 'undefined' ? location
 function rid(): string { return 's' + Math.random().toString(36).slice(2, 8); }
 
 const NAME_ADJ = ['迅捷', '沉稳', '机智', '勇敢', '优雅', '幸运', '神秘', '火热', '冷静', '欢快', '孤傲', '温柔', '灵活', '坚定', '睿智'];
-const NAME_NOUN = ['狐狸', '熊猫', '猎鹰', '白鲸', '老虎', '兔子', '海豚', '猫头鹰', '狼', '鹿', '企鹅', '章鱼', '犀牛', '老虎', '燕子'];
+const NAME_NOUN = ['狐狸', '熊猫', '猎鹰', '白鲸', '老虎', '兔子', '海豚', '猫头鹰', '狼', '鹿', '企鹅', '章鱼', '犀牛', '孔雀', '燕子'];
 /** Random display name for a new session, e.g. 机智狐狸42. */
 export function randomName(): string {
   const a = NAME_ADJ[Math.floor(Math.random() * NAME_ADJ.length)]!;

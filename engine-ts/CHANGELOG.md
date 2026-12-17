@@ -24,6 +24,15 @@ Rules:
 
 ## [Unreleased]
 
+### Removed — shared-art panel and local .wasm pack loader from the shell
+- The two separate entry points ("共享客户端资源…" panel with download/clear, and "加载本地游戏包 (.wasm)"
+  drop zone) are gone from the library page, together with the top-bar "全部更新" button. Games are
+  downloaded only through the tile's single "下载并开始" action (shared art once + that game's wasm).
+- session random-name noun list: replaced a duplicate entry so names stay varied; e2e name regex widened
+  for 3-character nouns (猫头鹰). All e2e PASS; 272 unit tests.
+
+## [Unreleased]
+
 ### Fixed — stale service-worker cache caused "hash mismatch for themes/light-paper.theme.json"
 - Asset cache URLs are now CONTENT-ADDRESSED (`?v=<sha256 prefix>`) via `assetUrl()`, so a changed
   theme/card/wasm always has a new URL and a cache-first service worker can never return an old body for a

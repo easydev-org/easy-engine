@@ -61,6 +61,7 @@ try {
   ok(cached.some((p) => /\/cards\//.test(p)) && cached.some((p) => /\/packs\/blackjack\.wasm/.test(p)), `one click fetched shared art + the game's wasm (${cached.length} files)`);
   ok(!cached.some((p) => /\/packs\/(?!blackjack\.)/.test(p)), 'other games wasm packs are NOT downloaded (lazy per game)');
   ok(!(await page.$eval('.game button.play', (e) => e.disabled)) && /开始游戏/.test(await page.$eval('.game button.play', (e) => e.textContent)), 'tile becomes 开始游戏 after the game is downloaded');
+  ok(await page.locator('#artPanel').count() === 0 && await page.locator('#packPanel').count() === 0, 'shared-art panel and local pack loader are removed from the shell');
   // the second game only needs its own tiny wasm (art is already installed)
   const before2 = cached.length;
   await page.click('#lobbyClose');
@@ -88,7 +89,7 @@ try {
       await page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats, null, { timeout: 8000 });
       const p1 = await page.evaluate(() => ({ you: window.__game.view.you, session: window.__game.session.name, room: new URLSearchParams(location.search).get('room') }));
       ok(p1.you === 0, `first session seated at seat 0 (${p1.session}, room ${p1.room})`);
-      ok(p1.session !== '玩家' && /^[\u4e00-\u9fa5]{2,4}\d{2}$/.test(p1.session), `session name is a random name (${p1.session})`);
+      ok(p1.session !== '玩家' && /^[\u4e00-\u9fa5]{2,6}\d{2}$/.test(p1.session), `session name is a random name (${p1.session})`);
 
       // create a NEW session in the game page's top bar and reconnect -> same room, another seat
       await page.evaluate(() => { window.prompt = () => '朋友A'; });
