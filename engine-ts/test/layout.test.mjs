@@ -100,3 +100,21 @@ test('layout: tableLayoutFromSimple builds a valid tree for every one of the 10 
     }
   }
 });
+
+test('layout: fan places card centres on an arc (middle higher), angles out, and scales with card count', () => {
+  const mk = (n) => ({ game: 'x', title: 'X', you: 0, seats: [{ seat: 0, name: 'P1', alive: true, status: [], handCount: n, hand: Array.from({ length: n }, (_, i) => ({ uid: i + 1, name: String(i) })) }], table: [], chips: [], turn: { actor: 0, step: 's', round: 1 } });
+  const layout = { design: { w: 1600, h: 900 }, root: { id: 'r', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [{ id: 'h', rect: { x: 0.1, y: 0.5, w: 0.8, h: 0.4 }, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 6 }, item: { shape: 'card' } }] } };
+  for (const n of [3, 7, 17, 25]) {
+    const solved = solveTable(mk(n), layout);
+    const cards = solved.items.filter((i) => i.zone === 'hand');
+    assert.equal(cards.length, n);
+    const mid = cards[Math.floor(n / 2)];
+    assert.ok(cards[0].y > mid.y && cards[n - 1].y > mid.y, `n=${n}: ends lower than middle (arc)`);
+    assert.ok(cards[0].rotate < 0 && cards[n - 1].rotate > 0, `n=${n}: ends rotate outward`);
+    assert.equal(cards[0].rotate, -cards[n - 1].rotate, `n=${n}: symmetric fan`);
+    assert.ok(Math.abs(cards[0].y - cards[n - 1].y) < 1e-9, `n=${n}: left/right symmetric height`);
+  }
+  const spread = (n) => { const c = solveTable(mk(n), layout).items.filter((i) => i.zone === 'hand'); return Math.abs(c[n - 1].rotate - c[0].rotate); };
+  assert.ok(spread(17) > spread(7), 'more cards -> wider fan');
+  assert.ok(spread(25) <= 46 + 1e-6, 'fan spread is capped');
+});

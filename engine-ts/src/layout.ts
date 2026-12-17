@@ -63,6 +63,8 @@ export interface SolvedItem {
   /** absolute normalized rect (0..1 of the design) */
   x: number; y: number; w: number; h: number;
   z: number; faceDown: boolean; rotate?: number;
+  /** rotation pivot in the item's own coordinates (0..1,0..1); default center */
+  pivot?: { x: number; y: number };
   /** plate text (seat name / status) */
   text?: string;
   data?: Record<string, unknown>;
@@ -124,7 +126,7 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
   let autoZ = 0;
 
   function placeCards(cards: (CardView & { faceDown?: boolean })[], seat: number | undefined, zone: string,
-    rAbs: Rect, regionZ: number, lay: RegionLayout | undefined, style: ItemStyle | undefined) {
+    rAbs: Rect, regionZ: number, lay: RegionLayout | undefined, style: ItemStyle | undefined, design?: { w: number; h: number }) {
     let list: (Record<string, unknown> & { __card: CardView & { faceDown?: boolean } })[] = cards.map((c) => ({ ...(c as unknown as Record<string, unknown>), __card: c as CardView & { faceDown?: boolean } }));
     list = sortItems(list, lay?.sortBy);
     const n = list.length;
@@ -140,19 +142,39 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
       const c = (list[i]!.__card) as CardView & { faceDown?: boolean } & Record<string, unknown>;
       const data = list[i]!;
       let lx = 0, ly = 0, lw = defW, lh = defH, rot: number | undefined;
+      let rotPivot: { x: number; y: number } | undefined;
       if (type === 'grid') {
         const cols = Math.max(1, lay?.cols ?? Math.ceil(Math.sqrt(n)));
         const rows = Math.max(1, Math.ceil(n / cols));
         lw = style?.w ?? 1 / cols; lh = style?.h ?? 1 / rows;
         lx = (i % cols) * lw; ly = Math.floor(i / cols) * lh;
       } else if (type === 'fan') {
-        lw = style?.w ?? Math.min(1 / n, 0.14); lh = style?.h ?? 0.85;
-        const span = Math.max(0, 1 - lw);
+        // Fan: card CENTRES lie on a circular arc around a pivot below the hand; each card is rotated
+        // outward. More cards => wider total angle (capped), so the fan keeps its shape at any hand size.
+        const lwN = style?.w ?? Math.min(0.16, Math.max(0.05, 0.92 / Math.max(1, n)));
+        const lhN = style?.h ?? 0.85;
+        const n2 = Math.max(2, n - 1);
+        const totalDeg = Math.min(46, (lay?.arc ?? 6) * n2);   // total fan spread, capped at 46°
+        const half = totalDeg * Math.PI / 360;
+        const Wpx = rAbs.w * (design?.w ?? 1600), Hpx = rAbs.h * (design?.h ?? 900);
+        const chord = Math.max(1e-6, (1 - lwN) * Wpx);
+        const R = half > 1e-4 ? (chord / 2) / Math.sin(half) : 1e9; // arc radius in px
+        const Rrel = R / Math.max(1e-6, Wpx);                      // radius in local-width units
         const t = n === 1 ? 0.5 : i / (n - 1);
-        lx = t * span;
-        const arc = (lay?.arc ?? 14) * Math.PI / 180;
-        ly = 1 - lh; // bottoms aligned; the fan angle comes from rotation (pivot below the card)
-        rot = (t - 0.5) * arc * 180 / Math.PI;
+        const ang = (t - 0.5) * (totalDeg * Math.PI / 180);
+        // arc centre in local coords: x=0.5, y = pivot; middle card centre sits at pivotY - Rrel*(H? )...
+        // Work in px for y: centre_px = pivotPx - R*cos(ang), where pivotPx = y0px + R and y0px = bottom-aligned
+        // middle centre.
+        const y0px = Hpx - (lhN * Hpx) / 2;      // middle card centre (bottom aligned)
+        const pivotPx = y0px + R;                 // arc centre below the hand
+        const cxp = Wpx / 2 + R * Math.sin(ang);  // card centre x (px)
+        const cyp = pivotPx - R * Math.cos(ang);  // card centre y (px)
+        lx = cxp / Wpx - lwN / 2;
+        ly = cyp / Hpx - lhN / 2;
+        lw = lwN; lh = lhN;
+        rot = ang * 180 / Math.PI;
+        rotPivot = { x: 0.5, y: 0.5 }; // rotate about the card's own centre (positions already on the arc)
+        void Rrel;
       } else if (type === 'stack') {
         lw = style?.w ?? 0.5; lh = style?.h ?? 0.85;
         lx = n === 1 ? (1 - lw) / 2 : (i * (1 - lw) * 0.6) / (n - 1);
@@ -183,7 +205,7 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
       items.push({
         uid: num(c.uid), kind: 'card', name: String(c.name ?? ''), rank: c.rank !== undefined ? String(c.rank) : undefined,
         suit: c.suit !== undefined ? String(c.suit) : undefined, note: c.note !== undefined ? String(c.note) : undefined,
-        seat, zone, shape, x, y, w, h, z, faceDown, ...(rot !== undefined ? { rotate: rot } : {}),
+        seat, zone, shape, x, y, w, h, z, faceDown, ...(rot !== undefined ? { rotate: rot } : {}), ...(rotPivot ? { pivot: rotPivot } : {}),
         data: c as Record<string, unknown>,
       });
     }
@@ -208,7 +230,7 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
             faceDown: false,
           });
         } else {
-          placeCards(g.cards, g.seat, g.zone, rAbs, z, region.layout, region.item);
+          placeCards(g.cards, g.seat, g.zone, rAbs, z, region.layout, region.item, layout.design);
         }
       }
     }

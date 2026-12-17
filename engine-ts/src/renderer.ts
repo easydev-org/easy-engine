@@ -94,7 +94,11 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
     el.style.left = pct(it.x); el.style.top = pct(it.y); el.style.width = pct(it.w); el.style.height = pct(it.h);
     el.style.zIndex = String(Math.round(it.z * 1000) + 1000);
-    if (it.rotate) { el.style.transform = `rotate(${it.rotate}deg)`; el.style.transformOrigin = '50% 120%'; }
+    if (it.rotate) {
+      const pv = it.pivot ?? { x: 0.5, y: 0.5 };
+      el.style.transform = `rotate(${it.rotate}deg)`;
+      el.style.transformOrigin = `${(pv.x * 100).toFixed(2)}% ${(pv.y * 100).toFixed(2)}%`;
+    }
     el.dataset.uid = String(it.uid);
     if (it.seat !== undefined) el.dataset.seat = String(it.seat);
     if (it.zone) el.dataset.zone = it.zone;
