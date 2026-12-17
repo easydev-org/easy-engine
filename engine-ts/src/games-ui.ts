@@ -28,7 +28,9 @@ function render() {
   draw(board, v, sendIntent);
 }
 
+function registerSW() { try { if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js').catch(() => { /* */ }); } catch { /* */ } }
 async function start() {
+  registerSW();
   const params = new URLSearchParams(location.search);
   const packUrl = params.get('pack');
   if (packUrl) {

@@ -122,6 +122,24 @@ stripped before a view is sent to a client.
   a floating menu next to the selected card (no permanent bottom bar); plain prompts with only a target action
   auto-enter target mode.
 
+
+## 5.2 Game library, asset downloads and incremental updates
+
+The home screen (`shell.html` + `app-shell.ts`) lists the open games with **two separate version tracks** per
+game: the **logic pack** (`packs/<id>.wasm` + `.meta.json`, the authoritative rules) and the **client art**
+(`cards/*.png`, `themes/*.json`, shared by all games). Existing games also have a shared art bundle panel.
+
+- `scripts/gen-manifest.mjs` (run by `build-demos.sh`) writes `manifest.json`: content-addressed versions
+  (hash of the bundle) + per-file `{path, sha256, bytes}` for app, art, each game's logic and art.
+- `src/assets.ts` + `src/hash.ts`: the client asset manager. Installed versions + file hash index live in
+  localStorage (`easy-engine:assets`); binary assets are stored in **Cache Storage** (`easy-engine-assets-v1`).
+  `installGame()` / `installArt()` download only files whose hash changed (**incremental update**), verify
+  sha256, cache them, and delete files removed in the new version. `statusFor()` reports installed vs latest.
+- `sw.js`: Service Worker — shell is network-first with cache fallback; `packs/cards/themes` are cache-first
+  from the same asset cache, so an installed game runs **offline**. Registered by the shell and game pages.
+- The home screen shows per game: 未安装 / 有更新 / 已就绪, logic `old → new`, art `old → new`, size, download
+  progress; buttons install / incremental-update / uninstall / play (play enabled only when installed).
+
 ## 6. CI (`.github/workflows/build.yml`)
 
 typecheck → build → unit tests (255) → Playwright e2e (app shell, multiplayer server, `.wasm` packs).

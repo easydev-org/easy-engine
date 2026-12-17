@@ -37,6 +37,10 @@ bundle_entry games-ui games-ui.js
 bundle_entry app-shell app-shell.js
 # theme.js is a plain module with no bare imports — copy it for the inline ?theme= loader in games.html
 cp dist/theme.js "$DEMO"/theme.js
+cp src/sw.js "$DEMO"/sw.js
+
+echo "[3.5/4] generate content-addressed manifest.json (versions + sha256 per file)"
+node scripts/gen-manifest.mjs "$DEMO" "$DEMO/games.json"
 
 echo "[4/4] publish -> examples/ts-games"
 rm -rf "$OUT/ts-games" && mkdir -p "$OUT/ts-games"

@@ -1,0 +1,3417 @@
+{
+  "app": {
+    "version": "dd0a71ea570bc269"
+  },
+  "art": {
+    "version": "e92ee22a454a433f",
+    "files": [
+      {
+        "path": "cards/10_of_clubs.png",
+        "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+        "bytes": 13052
+      },
+      {
+        "path": "cards/10_of_diamonds.png",
+        "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+        "bytes": 15733
+      },
+      {
+        "path": "cards/10_of_hearts.png",
+        "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+        "bytes": 15768
+      },
+      {
+        "path": "cards/10_of_spades.png",
+        "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+        "bytes": 11988
+      },
+      {
+        "path": "cards/2_of_clubs.png",
+        "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+        "bytes": 4920
+      },
+      {
+        "path": "cards/2_of_diamonds.png",
+        "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+        "bytes": 5994
+      },
+      {
+        "path": "cards/2_of_hearts.png",
+        "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+        "bytes": 6066
+      },
+      {
+        "path": "cards/2_of_spades.png",
+        "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+        "bytes": 4549
+      },
+      {
+        "path": "cards/3_of_clubs.png",
+        "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+        "bytes": 6201
+      },
+      {
+        "path": "cards/3_of_diamonds.png",
+        "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+        "bytes": 7685
+      },
+      {
+        "path": "cards/3_of_hearts.png",
+        "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+        "bytes": 7683
+      },
+      {
+        "path": "cards/3_of_spades.png",
+        "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+        "bytes": 5739
+      },
+      {
+        "path": "cards/4_of_clubs.png",
+        "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+        "bytes": 6623
+      },
+      {
+        "path": "cards/4_of_diamonds.png",
+        "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+        "bytes": 8009
+      },
+      {
+        "path": "cards/4_of_hearts.png",
+        "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+        "bytes": 7998
+      },
+      {
+        "path": "cards/4_of_spades.png",
+        "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+        "bytes": 6053
+      },
+      {
+        "path": "cards/5_of_clubs.png",
+        "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+        "bytes": 8028
+      },
+      {
+        "path": "cards/5_of_diamonds.png",
+        "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+        "bytes": 9906
+      },
+      {
+        "path": "cards/5_of_hearts.png",
+        "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+        "bytes": 9823
+      },
+      {
+        "path": "cards/5_of_spades.png",
+        "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+        "bytes": 7412
+      },
+      {
+        "path": "cards/6_of_clubs.png",
+        "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+        "bytes": 9144
+      },
+      {
+        "path": "cards/6_of_diamonds.png",
+        "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+        "bytes": 11199
+      },
+      {
+        "path": "cards/6_of_hearts.png",
+        "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+        "bytes": 11220
+      },
+      {
+        "path": "cards/6_of_spades.png",
+        "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+        "bytes": 8456
+      },
+      {
+        "path": "cards/7_of_clubs.png",
+        "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+        "bytes": 9495
+      },
+      {
+        "path": "cards/7_of_diamonds.png",
+        "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+        "bytes": 11447
+      },
+      {
+        "path": "cards/7_of_hearts.png",
+        "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+        "bytes": 11507
+      },
+      {
+        "path": "cards/7_of_spades.png",
+        "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+        "bytes": 8728
+      },
+      {
+        "path": "cards/8_of_clubs.png",
+        "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+        "bytes": 11026
+      },
+      {
+        "path": "cards/8_of_diamonds.png",
+        "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+        "bytes": 13385
+      },
+      {
+        "path": "cards/8_of_hearts.png",
+        "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+        "bytes": 13721
+      },
+      {
+        "path": "cards/8_of_spades.png",
+        "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+        "bytes": 10094
+      },
+      {
+        "path": "cards/9_of_clubs.png",
+        "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+        "bytes": 11922
+      },
+      {
+        "path": "cards/9_of_diamonds.png",
+        "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+        "bytes": 14631
+      },
+      {
+        "path": "cards/9_of_hearts.png",
+        "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+        "bytes": 14610
+      },
+      {
+        "path": "cards/9_of_spades.png",
+        "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+        "bytes": 10931
+      },
+      {
+        "path": "cards/ace_of_clubs.png",
+        "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+        "bytes": 15809
+      },
+      {
+        "path": "cards/ace_of_diamonds.png",
+        "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+        "bytes": 12290
+      },
+      {
+        "path": "cards/ace_of_hearts.png",
+        "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+        "bytes": 15446
+      },
+      {
+        "path": "cards/ace_of_spades.png",
+        "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+        "bytes": 14351
+      },
+      {
+        "path": "cards/back.png",
+        "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+        "bytes": 6165
+      },
+      {
+        "path": "cards/back@2x.png",
+        "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+        "bytes": 17515
+      },
+      {
+        "path": "cards/black_joker.png",
+        "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+        "bytes": 10411
+      },
+      {
+        "path": "cards/jack_of_clubs.png",
+        "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+        "bytes": 76397
+      },
+      {
+        "path": "cards/jack_of_diamonds.png",
+        "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+        "bytes": 81022
+      },
+      {
+        "path": "cards/jack_of_hearts.png",
+        "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+        "bytes": 83311
+      },
+      {
+        "path": "cards/jack_of_spades.png",
+        "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+        "bytes": 80001
+      },
+      {
+        "path": "cards/king_of_clubs.png",
+        "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+        "bytes": 82935
+      },
+      {
+        "path": "cards/king_of_diamonds.png",
+        "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+        "bytes": 87014
+      },
+      {
+        "path": "cards/king_of_hearts.png",
+        "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+        "bytes": 90389
+      },
+      {
+        "path": "cards/king_of_spades.png",
+        "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+        "bytes": 74531
+      },
+      {
+        "path": "cards/queen_of_clubs.png",
+        "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+        "bytes": 86868
+      },
+      {
+        "path": "cards/queen_of_diamonds.png",
+        "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+        "bytes": 72371
+      },
+      {
+        "path": "cards/queen_of_hearts.png",
+        "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+        "bytes": 82286
+      },
+      {
+        "path": "cards/queen_of_spades.png",
+        "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+        "bytes": 73766
+      },
+      {
+        "path": "cards/red_joker.png",
+        "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+        "bytes": 12401
+      },
+      {
+        "path": "themes/light-paper.theme.json",
+        "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+        "bytes": 319
+      }
+    ]
+  },
+  "games": [
+    {
+      "id": "blackjack",
+      "title": "Blackjack",
+      "minSeats": 1,
+      "maxSeats": 4,
+      "version": "78d4454d03eedb63.e92ee22a",
+      "logic": {
+        "version": "78d4454d03eedb63",
+        "files": [
+          {
+            "path": "packs/blackjack.wasm",
+            "sha256": "020e23a9148eda88479ae277b1b352c1cbc2bc4f8b771201a3d688ac6f95f166",
+            "bytes": 11786
+          },
+          {
+            "path": "packs/blackjack.meta.json",
+            "sha256": "7788f4e826ce81ccb9ec84932762f9bef807ff050a1e10340817168447adb738",
+            "bytes": 64
+          }
+        ]
+      },
+      "art": {
+        "version": "e92ee22a454a433f",
+        "files": [
+          {
+            "path": "cards/10_of_clubs.png",
+            "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+            "bytes": 13052
+          },
+          {
+            "path": "cards/10_of_diamonds.png",
+            "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+            "bytes": 15733
+          },
+          {
+            "path": "cards/10_of_hearts.png",
+            "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+            "bytes": 15768
+          },
+          {
+            "path": "cards/10_of_spades.png",
+            "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+            "bytes": 11988
+          },
+          {
+            "path": "cards/2_of_clubs.png",
+            "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+            "bytes": 4920
+          },
+          {
+            "path": "cards/2_of_diamonds.png",
+            "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+            "bytes": 5994
+          },
+          {
+            "path": "cards/2_of_hearts.png",
+            "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+            "bytes": 6066
+          },
+          {
+            "path": "cards/2_of_spades.png",
+            "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+            "bytes": 4549
+          },
+          {
+            "path": "cards/3_of_clubs.png",
+            "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+            "bytes": 6201
+          },
+          {
+            "path": "cards/3_of_diamonds.png",
+            "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+            "bytes": 7685
+          },
+          {
+            "path": "cards/3_of_hearts.png",
+            "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+            "bytes": 7683
+          },
+          {
+            "path": "cards/3_of_spades.png",
+            "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+            "bytes": 5739
+          },
+          {
+            "path": "cards/4_of_clubs.png",
+            "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+            "bytes": 6623
+          },
+          {
+            "path": "cards/4_of_diamonds.png",
+            "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+            "bytes": 8009
+          },
+          {
+            "path": "cards/4_of_hearts.png",
+            "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+            "bytes": 7998
+          },
+          {
+            "path": "cards/4_of_spades.png",
+            "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+            "bytes": 6053
+          },
+          {
+            "path": "cards/5_of_clubs.png",
+            "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+            "bytes": 8028
+          },
+          {
+            "path": "cards/5_of_diamonds.png",
+            "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+            "bytes": 9906
+          },
+          {
+            "path": "cards/5_of_hearts.png",
+            "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+            "bytes": 9823
+          },
+          {
+            "path": "cards/5_of_spades.png",
+            "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+            "bytes": 7412
+          },
+          {
+            "path": "cards/6_of_clubs.png",
+            "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+            "bytes": 9144
+          },
+          {
+            "path": "cards/6_of_diamonds.png",
+            "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+            "bytes": 11199
+          },
+          {
+            "path": "cards/6_of_hearts.png",
+            "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+            "bytes": 11220
+          },
+          {
+            "path": "cards/6_of_spades.png",
+            "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+            "bytes": 8456
+          },
+          {
+            "path": "cards/7_of_clubs.png",
+            "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+            "bytes": 9495
+          },
+          {
+            "path": "cards/7_of_diamonds.png",
+            "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+            "bytes": 11447
+          },
+          {
+            "path": "cards/7_of_hearts.png",
+            "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+            "bytes": 11507
+          },
+          {
+            "path": "cards/7_of_spades.png",
+            "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+            "bytes": 8728
+          },
+          {
+            "path": "cards/8_of_clubs.png",
+            "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+            "bytes": 11026
+          },
+          {
+            "path": "cards/8_of_diamonds.png",
+            "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+            "bytes": 13385
+          },
+          {
+            "path": "cards/8_of_hearts.png",
+            "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+            "bytes": 13721
+          },
+          {
+            "path": "cards/8_of_spades.png",
+            "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+            "bytes": 10094
+          },
+          {
+            "path": "cards/9_of_clubs.png",
+            "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+            "bytes": 11922
+          },
+          {
+            "path": "cards/9_of_diamonds.png",
+            "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+            "bytes": 14631
+          },
+          {
+            "path": "cards/9_of_hearts.png",
+            "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+            "bytes": 14610
+          },
+          {
+            "path": "cards/9_of_spades.png",
+            "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+            "bytes": 10931
+          },
+          {
+            "path": "cards/ace_of_clubs.png",
+            "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+            "bytes": 15809
+          },
+          {
+            "path": "cards/ace_of_diamonds.png",
+            "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+            "bytes": 12290
+          },
+          {
+            "path": "cards/ace_of_hearts.png",
+            "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+            "bytes": 15446
+          },
+          {
+            "path": "cards/ace_of_spades.png",
+            "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+            "bytes": 14351
+          },
+          {
+            "path": "cards/back.png",
+            "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+            "bytes": 6165
+          },
+          {
+            "path": "cards/back@2x.png",
+            "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+            "bytes": 17515
+          },
+          {
+            "path": "cards/black_joker.png",
+            "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+            "bytes": 10411
+          },
+          {
+            "path": "cards/jack_of_clubs.png",
+            "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+            "bytes": 76397
+          },
+          {
+            "path": "cards/jack_of_diamonds.png",
+            "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+            "bytes": 81022
+          },
+          {
+            "path": "cards/jack_of_hearts.png",
+            "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+            "bytes": 83311
+          },
+          {
+            "path": "cards/jack_of_spades.png",
+            "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+            "bytes": 80001
+          },
+          {
+            "path": "cards/king_of_clubs.png",
+            "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+            "bytes": 82935
+          },
+          {
+            "path": "cards/king_of_diamonds.png",
+            "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+            "bytes": 87014
+          },
+          {
+            "path": "cards/king_of_hearts.png",
+            "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+            "bytes": 90389
+          },
+          {
+            "path": "cards/king_of_spades.png",
+            "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+            "bytes": 74531
+          },
+          {
+            "path": "cards/queen_of_clubs.png",
+            "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+            "bytes": 86868
+          },
+          {
+            "path": "cards/queen_of_diamonds.png",
+            "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+            "bytes": 72371
+          },
+          {
+            "path": "cards/queen_of_hearts.png",
+            "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+            "bytes": 82286
+          },
+          {
+            "path": "cards/queen_of_spades.png",
+            "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+            "bytes": 73766
+          },
+          {
+            "path": "cards/red_joker.png",
+            "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+            "bytes": 12401
+          },
+          {
+            "path": "themes/light-paper.theme.json",
+            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+            "bytes": 319
+          }
+        ]
+      }
+    },
+    {
+      "id": "uno",
+      "title": "UNO",
+      "minSeats": 2,
+      "maxSeats": 6,
+      "version": "9fb3cff41af265fb.e92ee22a",
+      "logic": {
+        "version": "9fb3cff41af265fb",
+        "files": [
+          {
+            "path": "packs/uno.wasm",
+            "sha256": "827509f1169a49312b9d71564e6d25640fe7e79f1071d455ab61664c6abfb967",
+            "bytes": 10958
+          },
+          {
+            "path": "packs/uno.meta.json",
+            "sha256": "7cb3cb1648dafad0cd5b51c1152fc8758044e39414b8483b1effa662f0466632",
+            "bytes": 52
+          }
+        ]
+      },
+      "art": {
+        "version": "e92ee22a454a433f",
+        "files": [
+          {
+            "path": "cards/10_of_clubs.png",
+            "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+            "bytes": 13052
+          },
+          {
+            "path": "cards/10_of_diamonds.png",
+            "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+            "bytes": 15733
+          },
+          {
+            "path": "cards/10_of_hearts.png",
+            "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+            "bytes": 15768
+          },
+          {
+            "path": "cards/10_of_spades.png",
+            "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+            "bytes": 11988
+          },
+          {
+            "path": "cards/2_of_clubs.png",
+            "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+            "bytes": 4920
+          },
+          {
+            "path": "cards/2_of_diamonds.png",
+            "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+            "bytes": 5994
+          },
+          {
+            "path": "cards/2_of_hearts.png",
+            "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+            "bytes": 6066
+          },
+          {
+            "path": "cards/2_of_spades.png",
+            "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+            "bytes": 4549
+          },
+          {
+            "path": "cards/3_of_clubs.png",
+            "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+            "bytes": 6201
+          },
+          {
+            "path": "cards/3_of_diamonds.png",
+            "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+            "bytes": 7685
+          },
+          {
+            "path": "cards/3_of_hearts.png",
+            "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+            "bytes": 7683
+          },
+          {
+            "path": "cards/3_of_spades.png",
+            "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+            "bytes": 5739
+          },
+          {
+            "path": "cards/4_of_clubs.png",
+            "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+            "bytes": 6623
+          },
+          {
+            "path": "cards/4_of_diamonds.png",
+            "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+            "bytes": 8009
+          },
+          {
+            "path": "cards/4_of_hearts.png",
+            "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+            "bytes": 7998
+          },
+          {
+            "path": "cards/4_of_spades.png",
+            "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+            "bytes": 6053
+          },
+          {
+            "path": "cards/5_of_clubs.png",
+            "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+            "bytes": 8028
+          },
+          {
+            "path": "cards/5_of_diamonds.png",
+            "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+            "bytes": 9906
+          },
+          {
+            "path": "cards/5_of_hearts.png",
+            "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+            "bytes": 9823
+          },
+          {
+            "path": "cards/5_of_spades.png",
+            "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+            "bytes": 7412
+          },
+          {
+            "path": "cards/6_of_clubs.png",
+            "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+            "bytes": 9144
+          },
+          {
+            "path": "cards/6_of_diamonds.png",
+            "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+            "bytes": 11199
+          },
+          {
+            "path": "cards/6_of_hearts.png",
+            "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+            "bytes": 11220
+          },
+          {
+            "path": "cards/6_of_spades.png",
+            "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+            "bytes": 8456
+          },
+          {
+            "path": "cards/7_of_clubs.png",
+            "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+            "bytes": 9495
+          },
+          {
+            "path": "cards/7_of_diamonds.png",
+            "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+            "bytes": 11447
+          },
+          {
+            "path": "cards/7_of_hearts.png",
+            "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+            "bytes": 11507
+          },
+          {
+            "path": "cards/7_of_spades.png",
+            "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+            "bytes": 8728
+          },
+          {
+            "path": "cards/8_of_clubs.png",
+            "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+            "bytes": 11026
+          },
+          {
+            "path": "cards/8_of_diamonds.png",
+            "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+            "bytes": 13385
+          },
+          {
+            "path": "cards/8_of_hearts.png",
+            "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+            "bytes": 13721
+          },
+          {
+            "path": "cards/8_of_spades.png",
+            "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+            "bytes": 10094
+          },
+          {
+            "path": "cards/9_of_clubs.png",
+            "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+            "bytes": 11922
+          },
+          {
+            "path": "cards/9_of_diamonds.png",
+            "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+            "bytes": 14631
+          },
+          {
+            "path": "cards/9_of_hearts.png",
+            "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+            "bytes": 14610
+          },
+          {
+            "path": "cards/9_of_spades.png",
+            "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+            "bytes": 10931
+          },
+          {
+            "path": "cards/ace_of_clubs.png",
+            "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+            "bytes": 15809
+          },
+          {
+            "path": "cards/ace_of_diamonds.png",
+            "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+            "bytes": 12290
+          },
+          {
+            "path": "cards/ace_of_hearts.png",
+            "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+            "bytes": 15446
+          },
+          {
+            "path": "cards/ace_of_spades.png",
+            "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+            "bytes": 14351
+          },
+          {
+            "path": "cards/back.png",
+            "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+            "bytes": 6165
+          },
+          {
+            "path": "cards/back@2x.png",
+            "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+            "bytes": 17515
+          },
+          {
+            "path": "cards/black_joker.png",
+            "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+            "bytes": 10411
+          },
+          {
+            "path": "cards/jack_of_clubs.png",
+            "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+            "bytes": 76397
+          },
+          {
+            "path": "cards/jack_of_diamonds.png",
+            "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+            "bytes": 81022
+          },
+          {
+            "path": "cards/jack_of_hearts.png",
+            "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+            "bytes": 83311
+          },
+          {
+            "path": "cards/jack_of_spades.png",
+            "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+            "bytes": 80001
+          },
+          {
+            "path": "cards/king_of_clubs.png",
+            "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+            "bytes": 82935
+          },
+          {
+            "path": "cards/king_of_diamonds.png",
+            "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+            "bytes": 87014
+          },
+          {
+            "path": "cards/king_of_hearts.png",
+            "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+            "bytes": 90389
+          },
+          {
+            "path": "cards/king_of_spades.png",
+            "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+            "bytes": 74531
+          },
+          {
+            "path": "cards/queen_of_clubs.png",
+            "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+            "bytes": 86868
+          },
+          {
+            "path": "cards/queen_of_diamonds.png",
+            "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+            "bytes": 72371
+          },
+          {
+            "path": "cards/queen_of_hearts.png",
+            "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+            "bytes": 82286
+          },
+          {
+            "path": "cards/queen_of_spades.png",
+            "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+            "bytes": 73766
+          },
+          {
+            "path": "cards/red_joker.png",
+            "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+            "bytes": 12401
+          },
+          {
+            "path": "themes/light-paper.theme.json",
+            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+            "bytes": 319
+          }
+        ]
+      }
+    },
+    {
+      "id": "gofish",
+      "title": "Go Fish",
+      "minSeats": 2,
+      "maxSeats": 4,
+      "version": "16a0b084e024668a.e92ee22a",
+      "logic": {
+        "version": "16a0b084e024668a",
+        "files": [
+          {
+            "path": "packs/gofish.wasm",
+            "sha256": "64e8498bf5adf94ceed11d8f7c5773ac8a07c304255a4634dbc0d489043a7bcf",
+            "bytes": 10131
+          },
+          {
+            "path": "packs/gofish.meta.json",
+            "sha256": "78be2d75a23163eff093dd4195274c24ef1ef2ba3a3bc5dd570e4375dbf359c8",
+            "bytes": 59
+          }
+        ]
+      },
+      "art": {
+        "version": "e92ee22a454a433f",
+        "files": [
+          {
+            "path": "cards/10_of_clubs.png",
+            "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+            "bytes": 13052
+          },
+          {
+            "path": "cards/10_of_diamonds.png",
+            "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+            "bytes": 15733
+          },
+          {
+            "path": "cards/10_of_hearts.png",
+            "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+            "bytes": 15768
+          },
+          {
+            "path": "cards/10_of_spades.png",
+            "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+            "bytes": 11988
+          },
+          {
+            "path": "cards/2_of_clubs.png",
+            "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+            "bytes": 4920
+          },
+          {
+            "path": "cards/2_of_diamonds.png",
+            "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+            "bytes": 5994
+          },
+          {
+            "path": "cards/2_of_hearts.png",
+            "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+            "bytes": 6066
+          },
+          {
+            "path": "cards/2_of_spades.png",
+            "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+            "bytes": 4549
+          },
+          {
+            "path": "cards/3_of_clubs.png",
+            "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+            "bytes": 6201
+          },
+          {
+            "path": "cards/3_of_diamonds.png",
+            "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+            "bytes": 7685
+          },
+          {
+            "path": "cards/3_of_hearts.png",
+            "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+            "bytes": 7683
+          },
+          {
+            "path": "cards/3_of_spades.png",
+            "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+            "bytes": 5739
+          },
+          {
+            "path": "cards/4_of_clubs.png",
+            "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+            "bytes": 6623
+          },
+          {
+            "path": "cards/4_of_diamonds.png",
+            "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+            "bytes": 8009
+          },
+          {
+            "path": "cards/4_of_hearts.png",
+            "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+            "bytes": 7998
+          },
+          {
+            "path": "cards/4_of_spades.png",
+            "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+            "bytes": 6053
+          },
+          {
+            "path": "cards/5_of_clubs.png",
+            "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+            "bytes": 8028
+          },
+          {
+            "path": "cards/5_of_diamonds.png",
+            "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+            "bytes": 9906
+          },
+          {
+            "path": "cards/5_of_hearts.png",
+            "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+            "bytes": 9823
+          },
+          {
+            "path": "cards/5_of_spades.png",
+            "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+            "bytes": 7412
+          },
+          {
+            "path": "cards/6_of_clubs.png",
+            "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+            "bytes": 9144
+          },
+          {
+            "path": "cards/6_of_diamonds.png",
+            "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+            "bytes": 11199
+          },
+          {
+            "path": "cards/6_of_hearts.png",
+            "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+            "bytes": 11220
+          },
+          {
+            "path": "cards/6_of_spades.png",
+            "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+            "bytes": 8456
+          },
+          {
+            "path": "cards/7_of_clubs.png",
+            "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+            "bytes": 9495
+          },
+          {
+            "path": "cards/7_of_diamonds.png",
+            "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+            "bytes": 11447
+          },
+          {
+            "path": "cards/7_of_hearts.png",
+            "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+            "bytes": 11507
+          },
+          {
+            "path": "cards/7_of_spades.png",
+            "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+            "bytes": 8728
+          },
+          {
+            "path": "cards/8_of_clubs.png",
+            "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+            "bytes": 11026
+          },
+          {
+            "path": "cards/8_of_diamonds.png",
+            "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+            "bytes": 13385
+          },
+          {
+            "path": "cards/8_of_hearts.png",
+            "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+            "bytes": 13721
+          },
+          {
+            "path": "cards/8_of_spades.png",
+            "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+            "bytes": 10094
+          },
+          {
+            "path": "cards/9_of_clubs.png",
+            "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+            "bytes": 11922
+          },
+          {
+            "path": "cards/9_of_diamonds.png",
+            "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+            "bytes": 14631
+          },
+          {
+            "path": "cards/9_of_hearts.png",
+            "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+            "bytes": 14610
+          },
+          {
+            "path": "cards/9_of_spades.png",
+            "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+            "bytes": 10931
+          },
+          {
+            "path": "cards/ace_of_clubs.png",
+            "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+            "bytes": 15809
+          },
+          {
+            "path": "cards/ace_of_diamonds.png",
+            "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+            "bytes": 12290
+          },
+          {
+            "path": "cards/ace_of_hearts.png",
+            "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+            "bytes": 15446
+          },
+          {
+            "path": "cards/ace_of_spades.png",
+            "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+            "bytes": 14351
+          },
+          {
+            "path": "cards/back.png",
+            "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+            "bytes": 6165
+          },
+          {
+            "path": "cards/back@2x.png",
+            "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+            "bytes": 17515
+          },
+          {
+            "path": "cards/black_joker.png",
+            "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+            "bytes": 10411
+          },
+          {
+            "path": "cards/jack_of_clubs.png",
+            "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+            "bytes": 76397
+          },
+          {
+            "path": "cards/jack_of_diamonds.png",
+            "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+            "bytes": 81022
+          },
+          {
+            "path": "cards/jack_of_hearts.png",
+            "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+            "bytes": 83311
+          },
+          {
+            "path": "cards/jack_of_spades.png",
+            "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+            "bytes": 80001
+          },
+          {
+            "path": "cards/king_of_clubs.png",
+            "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+            "bytes": 82935
+          },
+          {
+            "path": "cards/king_of_diamonds.png",
+            "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+            "bytes": 87014
+          },
+          {
+            "path": "cards/king_of_hearts.png",
+            "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+            "bytes": 90389
+          },
+          {
+            "path": "cards/king_of_spades.png",
+            "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+            "bytes": 74531
+          },
+          {
+            "path": "cards/queen_of_clubs.png",
+            "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+            "bytes": 86868
+          },
+          {
+            "path": "cards/queen_of_diamonds.png",
+            "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+            "bytes": 72371
+          },
+          {
+            "path": "cards/queen_of_hearts.png",
+            "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+            "bytes": 82286
+          },
+          {
+            "path": "cards/queen_of_spades.png",
+            "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+            "bytes": 73766
+          },
+          {
+            "path": "cards/red_joker.png",
+            "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+            "bytes": 12401
+          },
+          {
+            "path": "themes/light-paper.theme.json",
+            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+            "bytes": 319
+          }
+        ]
+      }
+    },
+    {
+      "id": "loveletter",
+      "title": "Love Letter",
+      "minSeats": 2,
+      "maxSeats": 2,
+      "version": "feb54d22fb6bd29c.e92ee22a",
+      "logic": {
+        "version": "feb54d22fb6bd29c",
+        "files": [
+          {
+            "path": "packs/loveletter.wasm",
+            "sha256": "e2bb5db16a6fe465bcedcef6f53729046f4f6d7a0dcf8c067f9edd3f6efecbf7",
+            "bytes": 10715
+          },
+          {
+            "path": "packs/loveletter.meta.json",
+            "sha256": "239eebfd85997d6a7378a264109b609e741c1a8629f82741123ad60833503023",
+            "bytes": 67
+          }
+        ]
+      },
+      "art": {
+        "version": "e92ee22a454a433f",
+        "files": [
+          {
+            "path": "cards/10_of_clubs.png",
+            "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+            "bytes": 13052
+          },
+          {
+            "path": "cards/10_of_diamonds.png",
+            "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+            "bytes": 15733
+          },
+          {
+            "path": "cards/10_of_hearts.png",
+            "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+            "bytes": 15768
+          },
+          {
+            "path": "cards/10_of_spades.png",
+            "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+            "bytes": 11988
+          },
+          {
+            "path": "cards/2_of_clubs.png",
+            "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+            "bytes": 4920
+          },
+          {
+            "path": "cards/2_of_diamonds.png",
+            "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+            "bytes": 5994
+          },
+          {
+            "path": "cards/2_of_hearts.png",
+            "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+            "bytes": 6066
+          },
+          {
+            "path": "cards/2_of_spades.png",
+            "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+            "bytes": 4549
+          },
+          {
+            "path": "cards/3_of_clubs.png",
+            "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+            "bytes": 6201
+          },
+          {
+            "path": "cards/3_of_diamonds.png",
+            "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+            "bytes": 7685
+          },
+          {
+            "path": "cards/3_of_hearts.png",
+            "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+            "bytes": 7683
+          },
+          {
+            "path": "cards/3_of_spades.png",
+            "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+            "bytes": 5739
+          },
+          {
+            "path": "cards/4_of_clubs.png",
+            "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+            "bytes": 6623
+          },
+          {
+            "path": "cards/4_of_diamonds.png",
+            "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+            "bytes": 8009
+          },
+          {
+            "path": "cards/4_of_hearts.png",
+            "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+            "bytes": 7998
+          },
+          {
+            "path": "cards/4_of_spades.png",
+            "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+            "bytes": 6053
+          },
+          {
+            "path": "cards/5_of_clubs.png",
+            "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+            "bytes": 8028
+          },
+          {
+            "path": "cards/5_of_diamonds.png",
+            "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+            "bytes": 9906
+          },
+          {
+            "path": "cards/5_of_hearts.png",
+            "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+            "bytes": 9823
+          },
+          {
+            "path": "cards/5_of_spades.png",
+            "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+            "bytes": 7412
+          },
+          {
+            "path": "cards/6_of_clubs.png",
+            "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+            "bytes": 9144
+          },
+          {
+            "path": "cards/6_of_diamonds.png",
+            "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+            "bytes": 11199
+          },
+          {
+            "path": "cards/6_of_hearts.png",
+            "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+            "bytes": 11220
+          },
+          {
+            "path": "cards/6_of_spades.png",
+            "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+            "bytes": 8456
+          },
+          {
+            "path": "cards/7_of_clubs.png",
+            "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+            "bytes": 9495
+          },
+          {
+            "path": "cards/7_of_diamonds.png",
+            "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+            "bytes": 11447
+          },
+          {
+            "path": "cards/7_of_hearts.png",
+            "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+            "bytes": 11507
+          },
+          {
+            "path": "cards/7_of_spades.png",
+            "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+            "bytes": 8728
+          },
+          {
+            "path": "cards/8_of_clubs.png",
+            "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+            "bytes": 11026
+          },
+          {
+            "path": "cards/8_of_diamonds.png",
+            "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+            "bytes": 13385
+          },
+          {
+            "path": "cards/8_of_hearts.png",
+            "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+            "bytes": 13721
+          },
+          {
+            "path": "cards/8_of_spades.png",
+            "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+            "bytes": 10094
+          },
+          {
+            "path": "cards/9_of_clubs.png",
+            "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+            "bytes": 11922
+          },
+          {
+            "path": "cards/9_of_diamonds.png",
+            "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+            "bytes": 14631
+          },
+          {
+            "path": "cards/9_of_hearts.png",
+            "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+            "bytes": 14610
+          },
+          {
+            "path": "cards/9_of_spades.png",
+            "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+            "bytes": 10931
+          },
+          {
+            "path": "cards/ace_of_clubs.png",
+            "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+            "bytes": 15809
+          },
+          {
+            "path": "cards/ace_of_diamonds.png",
+            "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+            "bytes": 12290
+          },
+          {
+            "path": "cards/ace_of_hearts.png",
+            "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+            "bytes": 15446
+          },
+          {
+            "path": "cards/ace_of_spades.png",
+            "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+            "bytes": 14351
+          },
+          {
+            "path": "cards/back.png",
+            "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+            "bytes": 6165
+          },
+          {
+            "path": "cards/back@2x.png",
+            "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+            "bytes": 17515
+          },
+          {
+            "path": "cards/black_joker.png",
+            "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+            "bytes": 10411
+          },
+          {
+            "path": "cards/jack_of_clubs.png",
+            "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+            "bytes": 76397
+          },
+          {
+            "path": "cards/jack_of_diamonds.png",
+            "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+            "bytes": 81022
+          },
+          {
+            "path": "cards/jack_of_hearts.png",
+            "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+            "bytes": 83311
+          },
+          {
+            "path": "cards/jack_of_spades.png",
+            "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+            "bytes": 80001
+          },
+          {
+            "path": "cards/king_of_clubs.png",
+            "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+            "bytes": 82935
+          },
+          {
+            "path": "cards/king_of_diamonds.png",
+            "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+            "bytes": 87014
+          },
+          {
+            "path": "cards/king_of_hearts.png",
+            "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+            "bytes": 90389
+          },
+          {
+            "path": "cards/king_of_spades.png",
+            "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+            "bytes": 74531
+          },
+          {
+            "path": "cards/queen_of_clubs.png",
+            "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+            "bytes": 86868
+          },
+          {
+            "path": "cards/queen_of_diamonds.png",
+            "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+            "bytes": 72371
+          },
+          {
+            "path": "cards/queen_of_hearts.png",
+            "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+            "bytes": 82286
+          },
+          {
+            "path": "cards/queen_of_spades.png",
+            "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+            "bytes": 73766
+          },
+          {
+            "path": "cards/red_joker.png",
+            "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+            "bytes": 12401
+          },
+          {
+            "path": "themes/light-paper.theme.json",
+            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+            "bytes": 319
+          }
+        ]
+      }
+    },
+    {
+      "id": "doudizhu",
+      "title": "斗地主",
+      "minSeats": 3,
+      "maxSeats": 3,
+      "version": "a13c5831d5dbc85c.e92ee22a",
+      "logic": {
+        "version": "a13c5831d5dbc85c",
+        "files": [
+          {
+            "path": "packs/doudizhu.wasm",
+            "sha256": "d29a1a7068ed162b0ecd6fb194bd52e09980dea10cc4e07ba094db93c0009b75",
+            "bytes": 17079
+          },
+          {
+            "path": "packs/doudizhu.meta.json",
+            "sha256": "4359cb350e0e7a4466e1656ba3b2503146224434cb37b0630597d0213e9cfda0",
+            "bytes": 63
+          }
+        ]
+      },
+      "art": {
+        "version": "e92ee22a454a433f",
+        "files": [
+          {
+            "path": "cards/10_of_clubs.png",
+            "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+            "bytes": 13052
+          },
+          {
+            "path": "cards/10_of_diamonds.png",
+            "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+            "bytes": 15733
+          },
+          {
+            "path": "cards/10_of_hearts.png",
+            "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+            "bytes": 15768
+          },
+          {
+            "path": "cards/10_of_spades.png",
+            "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+            "bytes": 11988
+          },
+          {
+            "path": "cards/2_of_clubs.png",
+            "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+            "bytes": 4920
+          },
+          {
+            "path": "cards/2_of_diamonds.png",
+            "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+            "bytes": 5994
+          },
+          {
+            "path": "cards/2_of_hearts.png",
+            "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+            "bytes": 6066
+          },
+          {
+            "path": "cards/2_of_spades.png",
+            "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+            "bytes": 4549
+          },
+          {
+            "path": "cards/3_of_clubs.png",
+            "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+            "bytes": 6201
+          },
+          {
+            "path": "cards/3_of_diamonds.png",
+            "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+            "bytes": 7685
+          },
+          {
+            "path": "cards/3_of_hearts.png",
+            "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+            "bytes": 7683
+          },
+          {
+            "path": "cards/3_of_spades.png",
+            "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+            "bytes": 5739
+          },
+          {
+            "path": "cards/4_of_clubs.png",
+            "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+            "bytes": 6623
+          },
+          {
+            "path": "cards/4_of_diamonds.png",
+            "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+            "bytes": 8009
+          },
+          {
+            "path": "cards/4_of_hearts.png",
+            "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+            "bytes": 7998
+          },
+          {
+            "path": "cards/4_of_spades.png",
+            "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+            "bytes": 6053
+          },
+          {
+            "path": "cards/5_of_clubs.png",
+            "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+            "bytes": 8028
+          },
+          {
+            "path": "cards/5_of_diamonds.png",
+            "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+            "bytes": 9906
+          },
+          {
+            "path": "cards/5_of_hearts.png",
+            "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+            "bytes": 9823
+          },
+          {
+            "path": "cards/5_of_spades.png",
+            "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+            "bytes": 7412
+          },
+          {
+            "path": "cards/6_of_clubs.png",
+            "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+            "bytes": 9144
+          },
+          {
+            "path": "cards/6_of_diamonds.png",
+            "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+            "bytes": 11199
+          },
+          {
+            "path": "cards/6_of_hearts.png",
+            "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+            "bytes": 11220
+          },
+          {
+            "path": "cards/6_of_spades.png",
+            "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+            "bytes": 8456
+          },
+          {
+            "path": "cards/7_of_clubs.png",
+            "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+            "bytes": 9495
+          },
+          {
+            "path": "cards/7_of_diamonds.png",
+            "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+            "bytes": 11447
+          },
+          {
+            "path": "cards/7_of_hearts.png",
+            "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+            "bytes": 11507
+          },
+          {
+            "path": "cards/7_of_spades.png",
+            "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+            "bytes": 8728
+          },
+          {
+            "path": "cards/8_of_clubs.png",
+            "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+            "bytes": 11026
+          },
+          {
+            "path": "cards/8_of_diamonds.png",
+            "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+            "bytes": 13385
+          },
+          {
+            "path": "cards/8_of_hearts.png",
+            "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+            "bytes": 13721
+          },
+          {
+            "path": "cards/8_of_spades.png",
+            "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+            "bytes": 10094
+          },
+          {
+            "path": "cards/9_of_clubs.png",
+            "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+            "bytes": 11922
+          },
+          {
+            "path": "cards/9_of_diamonds.png",
+            "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+            "bytes": 14631
+          },
+          {
+            "path": "cards/9_of_hearts.png",
+            "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+            "bytes": 14610
+          },
+          {
+            "path": "cards/9_of_spades.png",
+            "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+            "bytes": 10931
+          },
+          {
+            "path": "cards/ace_of_clubs.png",
+            "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+            "bytes": 15809
+          },
+          {
+            "path": "cards/ace_of_diamonds.png",
+            "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+            "bytes": 12290
+          },
+          {
+            "path": "cards/ace_of_hearts.png",
+            "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+            "bytes": 15446
+          },
+          {
+            "path": "cards/ace_of_spades.png",
+            "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+            "bytes": 14351
+          },
+          {
+            "path": "cards/back.png",
+            "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+            "bytes": 6165
+          },
+          {
+            "path": "cards/back@2x.png",
+            "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+            "bytes": 17515
+          },
+          {
+            "path": "cards/black_joker.png",
+            "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+            "bytes": 10411
+          },
+          {
+            "path": "cards/jack_of_clubs.png",
+            "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+            "bytes": 76397
+          },
+          {
+            "path": "cards/jack_of_diamonds.png",
+            "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+            "bytes": 81022
+          },
+          {
+            "path": "cards/jack_of_hearts.png",
+            "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+            "bytes": 83311
+          },
+          {
+            "path": "cards/jack_of_spades.png",
+            "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+            "bytes": 80001
+          },
+          {
+            "path": "cards/king_of_clubs.png",
+            "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+            "bytes": 82935
+          },
+          {
+            "path": "cards/king_of_diamonds.png",
+            "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+            "bytes": 87014
+          },
+          {
+            "path": "cards/king_of_hearts.png",
+            "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+            "bytes": 90389
+          },
+          {
+            "path": "cards/king_of_spades.png",
+            "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+            "bytes": 74531
+          },
+          {
+            "path": "cards/queen_of_clubs.png",
+            "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+            "bytes": 86868
+          },
+          {
+            "path": "cards/queen_of_diamonds.png",
+            "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+            "bytes": 72371
+          },
+          {
+            "path": "cards/queen_of_hearts.png",
+            "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+            "bytes": 82286
+          },
+          {
+            "path": "cards/queen_of_spades.png",
+            "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+            "bytes": 73766
+          },
+          {
+            "path": "cards/red_joker.png",
+            "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+            "bytes": 12401
+          },
+          {
+            "path": "themes/light-paper.theme.json",
+            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+            "bytes": 319
+          }
+        ]
+      }
+    },
+    {
+      "id": "holdem",
+      "title": "Texas Hold'em",
+      "minSeats": 2,
+      "maxSeats": 6,
+      "version": "477360a424290f9d.e92ee22a",
+      "logic": {
+        "version": "477360a424290f9d",
+        "files": [
+          {
+            "path": "packs/holdem.wasm",
+            "sha256": "df913888911866b83e0c616c5a84ca9cd851cc131c6430a226f15b0ea81d39da",
+            "bytes": 15066
+          },
+          {
+            "path": "packs/holdem.meta.json",
+            "sha256": "78c8d4fbeac6c047b1e946a3e7ee59828d9764a7fbbb2f75d4fcc320b862c163",
+            "bytes": 65
+          }
+        ]
+      },
+      "art": {
+        "version": "e92ee22a454a433f",
+        "files": [
+          {
+            "path": "cards/10_of_clubs.png",
+            "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+            "bytes": 13052
+          },
+          {
+            "path": "cards/10_of_diamonds.png",
+            "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+            "bytes": 15733
+          },
+          {
+            "path": "cards/10_of_hearts.png",
+            "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+            "bytes": 15768
+          },
+          {
+            "path": "cards/10_of_spades.png",
+            "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+            "bytes": 11988
+          },
+          {
+            "path": "cards/2_of_clubs.png",
+            "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+            "bytes": 4920
+          },
+          {
+            "path": "cards/2_of_diamonds.png",
+            "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+            "bytes": 5994
+          },
+          {
+            "path": "cards/2_of_hearts.png",
+            "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+            "bytes": 6066
+          },
+          {
+            "path": "cards/2_of_spades.png",
+            "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+            "bytes": 4549
+          },
+          {
+            "path": "cards/3_of_clubs.png",
+            "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+            "bytes": 6201
+          },
+          {
+            "path": "cards/3_of_diamonds.png",
+            "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+            "bytes": 7685
+          },
+          {
+            "path": "cards/3_of_hearts.png",
+            "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+            "bytes": 7683
+          },
+          {
+            "path": "cards/3_of_spades.png",
+            "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+            "bytes": 5739
+          },
+          {
+            "path": "cards/4_of_clubs.png",
+            "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+            "bytes": 6623
+          },
+          {
+            "path": "cards/4_of_diamonds.png",
+            "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+            "bytes": 8009
+          },
+          {
+            "path": "cards/4_of_hearts.png",
+            "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+            "bytes": 7998
+          },
+          {
+            "path": "cards/4_of_spades.png",
+            "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+            "bytes": 6053
+          },
+          {
+            "path": "cards/5_of_clubs.png",
+            "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+            "bytes": 8028
+          },
+          {
+            "path": "cards/5_of_diamonds.png",
+            "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+            "bytes": 9906
+          },
+          {
+            "path": "cards/5_of_hearts.png",
+            "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+            "bytes": 9823
+          },
+          {
+            "path": "cards/5_of_spades.png",
+            "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+            "bytes": 7412
+          },
+          {
+            "path": "cards/6_of_clubs.png",
+            "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+            "bytes": 9144
+          },
+          {
+            "path": "cards/6_of_diamonds.png",
+            "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+            "bytes": 11199
+          },
+          {
+            "path": "cards/6_of_hearts.png",
+            "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+            "bytes": 11220
+          },
+          {
+            "path": "cards/6_of_spades.png",
+            "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+            "bytes": 8456
+          },
+          {
+            "path": "cards/7_of_clubs.png",
+            "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+            "bytes": 9495
+          },
+          {
+            "path": "cards/7_of_diamonds.png",
+            "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+            "bytes": 11447
+          },
+          {
+            "path": "cards/7_of_hearts.png",
+            "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+            "bytes": 11507
+          },
+          {
+            "path": "cards/7_of_spades.png",
+            "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+            "bytes": 8728
+          },
+          {
+            "path": "cards/8_of_clubs.png",
+            "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+            "bytes": 11026
+          },
+          {
+            "path": "cards/8_of_diamonds.png",
+            "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+            "bytes": 13385
+          },
+          {
+            "path": "cards/8_of_hearts.png",
+            "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+            "bytes": 13721
+          },
+          {
+            "path": "cards/8_of_spades.png",
+            "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+            "bytes": 10094
+          },
+          {
+            "path": "cards/9_of_clubs.png",
+            "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+            "bytes": 11922
+          },
+          {
+            "path": "cards/9_of_diamonds.png",
+            "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+            "bytes": 14631
+          },
+          {
+            "path": "cards/9_of_hearts.png",
+            "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+            "bytes": 14610
+          },
+          {
+            "path": "cards/9_of_spades.png",
+            "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+            "bytes": 10931
+          },
+          {
+            "path": "cards/ace_of_clubs.png",
+            "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+            "bytes": 15809
+          },
+          {
+            "path": "cards/ace_of_diamonds.png",
+            "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+            "bytes": 12290
+          },
+          {
+            "path": "cards/ace_of_hearts.png",
+            "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+            "bytes": 15446
+          },
+          {
+            "path": "cards/ace_of_spades.png",
+            "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+            "bytes": 14351
+          },
+          {
+            "path": "cards/back.png",
+            "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+            "bytes": 6165
+          },
+          {
+            "path": "cards/back@2x.png",
+            "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+            "bytes": 17515
+          },
+          {
+            "path": "cards/black_joker.png",
+            "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+            "bytes": 10411
+          },
+          {
+            "path": "cards/jack_of_clubs.png",
+            "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+            "bytes": 76397
+          },
+          {
+            "path": "cards/jack_of_diamonds.png",
+            "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+            "bytes": 81022
+          },
+          {
+            "path": "cards/jack_of_hearts.png",
+            "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+            "bytes": 83311
+          },
+          {
+            "path": "cards/jack_of_spades.png",
+            "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+            "bytes": 80001
+          },
+          {
+            "path": "cards/king_of_clubs.png",
+            "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+            "bytes": 82935
+          },
+          {
+            "path": "cards/king_of_diamonds.png",
+            "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+            "bytes": 87014
+          },
+          {
+            "path": "cards/king_of_hearts.png",
+            "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+            "bytes": 90389
+          },
+          {
+            "path": "cards/king_of_spades.png",
+            "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+            "bytes": 74531
+          },
+          {
+            "path": "cards/queen_of_clubs.png",
+            "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+            "bytes": 86868
+          },
+          {
+            "path": "cards/queen_of_diamonds.png",
+            "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+            "bytes": 72371
+          },
+          {
+            "path": "cards/queen_of_hearts.png",
+            "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+            "bytes": 82286
+          },
+          {
+            "path": "cards/queen_of_spades.png",
+            "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+            "bytes": 73766
+          },
+          {
+            "path": "cards/red_joker.png",
+            "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+            "bytes": 12401
+          },
+          {
+            "path": "themes/light-paper.theme.json",
+            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+            "bytes": 319
+          }
+        ]
+      }
+    },
+    {
+      "id": "werewolf",
+      "title": "狼人杀",
+      "minSeats": 6,
+      "maxSeats": 6,
+      "version": "4d876303cd07df64.e92ee22a",
+      "logic": {
+        "version": "4d876303cd07df64",
+        "files": [
+          {
+            "path": "packs/werewolf.wasm",
+            "sha256": "55d9df32fc3b3b1b3c5a06bd80846e8cb2b3b2dd41a4f2924d2d3f278f8cabeb",
+            "bytes": 11904
+          },
+          {
+            "path": "packs/werewolf.meta.json",
+            "sha256": "b09b68950cde5edb4a442e7e29a4ec3910172309892fadb83c521458ac1650d4",
+            "bytes": 63
+          }
+        ]
+      },
+      "art": {
+        "version": "e92ee22a454a433f",
+        "files": [
+          {
+            "path": "cards/10_of_clubs.png",
+            "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+            "bytes": 13052
+          },
+          {
+            "path": "cards/10_of_diamonds.png",
+            "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+            "bytes": 15733
+          },
+          {
+            "path": "cards/10_of_hearts.png",
+            "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+            "bytes": 15768
+          },
+          {
+            "path": "cards/10_of_spades.png",
+            "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+            "bytes": 11988
+          },
+          {
+            "path": "cards/2_of_clubs.png",
+            "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+            "bytes": 4920
+          },
+          {
+            "path": "cards/2_of_diamonds.png",
+            "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+            "bytes": 5994
+          },
+          {
+            "path": "cards/2_of_hearts.png",
+            "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+            "bytes": 6066
+          },
+          {
+            "path": "cards/2_of_spades.png",
+            "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+            "bytes": 4549
+          },
+          {
+            "path": "cards/3_of_clubs.png",
+            "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+            "bytes": 6201
+          },
+          {
+            "path": "cards/3_of_diamonds.png",
+            "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+            "bytes": 7685
+          },
+          {
+            "path": "cards/3_of_hearts.png",
+            "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+            "bytes": 7683
+          },
+          {
+            "path": "cards/3_of_spades.png",
+            "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+            "bytes": 5739
+          },
+          {
+            "path": "cards/4_of_clubs.png",
+            "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+            "bytes": 6623
+          },
+          {
+            "path": "cards/4_of_diamonds.png",
+            "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+            "bytes": 8009
+          },
+          {
+            "path": "cards/4_of_hearts.png",
+            "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+            "bytes": 7998
+          },
+          {
+            "path": "cards/4_of_spades.png",
+            "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+            "bytes": 6053
+          },
+          {
+            "path": "cards/5_of_clubs.png",
+            "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+            "bytes": 8028
+          },
+          {
+            "path": "cards/5_of_diamonds.png",
+            "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+            "bytes": 9906
+          },
+          {
+            "path": "cards/5_of_hearts.png",
+            "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+            "bytes": 9823
+          },
+          {
+            "path": "cards/5_of_spades.png",
+            "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+            "bytes": 7412
+          },
+          {
+            "path": "cards/6_of_clubs.png",
+            "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+            "bytes": 9144
+          },
+          {
+            "path": "cards/6_of_diamonds.png",
+            "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+            "bytes": 11199
+          },
+          {
+            "path": "cards/6_of_hearts.png",
+            "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+            "bytes": 11220
+          },
+          {
+            "path": "cards/6_of_spades.png",
+            "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+            "bytes": 8456
+          },
+          {
+            "path": "cards/7_of_clubs.png",
+            "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+            "bytes": 9495
+          },
+          {
+            "path": "cards/7_of_diamonds.png",
+            "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+            "bytes": 11447
+          },
+          {
+            "path": "cards/7_of_hearts.png",
+            "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+            "bytes": 11507
+          },
+          {
+            "path": "cards/7_of_spades.png",
+            "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+            "bytes": 8728
+          },
+          {
+            "path": "cards/8_of_clubs.png",
+            "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+            "bytes": 11026
+          },
+          {
+            "path": "cards/8_of_diamonds.png",
+            "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+            "bytes": 13385
+          },
+          {
+            "path": "cards/8_of_hearts.png",
+            "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+            "bytes": 13721
+          },
+          {
+            "path": "cards/8_of_spades.png",
+            "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+            "bytes": 10094
+          },
+          {
+            "path": "cards/9_of_clubs.png",
+            "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+            "bytes": 11922
+          },
+          {
+            "path": "cards/9_of_diamonds.png",
+            "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+            "bytes": 14631
+          },
+          {
+            "path": "cards/9_of_hearts.png",
+            "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+            "bytes": 14610
+          },
+          {
+            "path": "cards/9_of_spades.png",
+            "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+            "bytes": 10931
+          },
+          {
+            "path": "cards/ace_of_clubs.png",
+            "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+            "bytes": 15809
+          },
+          {
+            "path": "cards/ace_of_diamonds.png",
+            "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+            "bytes": 12290
+          },
+          {
+            "path": "cards/ace_of_hearts.png",
+            "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+            "bytes": 15446
+          },
+          {
+            "path": "cards/ace_of_spades.png",
+            "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+            "bytes": 14351
+          },
+          {
+            "path": "cards/back.png",
+            "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+            "bytes": 6165
+          },
+          {
+            "path": "cards/back@2x.png",
+            "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+            "bytes": 17515
+          },
+          {
+            "path": "cards/black_joker.png",
+            "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+            "bytes": 10411
+          },
+          {
+            "path": "cards/jack_of_clubs.png",
+            "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+            "bytes": 76397
+          },
+          {
+            "path": "cards/jack_of_diamonds.png",
+            "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+            "bytes": 81022
+          },
+          {
+            "path": "cards/jack_of_hearts.png",
+            "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+            "bytes": 83311
+          },
+          {
+            "path": "cards/jack_of_spades.png",
+            "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+            "bytes": 80001
+          },
+          {
+            "path": "cards/king_of_clubs.png",
+            "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+            "bytes": 82935
+          },
+          {
+            "path": "cards/king_of_diamonds.png",
+            "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+            "bytes": 87014
+          },
+          {
+            "path": "cards/king_of_hearts.png",
+            "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+            "bytes": 90389
+          },
+          {
+            "path": "cards/king_of_spades.png",
+            "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+            "bytes": 74531
+          },
+          {
+            "path": "cards/queen_of_clubs.png",
+            "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+            "bytes": 86868
+          },
+          {
+            "path": "cards/queen_of_diamonds.png",
+            "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+            "bytes": 72371
+          },
+          {
+            "path": "cards/queen_of_hearts.png",
+            "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+            "bytes": 82286
+          },
+          {
+            "path": "cards/queen_of_spades.png",
+            "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+            "bytes": 73766
+          },
+          {
+            "path": "cards/red_joker.png",
+            "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+            "bytes": 12401
+          },
+          {
+            "path": "themes/light-paper.theme.json",
+            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+            "bytes": 319
+          }
+        ]
+      }
+    },
+    {
+      "id": "autochess",
+      "title": "自走棋",
+      "minSeats": 2,
+      "maxSeats": 4,
+      "version": "3c587ffc9a18c731.e92ee22a",
+      "logic": {
+        "version": "3c587ffc9a18c731",
+        "files": [
+          {
+            "path": "packs/autochess.wasm",
+            "sha256": "2feb23f5d704eb98573f060af084f030f7a3e51f20a8ae41091b806d3c1c9d77",
+            "bytes": 15388
+          },
+          {
+            "path": "packs/autochess.meta.json",
+            "sha256": "584b4dd8141ca3f2bafdfe76b3836df1050619f400a989f729b464d88c8bf67e",
+            "bytes": 64
+          }
+        ]
+      },
+      "art": {
+        "version": "e92ee22a454a433f",
+        "files": [
+          {
+            "path": "cards/10_of_clubs.png",
+            "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+            "bytes": 13052
+          },
+          {
+            "path": "cards/10_of_diamonds.png",
+            "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+            "bytes": 15733
+          },
+          {
+            "path": "cards/10_of_hearts.png",
+            "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+            "bytes": 15768
+          },
+          {
+            "path": "cards/10_of_spades.png",
+            "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+            "bytes": 11988
+          },
+          {
+            "path": "cards/2_of_clubs.png",
+            "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+            "bytes": 4920
+          },
+          {
+            "path": "cards/2_of_diamonds.png",
+            "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+            "bytes": 5994
+          },
+          {
+            "path": "cards/2_of_hearts.png",
+            "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+            "bytes": 6066
+          },
+          {
+            "path": "cards/2_of_spades.png",
+            "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+            "bytes": 4549
+          },
+          {
+            "path": "cards/3_of_clubs.png",
+            "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+            "bytes": 6201
+          },
+          {
+            "path": "cards/3_of_diamonds.png",
+            "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+            "bytes": 7685
+          },
+          {
+            "path": "cards/3_of_hearts.png",
+            "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+            "bytes": 7683
+          },
+          {
+            "path": "cards/3_of_spades.png",
+            "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+            "bytes": 5739
+          },
+          {
+            "path": "cards/4_of_clubs.png",
+            "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+            "bytes": 6623
+          },
+          {
+            "path": "cards/4_of_diamonds.png",
+            "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+            "bytes": 8009
+          },
+          {
+            "path": "cards/4_of_hearts.png",
+            "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+            "bytes": 7998
+          },
+          {
+            "path": "cards/4_of_spades.png",
+            "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+            "bytes": 6053
+          },
+          {
+            "path": "cards/5_of_clubs.png",
+            "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+            "bytes": 8028
+          },
+          {
+            "path": "cards/5_of_diamonds.png",
+            "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+            "bytes": 9906
+          },
+          {
+            "path": "cards/5_of_hearts.png",
+            "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+            "bytes": 9823
+          },
+          {
+            "path": "cards/5_of_spades.png",
+            "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+            "bytes": 7412
+          },
+          {
+            "path": "cards/6_of_clubs.png",
+            "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+            "bytes": 9144
+          },
+          {
+            "path": "cards/6_of_diamonds.png",
+            "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+            "bytes": 11199
+          },
+          {
+            "path": "cards/6_of_hearts.png",
+            "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+            "bytes": 11220
+          },
+          {
+            "path": "cards/6_of_spades.png",
+            "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+            "bytes": 8456
+          },
+          {
+            "path": "cards/7_of_clubs.png",
+            "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+            "bytes": 9495
+          },
+          {
+            "path": "cards/7_of_diamonds.png",
+            "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+            "bytes": 11447
+          },
+          {
+            "path": "cards/7_of_hearts.png",
+            "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+            "bytes": 11507
+          },
+          {
+            "path": "cards/7_of_spades.png",
+            "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+            "bytes": 8728
+          },
+          {
+            "path": "cards/8_of_clubs.png",
+            "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+            "bytes": 11026
+          },
+          {
+            "path": "cards/8_of_diamonds.png",
+            "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+            "bytes": 13385
+          },
+          {
+            "path": "cards/8_of_hearts.png",
+            "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+            "bytes": 13721
+          },
+          {
+            "path": "cards/8_of_spades.png",
+            "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+            "bytes": 10094
+          },
+          {
+            "path": "cards/9_of_clubs.png",
+            "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+            "bytes": 11922
+          },
+          {
+            "path": "cards/9_of_diamonds.png",
+            "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+            "bytes": 14631
+          },
+          {
+            "path": "cards/9_of_hearts.png",
+            "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+            "bytes": 14610
+          },
+          {
+            "path": "cards/9_of_spades.png",
+            "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+            "bytes": 10931
+          },
+          {
+            "path": "cards/ace_of_clubs.png",
+            "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+            "bytes": 15809
+          },
+          {
+            "path": "cards/ace_of_diamonds.png",
+            "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+            "bytes": 12290
+          },
+          {
+            "path": "cards/ace_of_hearts.png",
+            "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+            "bytes": 15446
+          },
+          {
+            "path": "cards/ace_of_spades.png",
+            "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+            "bytes": 14351
+          },
+          {
+            "path": "cards/back.png",
+            "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+            "bytes": 6165
+          },
+          {
+            "path": "cards/back@2x.png",
+            "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+            "bytes": 17515
+          },
+          {
+            "path": "cards/black_joker.png",
+            "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+            "bytes": 10411
+          },
+          {
+            "path": "cards/jack_of_clubs.png",
+            "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+            "bytes": 76397
+          },
+          {
+            "path": "cards/jack_of_diamonds.png",
+            "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+            "bytes": 81022
+          },
+          {
+            "path": "cards/jack_of_hearts.png",
+            "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+            "bytes": 83311
+          },
+          {
+            "path": "cards/jack_of_spades.png",
+            "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+            "bytes": 80001
+          },
+          {
+            "path": "cards/king_of_clubs.png",
+            "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+            "bytes": 82935
+          },
+          {
+            "path": "cards/king_of_diamonds.png",
+            "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+            "bytes": 87014
+          },
+          {
+            "path": "cards/king_of_hearts.png",
+            "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+            "bytes": 90389
+          },
+          {
+            "path": "cards/king_of_spades.png",
+            "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+            "bytes": 74531
+          },
+          {
+            "path": "cards/queen_of_clubs.png",
+            "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+            "bytes": 86868
+          },
+          {
+            "path": "cards/queen_of_diamonds.png",
+            "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+            "bytes": 72371
+          },
+          {
+            "path": "cards/queen_of_hearts.png",
+            "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+            "bytes": 82286
+          },
+          {
+            "path": "cards/queen_of_spades.png",
+            "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+            "bytes": 73766
+          },
+          {
+            "path": "cards/red_joker.png",
+            "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+            "bytes": 12401
+          },
+          {
+            "path": "themes/light-paper.theme.json",
+            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+            "bytes": 319
+          }
+        ]
+      }
+    },
+    {
+      "id": "hearthstone",
+      "title": "炉石传说",
+      "minSeats": 2,
+      "maxSeats": 2,
+      "version": "8a9d921397fbb9c0.e92ee22a",
+      "logic": {
+        "version": "8a9d921397fbb9c0",
+        "files": [
+          {
+            "path": "packs/hearthstone.wasm",
+            "sha256": "600fc21893d76079b363bac87751af7b25184c5803470defb0097d7d2711bc32",
+            "bytes": 18275
+          },
+          {
+            "path": "packs/hearthstone.meta.json",
+            "sha256": "845ebb36c387f76b3015c653c1db5822bf7be17ac6d7e13d6c96323fbce1e3b6",
+            "bytes": 69
+          }
+        ]
+      },
+      "art": {
+        "version": "e92ee22a454a433f",
+        "files": [
+          {
+            "path": "cards/10_of_clubs.png",
+            "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+            "bytes": 13052
+          },
+          {
+            "path": "cards/10_of_diamonds.png",
+            "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+            "bytes": 15733
+          },
+          {
+            "path": "cards/10_of_hearts.png",
+            "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+            "bytes": 15768
+          },
+          {
+            "path": "cards/10_of_spades.png",
+            "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+            "bytes": 11988
+          },
+          {
+            "path": "cards/2_of_clubs.png",
+            "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+            "bytes": 4920
+          },
+          {
+            "path": "cards/2_of_diamonds.png",
+            "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+            "bytes": 5994
+          },
+          {
+            "path": "cards/2_of_hearts.png",
+            "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+            "bytes": 6066
+          },
+          {
+            "path": "cards/2_of_spades.png",
+            "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+            "bytes": 4549
+          },
+          {
+            "path": "cards/3_of_clubs.png",
+            "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+            "bytes": 6201
+          },
+          {
+            "path": "cards/3_of_diamonds.png",
+            "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+            "bytes": 7685
+          },
+          {
+            "path": "cards/3_of_hearts.png",
+            "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+            "bytes": 7683
+          },
+          {
+            "path": "cards/3_of_spades.png",
+            "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+            "bytes": 5739
+          },
+          {
+            "path": "cards/4_of_clubs.png",
+            "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+            "bytes": 6623
+          },
+          {
+            "path": "cards/4_of_diamonds.png",
+            "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+            "bytes": 8009
+          },
+          {
+            "path": "cards/4_of_hearts.png",
+            "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+            "bytes": 7998
+          },
+          {
+            "path": "cards/4_of_spades.png",
+            "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+            "bytes": 6053
+          },
+          {
+            "path": "cards/5_of_clubs.png",
+            "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+            "bytes": 8028
+          },
+          {
+            "path": "cards/5_of_diamonds.png",
+            "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+            "bytes": 9906
+          },
+          {
+            "path": "cards/5_of_hearts.png",
+            "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+            "bytes": 9823
+          },
+          {
+            "path": "cards/5_of_spades.png",
+            "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+            "bytes": 7412
+          },
+          {
+            "path": "cards/6_of_clubs.png",
+            "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+            "bytes": 9144
+          },
+          {
+            "path": "cards/6_of_diamonds.png",
+            "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+            "bytes": 11199
+          },
+          {
+            "path": "cards/6_of_hearts.png",
+            "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+            "bytes": 11220
+          },
+          {
+            "path": "cards/6_of_spades.png",
+            "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+            "bytes": 8456
+          },
+          {
+            "path": "cards/7_of_clubs.png",
+            "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+            "bytes": 9495
+          },
+          {
+            "path": "cards/7_of_diamonds.png",
+            "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+            "bytes": 11447
+          },
+          {
+            "path": "cards/7_of_hearts.png",
+            "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+            "bytes": 11507
+          },
+          {
+            "path": "cards/7_of_spades.png",
+            "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+            "bytes": 8728
+          },
+          {
+            "path": "cards/8_of_clubs.png",
+            "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+            "bytes": 11026
+          },
+          {
+            "path": "cards/8_of_diamonds.png",
+            "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+            "bytes": 13385
+          },
+          {
+            "path": "cards/8_of_hearts.png",
+            "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+            "bytes": 13721
+          },
+          {
+            "path": "cards/8_of_spades.png",
+            "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+            "bytes": 10094
+          },
+          {
+            "path": "cards/9_of_clubs.png",
+            "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+            "bytes": 11922
+          },
+          {
+            "path": "cards/9_of_diamonds.png",
+            "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+            "bytes": 14631
+          },
+          {
+            "path": "cards/9_of_hearts.png",
+            "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+            "bytes": 14610
+          },
+          {
+            "path": "cards/9_of_spades.png",
+            "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+            "bytes": 10931
+          },
+          {
+            "path": "cards/ace_of_clubs.png",
+            "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+            "bytes": 15809
+          },
+          {
+            "path": "cards/ace_of_diamonds.png",
+            "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+            "bytes": 12290
+          },
+          {
+            "path": "cards/ace_of_hearts.png",
+            "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+            "bytes": 15446
+          },
+          {
+            "path": "cards/ace_of_spades.png",
+            "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+            "bytes": 14351
+          },
+          {
+            "path": "cards/back.png",
+            "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+            "bytes": 6165
+          },
+          {
+            "path": "cards/back@2x.png",
+            "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+            "bytes": 17515
+          },
+          {
+            "path": "cards/black_joker.png",
+            "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+            "bytes": 10411
+          },
+          {
+            "path": "cards/jack_of_clubs.png",
+            "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+            "bytes": 76397
+          },
+          {
+            "path": "cards/jack_of_diamonds.png",
+            "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+            "bytes": 81022
+          },
+          {
+            "path": "cards/jack_of_hearts.png",
+            "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+            "bytes": 83311
+          },
+          {
+            "path": "cards/jack_of_spades.png",
+            "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+            "bytes": 80001
+          },
+          {
+            "path": "cards/king_of_clubs.png",
+            "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+            "bytes": 82935
+          },
+          {
+            "path": "cards/king_of_diamonds.png",
+            "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+            "bytes": 87014
+          },
+          {
+            "path": "cards/king_of_hearts.png",
+            "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+            "bytes": 90389
+          },
+          {
+            "path": "cards/king_of_spades.png",
+            "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+            "bytes": 74531
+          },
+          {
+            "path": "cards/queen_of_clubs.png",
+            "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+            "bytes": 86868
+          },
+          {
+            "path": "cards/queen_of_diamonds.png",
+            "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+            "bytes": 72371
+          },
+          {
+            "path": "cards/queen_of_hearts.png",
+            "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+            "bytes": 82286
+          },
+          {
+            "path": "cards/queen_of_spades.png",
+            "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+            "bytes": 73766
+          },
+          {
+            "path": "cards/red_joker.png",
+            "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+            "bytes": 12401
+          },
+          {
+            "path": "themes/light-paper.theme.json",
+            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+            "bytes": 319
+          }
+        ]
+      }
+    },
+    {
+      "id": "sanguosha",
+      "title": "三国杀",
+      "minSeats": 4,
+      "maxSeats": 4,
+      "version": "fc7e9858606b6bf8.e92ee22a",
+      "logic": {
+        "version": "fc7e9858606b6bf8",
+        "files": [
+          {
+            "path": "packs/sanguosha.wasm",
+            "sha256": "e0d3225ebf94e14f3022be9b0c3bb3b42eb5fa2ad48a23776b0bafaa140f8650",
+            "bytes": 36596
+          },
+          {
+            "path": "packs/sanguosha.meta.json",
+            "sha256": "034ee65c95818d45a20221c5ae3830aec62d145758fb0910eb3ade751a7b6a31",
+            "bytes": 64
+          }
+        ]
+      },
+      "art": {
+        "version": "e92ee22a454a433f",
+        "files": [
+          {
+            "path": "cards/10_of_clubs.png",
+            "sha256": "31a7a7c87f571454ba1e90ae77646df0465f1cfd8c2e273cd4c0c6c336a71ecc",
+            "bytes": 13052
+          },
+          {
+            "path": "cards/10_of_diamonds.png",
+            "sha256": "0243020b5cb6c774725fe5fe9141a962778ffe1eb0a630f9db89ebe29fd9a6b3",
+            "bytes": 15733
+          },
+          {
+            "path": "cards/10_of_hearts.png",
+            "sha256": "450ac7b489c12190c75cf4f114bebcab3ce4764ba263892f779d7019c520f952",
+            "bytes": 15768
+          },
+          {
+            "path": "cards/10_of_spades.png",
+            "sha256": "59ab64c76f49fc71a71c072db39621a2d5ce4cbfbd5a411a8a6718fe6b8c7af3",
+            "bytes": 11988
+          },
+          {
+            "path": "cards/2_of_clubs.png",
+            "sha256": "d08747b2226ba2a750b4afec78694f9825ac91303665d5f88cc8b29985364f4c",
+            "bytes": 4920
+          },
+          {
+            "path": "cards/2_of_diamonds.png",
+            "sha256": "5921281ef60ab4646043f873f334c3ea89e0d73593fe25c75468f13d7cdb97d6",
+            "bytes": 5994
+          },
+          {
+            "path": "cards/2_of_hearts.png",
+            "sha256": "f55e84ebf845eb9367af7526c4cd0324b3ef295e896e677b43c482ad509afe3b",
+            "bytes": 6066
+          },
+          {
+            "path": "cards/2_of_spades.png",
+            "sha256": "1762394654973f4a63447d68de29b2d252fdbf881c7405c15510158ca329ed86",
+            "bytes": 4549
+          },
+          {
+            "path": "cards/3_of_clubs.png",
+            "sha256": "4d5e441207634e28a32ec9134227890f62e1bb38a554c3c9ca7240a21cbbe909",
+            "bytes": 6201
+          },
+          {
+            "path": "cards/3_of_diamonds.png",
+            "sha256": "f0a8ec9732c5f808074e32c293caa79982e57ed84256515921ed83886263066d",
+            "bytes": 7685
+          },
+          {
+            "path": "cards/3_of_hearts.png",
+            "sha256": "b15b18d3e09210c703ee98ba166c3a5aeece9defcbf8e0f5f57b0a108371f56b",
+            "bytes": 7683
+          },
+          {
+            "path": "cards/3_of_spades.png",
+            "sha256": "ef4dc467677adf13c02c349de5c4bae156ac3ae0e91d14c4611a70b8385db5b6",
+            "bytes": 5739
+          },
+          {
+            "path": "cards/4_of_clubs.png",
+            "sha256": "06137f0178199f07c025320fee95ed76fb01530e90c324f2154c4b8daeccb407",
+            "bytes": 6623
+          },
+          {
+            "path": "cards/4_of_diamonds.png",
+            "sha256": "dd8205b13c7f3e11e580ba0f54d39a67b09d31938a0dbaa810ec5bb9b49ffa82",
+            "bytes": 8009
+          },
+          {
+            "path": "cards/4_of_hearts.png",
+            "sha256": "8f1eaba83e6c92b8ff12027f4cfff723bda50c66819ebff071856d151d52e844",
+            "bytes": 7998
+          },
+          {
+            "path": "cards/4_of_spades.png",
+            "sha256": "2577fe5ada4cf54aa800ec83c145d50ed5b9e7bce03d111928fec68ba7337304",
+            "bytes": 6053
+          },
+          {
+            "path": "cards/5_of_clubs.png",
+            "sha256": "bf978bf76032d4b028cf846d59fae14464a9833be1b8adf8a2f136a3839fa36a",
+            "bytes": 8028
+          },
+          {
+            "path": "cards/5_of_diamonds.png",
+            "sha256": "29c96be8259b1dbf6a3a32bd9475625d99d4b7a8e96fd588392073171ed29557",
+            "bytes": 9906
+          },
+          {
+            "path": "cards/5_of_hearts.png",
+            "sha256": "abd5f92801234d22f273a11b94e02d5c2776711bb226e4f3f99f25576f7063ad",
+            "bytes": 9823
+          },
+          {
+            "path": "cards/5_of_spades.png",
+            "sha256": "ebaad6475e8e075408813821597dcf61df48f5e8d0dda4f74c76c08028a6ef77",
+            "bytes": 7412
+          },
+          {
+            "path": "cards/6_of_clubs.png",
+            "sha256": "6efe3dcf20f410c04ab60e6336b5b028a22481d06d7b1da1f7d15106626753ab",
+            "bytes": 9144
+          },
+          {
+            "path": "cards/6_of_diamonds.png",
+            "sha256": "1ceb7104422b6e1e6746d1474c94be7bacfb886bd855a12e38754d13b2821397",
+            "bytes": 11199
+          },
+          {
+            "path": "cards/6_of_hearts.png",
+            "sha256": "3765502d6a8d8a61ffb6f7aed49f8f0a916b70e467eb423cd80bd54a5f6b612f",
+            "bytes": 11220
+          },
+          {
+            "path": "cards/6_of_spades.png",
+            "sha256": "b7e056d262f8d2f439af2fe879f809f2cd37bbf001f97c9b09b83be5680c273e",
+            "bytes": 8456
+          },
+          {
+            "path": "cards/7_of_clubs.png",
+            "sha256": "d3e8e6ca8c331c460a25e40f34d8f0025d68fa572b1d26f54238e38e4143f306",
+            "bytes": 9495
+          },
+          {
+            "path": "cards/7_of_diamonds.png",
+            "sha256": "25aade502898b4e7110c9d288ce5442eacf129f6bc44458001414f5e7164717f",
+            "bytes": 11447
+          },
+          {
+            "path": "cards/7_of_hearts.png",
+            "sha256": "0c5ce67bc54fecccba35138ce1762777906279b6110219d29523ade27242e698",
+            "bytes": 11507
+          },
+          {
+            "path": "cards/7_of_spades.png",
+            "sha256": "8025ec6bac3c955c7a439ebba61bcfb0aeda073e2aa63be5c6e1abb3f504867a",
+            "bytes": 8728
+          },
+          {
+            "path": "cards/8_of_clubs.png",
+            "sha256": "19e326aaf129e26b3e792947c1c509122a78515325d0c6bcdddb8fffeefc5157",
+            "bytes": 11026
+          },
+          {
+            "path": "cards/8_of_diamonds.png",
+            "sha256": "2206f0642e839d222b6718be0c5a11bec795741619b1062f602cd06b5415f420",
+            "bytes": 13385
+          },
+          {
+            "path": "cards/8_of_hearts.png",
+            "sha256": "a2331c4de77337eaf3a42bd206d5294495b83d7c8805ec7ed76512f3b27e0323",
+            "bytes": 13721
+          },
+          {
+            "path": "cards/8_of_spades.png",
+            "sha256": "6370c71b96d2dc399216c567f289a742b0f37e0fdfd117cc5cb9d0bacfb1aa60",
+            "bytes": 10094
+          },
+          {
+            "path": "cards/9_of_clubs.png",
+            "sha256": "4115323324b3e26523cdfe6422701cb7363d531e3fb508837dd0087cd3624424",
+            "bytes": 11922
+          },
+          {
+            "path": "cards/9_of_diamonds.png",
+            "sha256": "a00a0f4c5572f3523eeb985a233591412289006487d5c0414ae739c54a9da1e9",
+            "bytes": 14631
+          },
+          {
+            "path": "cards/9_of_hearts.png",
+            "sha256": "f12f495fd8d1859a4b5db85599b2a8196ad262f8b07e38d745f24cc8a6ed1743",
+            "bytes": 14610
+          },
+          {
+            "path": "cards/9_of_spades.png",
+            "sha256": "326710c94eb89ce525695ab9b4eec1324b6e8500044ebda224251139df0d2f19",
+            "bytes": 10931
+          },
+          {
+            "path": "cards/ace_of_clubs.png",
+            "sha256": "3f1c7537ac39fe5e1de80fa21040b13658f3dee34d7667e74756d3c94583b9bd",
+            "bytes": 15809
+          },
+          {
+            "path": "cards/ace_of_diamonds.png",
+            "sha256": "0bd51b27034b5687c7d7a0d76bcca3b358709e4a3713cec1429ef4b34989a1ad",
+            "bytes": 12290
+          },
+          {
+            "path": "cards/ace_of_hearts.png",
+            "sha256": "92f698e18855097a95b1238d92c8476a12f07b9d9b2ef2401308062d876feaf7",
+            "bytes": 15446
+          },
+          {
+            "path": "cards/ace_of_spades.png",
+            "sha256": "4632981e4d735ea0f95c05dd999b75610e662ee38fa8ae8accd1dc97c1119d48",
+            "bytes": 14351
+          },
+          {
+            "path": "cards/back.png",
+            "sha256": "945996916e74d32f2a5e60a38e5fb8215c7220764187905bf80fb7a012cb38ed",
+            "bytes": 6165
+          },
+          {
+            "path": "cards/back@2x.png",
+            "sha256": "38026c31a9321e9f36f4084ff689b3123e9568d990b62acde55648ae947327ea",
+            "bytes": 17515
+          },
+          {
+            "path": "cards/black_joker.png",
+            "sha256": "274ae7f2a474069ff46cc6e6148623ad806e912839f12e4023cc08a79d0dab24",
+            "bytes": 10411
+          },
+          {
+            "path": "cards/jack_of_clubs.png",
+            "sha256": "da4fe2043375d0282ae17e0790d9b32d8c05ba254b3ac240d02dd6a79111e52a",
+            "bytes": 76397
+          },
+          {
+            "path": "cards/jack_of_diamonds.png",
+            "sha256": "163ff5462f1de44800d2c5be16818459515d8bff32c2b511fef500fa468ef526",
+            "bytes": 81022
+          },
+          {
+            "path": "cards/jack_of_hearts.png",
+            "sha256": "41325400f449b21a6b2e788f8551577d9e0acb7a834787e7237e2cf81e02346b",
+            "bytes": 83311
+          },
+          {
+            "path": "cards/jack_of_spades.png",
+            "sha256": "3905976ca427a77d3a34679eb0f4c03c75358481d1da7670f46bb91cf4b56c90",
+            "bytes": 80001
+          },
+          {
+            "path": "cards/king_of_clubs.png",
+            "sha256": "192eb636acf554f129c6784bbb8cb118bcdc2b621770ac216fb5ec6d19c80837",
+            "bytes": 82935
+          },
+          {
+            "path": "cards/king_of_diamonds.png",
+            "sha256": "e957fbd666fa32343b3a2086d226844596158116a9dcd6c4bb6ef0d2dfcec225",
+            "bytes": 87014
+          },
+          {
+            "path": "cards/king_of_hearts.png",
+            "sha256": "0189c25d6b5a521b75e0ad1797d83e67494461779154af29d80f82c600af2f84",
+            "bytes": 90389
+          },
+          {
+            "path": "cards/king_of_spades.png",
+            "sha256": "114cbc811d03999aadf0426ad1a51f17c2c250b0cd78503d652f3621149574dc",
+            "bytes": 74531
+          },
+          {
+            "path": "cards/queen_of_clubs.png",
+            "sha256": "dc32042632499a7b92b45698d277a3418e32b1e5f8d9e80a238f90de6bff86dd",
+            "bytes": 86868
+          },
+          {
+            "path": "cards/queen_of_diamonds.png",
+            "sha256": "4fc0a304cacb364486355cc1baf83db3f4739bc152de0c1abb33b1d6266929ea",
+            "bytes": 72371
+          },
+          {
+            "path": "cards/queen_of_hearts.png",
+            "sha256": "46fb7b2849a3750ae8728524e1a85cb0843a415d661b8a85b4e4218c1dfddb6b",
+            "bytes": 82286
+          },
+          {
+            "path": "cards/queen_of_spades.png",
+            "sha256": "a9683fdceea3aa37493149d9015d6063413ddc458948a781d9dff0d4a9c6d5e3",
+            "bytes": 73766
+          },
+          {
+            "path": "cards/red_joker.png",
+            "sha256": "8de71b34e22ed2d037eed810d7cf6b10cd376c588167cff12cd97fbf80cd27e3",
+            "bytes": 12401
+          },
+          {
+            "path": "themes/light-paper.theme.json",
+            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
+            "bytes": 319
+          }
+        ]
+      }
+    }
+  ]
+}
