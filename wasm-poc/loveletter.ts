@@ -64,10 +64,10 @@ export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
   else if (v == 6) { if (!protectedOther && hand.length && G_.hands[other].length) { const a = hand[0], b = G_.hands[other][0]; G_.hands[seat] = [b]; G_.hands[other] = [a]; } }
   else if (v == 8) { eliminate(seat); }
   if (G_.over != -2) return 0;
-  if (G_.hands[seat].length < 2) { if (!draw(seat)) { endRound(); return 0; } }
-  G_.prot[seat] = false; // my protection expires at my next turn
+  if (G_.deck.length == 0) { endRound(); return 0; }
+  G_.prot[seat] = false;
   const nxt = nextAlive(seat); G_.actor = nxt;
-  if (alive(nxt) && G_.hands[nxt].length < 2) draw(nxt);
+  if (alive(nxt) && G_.hands[nxt].length < 2 && G_.deck.length > 0) draw(nxt);
   return 0;
 }
 

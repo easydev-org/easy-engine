@@ -23,6 +23,6 @@ node uno-parity.mjs uno.wasm
 echo "[P1] Go Fish as one .wasm + parity"
 "$ASC" gofish.ts -o gofish.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node gofish-parity.mjs gofish.wasm
-echo "[P1] Love Letter (2p) as one .wasm + parity (in-progress: see note)"
+echo "[P1] Love Letter (2p) as one .wasm + parity"
 "$ASC" loveletter.ts -o loveletter.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
-node loveletter-parity.mjs loveletter.wasm || echo "  (loveletter parity WIP — not counted as PASS)"
+node loveletter-parity.mjs loveletter.wasm
