@@ -41,3 +41,4 @@ jobs:
           node e2e/library.mjs
           node e2e/gomoku.mjs
           node e2e/board-games.mjs
+          node e2e/local-room.mjs

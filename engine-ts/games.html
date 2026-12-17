@@ -93,6 +93,13 @@ main{flex:1;min-height:0;display:flex;gap:14px;padding:14px;align-items:stretch;
 .roommembers .member.online{color:var(--c-good);border-color:var(--c-good);background:var(--c-good-soft)}
 .roommembers .member.offline{opacity:.6}
 .roommembers .member.empty{opacity:.45;border-style:dashed;background:transparent}
+.roommembers .member.joinable{cursor:pointer;border-style:dashed}
+.roommembers .member.joinable:hover{border-color:var(--c-accent);color:var(--c-accent);background:var(--c-accent-soft)}
+.roommembers .member.active{border-color:var(--c-accent);background:var(--c-accent-soft);color:var(--c-accent)}
+.roommembers .member.online:not(.active){cursor:pointer}
+.roommembers .member.online:not(.active):hover{border-color:var(--c-accent);color:var(--c-accent)}
+.roommembers .local-hint{font-size:11px;color:var(--c-text-faint);margin-left:6px}
+
 aside{flex:0 0 230px;display:flex;flex-direction:column;gap:8px;min-height:0}
 aside .panel{background:var(--c-surface);border-radius:var(--r-md);box-shadow:var(--sh-1);padding:10px 12px;min-height:0;display:flex;flex-direction:column}
 aside h3{font-size:12px;margin:0 0 6px;color:var(--c-text-dim);font-weight:800;letter-spacing:.03em}

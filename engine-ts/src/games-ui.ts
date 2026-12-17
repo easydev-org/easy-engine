@@ -62,6 +62,8 @@ function renderSessionBar() {
   sel.onchange = () => {
     selectSession(sel.value); sessionId = sel.value;
     if (serverUrl && roomName && net) { reconnectAsSession(); renderSessionBar(); }
+    else { const g = (window as any).__game; if (g?.local && typeof g?.joined === 'object') { const nm = activeSession().name; const idx = (g.joined as (string | null)[]).indexOf(nm); if (idx >= 0) g.setActiveSeat(idx); renderMembers(); } }
+    renderSessionBar();
   };
   bar.appendChild(sel);
   const add = document.createElement('button'); add.textContent = '＋新角色'; add.className = 'btn btn--sm';
@@ -103,13 +105,41 @@ function renderMembers() {
   if (!bar) return;
   bar.classList.remove('hidden');
   bar.innerHTML = '';
+  const g = (window as any).__game;
+  const localRoom = !!g?.local && !!g?.localRoom;
   const title = document.createElement('b'); title.textContent = `房间 ${roomInfo.room} · ${roomInfo.members.filter((m) => m.joined).length}/${roomInfo.seats}`;
   bar.appendChild(title);
   for (const m of roomInfo.members) {
     const chip = document.createElement('span');
-    chip.className = 'member' + (m.joined ? (m.online ? ' online' : ' offline') : ' empty');
-    chip.textContent = m.joined ? `${m.seat + 1}. ${m.name}${m.online ? '' : ' (离线)'}` : `${m.seat + 1}. 空位`;
+    if (localRoom && !m.joined) {
+      // empty seat in a LOCAL room: click to have the current identity join it
+      chip.className = 'member empty joinable';
+      chip.textContent = `${m.seat + 1}. 空位 ＋加入`;
+      chip.title = '让当前角色加入这个座位';
+      chip.onclick = (ev) => {
+        ev.stopPropagation();
+        const st = loadSessions();
+        const name = (prompt(`加入座位 ${m.seat + 1} 的玩家名字`, `玩家${st.list.length + 1}`) || '').trim();
+        if (!name) return;
+        createSession(name, false);            // keep the current identity active; the new one is a seat player
+        if (g.joinSeat(m.seat, name)) renderMembers();
+      };
+    } else if (localRoom && m.joined) {
+      const active = g.activeSeat === m.seat;
+      chip.className = 'member online' + (active ? ' active' : '');
+      chip.textContent = `${m.seat + 1}. ${m.name}${active ? ' · 当前视角' : ' · 切换'}`;
+      chip.title = active ? '当前视角' : '切换到这个玩家的视角';
+      chip.onclick = (ev) => { ev.stopPropagation(); if (!active) { g.setActiveSeat(m.seat); renderSessionBar(); } };
+    } else {
+      chip.className = 'member' + (m.joined ? (m.online ? ' online' : ' offline') : ' empty');
+      chip.textContent = m.joined ? `${m.seat + 1}. ${m.name}${m.online ? '' : ' (离线)'}` : `${m.seat + 1}. 空位`;
+    }
     bar.appendChild(chip);
+  }
+  if (localRoom) {
+    const hint = document.createElement('span'); hint.className = 'local-hint';
+    hint.textContent = '本地房间：点空位加入玩家，点已加入玩家切换视角';
+    bar.appendChild(hint);
   }
 }
 
@@ -133,16 +163,42 @@ async function start() {
 
   const packUrl = params.get('pack');
   if (packUrl) {
-    const seat = Number(params.get('seat') || 0);
     const seats = Number(params.get('seats') || 2);
     const seed = Number(params.get('seed') || 1);
-    const host = await loadWasmGame(packUrl, { seed, seats, seat }, {
-      onView: (v) => { view = v; render(); },
+    const room = params.get('room') || ('local-' + Math.random().toString(36).slice(2, 6));
+    // LOCAL ROOM (created from the shell lobby, ?localroom=1): players are local identities that JOIN
+    // seats — only the creator starts joined; an empty seat can be joined (prompt for a new local
+    // identity) and the viewpoint can only switch to a JOINED seat.
+    // Direct links (?pack=...&seat=N without localroom) keep the simple fixed-seat view.
+    const isLocalRoom = params.get('localroom') === '1';
+    const joined: (string | null)[] = new Array(seats).fill(null);
+    const me = activeSession();
+    let activeSeat = isLocalRoom ? 0 : Math.max(0, Math.min(seats - 1, Number(params.get('seat') || 0)));
+    if (isLocalRoom) joined[0] = me.name;
+    else for (let i = 0; i < seats; i++) joined[i] = i === activeSeat ? me.name : `P${i + 1}`;
+    const host = await loadWasmGame(packUrl, { seed, seats, seat: activeSeat }, {
+      onView: (v) => { view = v; refreshLocalRoom(); render(); },
       onError: (e) => log('错误: ' + e),
       onClose: () => log('关闭'),
     });
-    (window as any).__game = { get view() { return view; }, get local() { return true; }, get session() { return activeSession(); }, send: (m: any) => host.send(m), registerRenderer, draw };
-    log('本地 wasm 包已加载: ' + packUrl);
+    function refreshLocalRoom(): void {
+      if (!isLocalRoom) return; // direct seat view: no local room panel
+      roomInfo = {
+        room, game: gameId, seats,
+        members: joined.map((n, i) => ({ seat: i, name: n ?? `P${i + 1}`, online: false, joined: n !== null })),
+      };
+      renderMembers();
+    }
+    (window as any).__game = {
+      get view() { return view; }, get local() { return true; }, get session() { return activeSession(); },
+      get activeSeat() { return activeSeat; }, get joined() { return joined.slice(); }, get host() { return host; },
+      send: (m: any) => host.send(m), registerRenderer, draw,
+      get localRoom() { return isLocalRoom; },
+      joinSeat: (seat: number, name?: string) => { if (!isLocalRoom || seat < 0 || seat >= seats || joined[seat]) return false; joined[seat] = name || activeSession().name; refreshLocalRoom(); return true; },
+      setActiveSeat: (seat: number) => { if (!isLocalRoom || seat < 0 || seat >= seats || !joined[seat]) return false; activeSeat = seat; host.setSeat?.(seat); refreshLocalRoom(); return true; },
+    };
+    refreshLocalRoom();
+    log('本地房间 ' + room + ' 已创建，等待玩家加入（点上方空位加入，然后切换视角）');
     return;
   }
   serverUrl = params.get('server') || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`;

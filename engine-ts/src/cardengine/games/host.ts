@@ -23,6 +23,8 @@ export interface HostHandlers {
 export interface EngineHost {
   send(msg: Record<string, unknown>): void;
   readonly seat: PlayerId;
+  /** switch the local viewpoint/active seat (local multi-player rooms); no-op for remote hosts */
+  setSeat?(seat: PlayerId): void;
   close(): void;
 }
 
@@ -113,14 +115,21 @@ export function createWasmHost(instance: WebAssembly.Instance, opts: { seed: num
   };
   const gid = ex.create(opts.seed >>> 0, opts.seats);
   let closed = false;
-  const emit = () => { if (!closed) handlers.onView(JSON.parse(dec(ex.gview(gid, opts.seat))) as GameView); };
-  handlers.onSeat?.(opts.seat);
+  let seat = opts.seat;
+  const emit = () => { if (!closed) handlers.onView(JSON.parse(dec(ex.gview(gid, seat))) as GameView); };
+  handlers.onSeat?.(seat);
   emit();
   return {
-    seat: opts.seat,
+    get seat() { return seat; },
+    setSeat(next: PlayerId) {
+      if (closed || next === seat) return;
+      seat = next;
+      handlers.onSeat?.(seat);
+      emit();
+    },
     send(msg) {
       if (closed) return;
-      const rc = ex.intent(gid, opts.seat, enc(JSON.stringify(msg)));
+      const rc = ex.intent(gid, seat, enc(JSON.stringify(msg)));
       if (rc !== 0) { handlers.onError?.(`intent rejected (${rc})`); return; }
       emit();
     },

@@ -227,12 +227,15 @@ function renderLobby() {
     location.href = u.toString();
   };
   ($('lobbyLocal') as HTMLButtonElement).onclick = () => {
+    // LOCAL ROOM: create a local room for `seats` players on this device. The room screen then lets
+    // players join and switch the viewpoint (only joined seats can be viewed).
     const st = manifest ? statusFor(manifest).find((x) => x.game.id === g.id) : undefined;
     if (!st?.canPlayLocal) { $('lobbyMsg').textContent = '本地/单机需要该游戏的逻辑包 (.wasm) 已下载；点游戏图标会自动下载。'; return; }
-    const room = roomInp.value.trim() || 'lobby';
+    const room = 'local-' + Math.random().toString(36).slice(2, 6);
     const u = new URL('./games.html', location.href);
     u.searchParams.set('pack', `./packs/${g.id}.wasm`); u.searchParams.set('seat', '0'); u.searchParams.set('seats', String(seats()));
     u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id); u.searchParams.set('room', room);
+    u.searchParams.set('localroom', '1');
     location.href = u.toString();
   };
   ($('lobbySpectate') as HTMLButtonElement).onclick = () => {

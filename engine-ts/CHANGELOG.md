@@ -24,6 +24,22 @@ Rules:
 
 ## [Unreleased]
 
+### Fixed — local play stuck after the first player's move; local room panel with join & viewpoint switch
+- Local play no longer wedges when the turn passes to another seat: the local wasm host can switch its
+  active seat (`EngineHost.setSeat`, `createWasmHost`), and the game page shows a LOCAL ROOM panel
+  (`?localroom=1`, created from the shell lobby's "创建本地房间（同机多人）"): the creator starts in
+  seat 0; empty seats show "空位 ＋加入" (click to add a new local identity created as a session);
+  joined seats show "切换" and clicking switches the viewpoint/active seat. Only JOINED seats can be
+  viewed (`setActiveSeat` refuses unjoined seats); the viewpoint follows the chosen identity when the
+  top-bar session switches to a joined player. Switching seats re-issues the wasm view for that seat, so
+  the next player gets a live prompt and can move.
+- Direct deep links (`?pack=...&seat=N`, no `localroom`) keep the plain fixed-seat behaviour for tests.
+- New e2e `local-room.mjs`: room starts with 1/2 joined, join seat 1 creates 朋友B, switch viewpoint,
+  seat 0 moves e2-e4, switch to seat 1 -> live prompt -> e7-e5 -> turn back; unjoined seat cannot be
+  viewed. All e2e PASS; 272 unit tests.
+
+## [Unreleased]
+
 ### Changed — PixiJS is the only renderer; square full-size boards; hand visibility rules
 - Pixi-only rendering: `renderer.ts` no longer draws game objects in DOM. It solves the layout, hands
   the table to `pixi-draw.ts` (always on; `pixi.js` bundled in `games-ui.js`, no `?renderer=pixi` flag,
