@@ -1,14 +1,22 @@
-// Generic multiplayer server for ALL demo games. One server hosts any GameModule (from games/module.ts),
-// so every game gets rooms + reconnect + per-seat view + spectator for free — no per-game server code.
+// Generic authoritative multiplayer server for ALL card games. One server hosts any GameModule (here: the
+// .wasm packs), so every game gets rooms + reconnect + per-seat views + spectator with no per-game code.
 //
-// Protocol (JSON over WebSocket):
-//   client -> { type:'join'|'spectate', room, game?, seats?, token? }
-//             { type:'intent', msg:{ type, ... } }   (applied via the game module's intent())
-//             { type:'restart' }
-//   server -> { type:'joined', room, seat, game, players, token, seq }
-//             { type:'state', ...GameView, seq } | { type:'error', reason, reqId }
+// P5 — HORIZONTAL SCALING
+// A room's authoritative state is a small replayable record {game, seed, seats, seq, intentLog, tokens}
+// kept in a pluggable RoomStore (memory, shared file dir, or any shared DB). Any node can rebuild the live
+// wasm game from that record (create(seed, seats) + replay the accepted intents — the same determinism
+// verifyReplay proves), so servers are interchangeable and a room can be taken over by another node.
+// Ownership is a short lease (nodeId + ttl) so two nodes never mutate the same room; dead nodes' leases
+// expire and another node can take over. Rooms with no connections are reaped after a TTL (no leak).
 //
-// Run: node dist/server/games-server.js   env: PORT (default 8096), GAMES_SNAP_DIR.
+// Wire protocol: BINARY frames only (net-codec): view / intent / control.
+//   client -> control: join|spectate {room, game?, seats?, seed?, token?}
+//                      intent msg (intent frame) | restart | audit | verify
+//   server -> view:    {type:'state', seq, ...GameView}
+//             control: {type:'joined'|'error'|'audit'|'verify'|...}
+//
+// Run: node dist/server/games-server.js   env: PORT, GAMES_PACK_DIR, ROOM_STORE_DIR, ROOM_TTL_MS,
+//                                              ROOM_EXPIRE_MS, NODE_ID, LEASE_TTL_MS.
 import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
 import http from 'node:http';
@@ -16,27 +24,25 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getGame, listGames, type GameModule } from '../cardengine/games/module.js';
-import { snapshot, restore, type SerializedGame } from '../cardengine/persist.js';
 import { registerWasmPacks } from '../cardengine/games/wasm-registry.js';
 import type { GameState, PlayerId } from '../cardengine/core.js';
 import { encodeView, encodeControl, decodeIntent, decodeControl, frameKind, FRAME_INTENT, FRAME_CONTROL } from '../net-codec.js';
 import { RateLimiter, AuditLog } from '../hardening.js';
+import { MemoryRoomStore, FileRoomStore, digestView, hashString, type RoomStore, type RoomRecord, type Reservation } from '../room-store.js';
 
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
 
 interface Room {
   name: string; game: GameModule; g: GameState;
+  /** replayable record kept in sync with the live game (this is what migrates between nodes) */
+  rec: RoomRecord;
   seats: (WebSocket | undefined)[];
-  tokens: (string | undefined)[];
-  tokenUntil: number[];
-  reserved: { token: string; until: number }[];
   spectators: Set<WebSocket>;
   seq: number;
   lastActive: number;
   maxSeats: number;
   audit: AuditLog;
 }
-const rooms = new Map<string, Room>();
 
 function send(sock: WebSocket, data: Uint8Array) { try { sock.send(data as never); } catch { /* */ } }
 function viewFrame(r: Room, seat: PlayerId | null): Uint8Array { return encodeView({ type: 'state', seq: r.seq, ...r.game.view(r.g, seat) }); }
@@ -47,8 +53,6 @@ function broadcast(r: Room) {
 }
 
 function defaultPackDir(): string {
-  // The shipped product is .wasm packs only. Prefer the repo's assembled packs dir so `node dist/server/games-server.js`
-  // works out of the box; fall back to ./wasm-packs (a deployed packs dir).
   const here = path.dirname(fileURLToPath(import.meta.url));
   for (const rel of ['../../wasm-poc/wasm-packs', '../../../wasm-poc/wasm-packs']) {
     const p = path.resolve(here, rel);
@@ -57,27 +61,71 @@ function defaultPackDir(): string {
   return 'wasm-packs';
 }
 
-export function createGamesServer(port = Number(process.env.PORT) || 8096) {
-  // The product is .wasm packs only. Register them BEFORE accepting connections so a client can never join
-  // before its game exists (no async race). `ready` resolves once packs are loaded and the server is up.
+export interface GamesServerOpts {
+  /** room persistence/migration store; default: memory, or a FileRoomStore when ROOM_STORE_DIR is set */
+  store?: RoomStore;
+  /** this node's identity for room leases */
+  nodeId?: string;
+  /** reap rooms with no connections after this long (ms) */
+  roomTtlMs?: number;
+  /** delete expired room records from the store after this long (ms) */
+  roomExpireMs?: number;
+  /** how long a node owns a room before another node may take it over */
+  leaseTtlMs?: number;
+}
+
+export function createGamesServer(port = Number(process.env.PORT) || 8096, opts: GamesServerOpts = {}) {
+  const nodeId = opts.nodeId ?? process.env.NODE_ID ?? `node-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+  const store: RoomStore = opts.store ?? (process.env.ROOM_STORE_DIR ? new FileRoomStore(process.env.ROOM_STORE_DIR) : new MemoryRoomStore());
+  const roomTtlMs = opts.roomTtlMs ?? (Number(process.env.ROOM_TTL_MS) || 30 * 60_000);
+  const roomExpireMs = opts.roomExpireMs ?? (Number(process.env.ROOM_EXPIRE_MS) || 24 * 3600_000);
+  const leaseTtlMs = opts.leaseTtlMs ?? (Number(process.env.LEASE_TTL_MS) || 60_000);
+
+  // Load .wasm packs BEFORE accepting connections (no async race).
   const packDir = process.env.GAMES_PACK_DIR || defaultPackDir();
   const packsLoaded = registerWasmPacks(packDir).then((ids) => { if (ids.length) console.log('loaded wasm packs: ' + ids.join(',')); }).catch(() => { /* none */ });
+
+  const rooms = new Map<string, Room>();
+
+  /** Rebuild the live game from a stored record (create + replay), verify the digest, adopt it. */
+  function rebuild(rec: RoomRecord): Room | undefined {
+    const mod = getGame(rec.game);
+    if (!mod) return undefined;
+    const g = mod.create(rec.seed >>> 0, rec.seats);
+    for (const { seat, msg } of rec.log) mod.intent(g, msg, seat);
+    const view = mod.view(g, 0);
+    if (rec.stateDigest && digestView(view) !== rec.stateDigest) {
+      console.warn(`room ${rec.name}: restored digest mismatch (record may be stale/tampered)`);
+    }
+    return {
+      name: rec.name, game: mod, g, rec,
+      seats: new Array(rec.seats).fill(undefined),
+      spectators: new Set(), seq: rec.seq, lastActive: rec.lastActive, maxSeats: rec.seats,
+      audit: new AuditLog(Number(process.env.AUDIT_CAP) || 10000),
+    };
+  }
+  function recordOf(r: Room): RoomRecord {
+    r.rec.seq = r.seq; r.rec.lastActive = r.lastActive;
+    r.rec.stateDigest = digestView(r.game.view(r.g, 0));
+    return r.rec;
+  }
+
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
     if (url === '/games') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(listGames())); return; }
+    if (url === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, node: nodeId, rooms: rooms.size })); return; }
     res.writeHead(200, { 'content-type': 'text/plain' }); res.end('games server\n');
   });
   const wss = new WebSocketServer({ server });
 
   wss.on('connection', (sock) => {
     let room: Room | undefined; let seat = 0; let spectating = false;
-    // P4: per-connection intent rate limit (token bucket). Configurable; tests can disable with RATE_LIMIT=0.
     const rlEnabled = process.env.RATE_LIMIT !== '0';
     const limiter = new RateLimiter(Number(process.env.RATE_BURST) || 20, Number(process.env.RATE_PER_SEC) || 10);
     (sock as unknown as { isAlive?: boolean }).isAlive = true;
     sock.on('pong', () => { (sock as unknown as { isAlive?: boolean }).isAlive = true; });
 
-    sock.on('message', (buf) => {
+    async function handleMessage(buf: WebSocket.RawData) {
       let msg: Record<string, unknown>;
       const raw: Uint8Array = Buffer.isBuffer(buf) ? new Uint8Array(buf) : new Uint8Array(buf as ArrayBuffer);
       const kind = frameKind(raw);
@@ -89,66 +137,152 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096) {
         const name = String(msg.room || 'default').slice(0, 32);
         let r = rooms.get(name);
         if (!r) {
-          const gameId = String(msg.game || 'blackjack');
-          const mod = getGame(gameId);
-          if (!mod) { control(sock, { type: 'error', reason: `unknown game ${gameId}` }); return; }
-          const wantSeats = Math.max(mod.minSeats, Math.min(mod.maxSeats, Number(msg.seats) || mod.maxSeats));
-          r = { name, game: mod, g: mod.create((Number(msg.seed) || 1) >>> 0, wantSeats), seats: new Array(wantSeats).fill(undefined), tokens: new Array(wantSeats).fill(undefined), tokenUntil: new Array(wantSeats).fill(0), reserved: new Array(wantSeats).fill(undefined), spectators: new Set(), seq: 0, lastActive: Date.now(), maxSeats: wantSeats, audit: new AuditLog(Number(process.env.AUDIT_CAP) || 10000) };
-          rooms.set(name, r);
+          // not hosted here: try to take over from the shared store (another node may have hosted it)
+          const rec = await store.load(name);
+          if (rec) {
+            const got = await store.claim(name, nodeId, leaseTtlMs);
+            if (!got) { const o = await store.owner(name); control(sock, { type: 'error', reason: 'room hosted elsewhere', owner: o?.nodeId }); return; }
+            r = rebuild(rec);
+            if (!r) { control(sock, { type: 'error', reason: `unknown game ${rec.game}` }); return; }
+            rooms.set(name, r);
+          } else {
+            const gameId = String(msg.game || 'blackjack');
+            const mod = getGame(gameId);
+            if (!mod) { control(sock, { type: 'error', reason: `unknown game ${gameId}` }); return; }
+            const wantSeats = Math.max(mod.minSeats, Math.min(mod.maxSeats, Number(msg.seats) || mod.maxSeats));
+            const seed = (Number(msg.seed) || 1) >>> 0;
+            const got = await store.claim(name, nodeId, leaseTtlMs);
+            if (!got) { const o = await store.owner(name); control(sock, { type: 'error', reason: 'room hosted elsewhere', owner: o?.nodeId }); return; }
+            const rec: RoomRecord = { v: 1, name, game: gameId, seed, seats: wantSeats, seq: 0, log: [], tokens: new Array(wantSeats).fill(undefined), reserved: new Array(wantSeats).fill(null), lastActive: Date.now(), createdAt: Date.now() };
+            r = { name, game: mod, g: mod.create(seed, wantSeats), rec, seats: new Array(wantSeats).fill(undefined), spectators: new Set(), seq: 0, lastActive: Date.now(), maxSeats: wantSeats, audit: new AuditLog(Number(process.env.AUDIT_CAP) || 10000) };
+            rooms.set(name, r);
+            await store.save(recordOf(r));
+          }
+        } else {
+          // hosted here: renew our lease (best effort)
+          await store.claim(name, nodeId, leaseTtlMs);
         }
+        r.lastActive = Date.now();
         if (msg.type === 'spectate') { spectating = true; room = r; r.spectators.add(sock); control(sock, { type: 'joined', room: name, spectator: true, game: r.game.id }); send(sock, viewFrame(r, null)); return; }
         // reconnect by token
-        if (msg.token) { for (let i = 0; i < r.seats.length; i++) { if ((r.reserved[i]?.token === msg.token || r.tokens[i] === msg.token) && r.seats[i] === undefined) { seat = i; r.seats[i] = sock; r.tokens[i] = String(msg.token); r.tokenUntil[i] = Date.now() + 3600_000; r.reserved[i] = undefined as never; room = r; control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token: msg.token, seq: r.seq, reconnected: true }); send(sock, viewFrame(r, seat)); broadcast(r); return; } } }
+        if (msg.token) {
+          for (let i = 0; i < r.seats.length; i++) {
+            if ((r.rec.reserved[i]?.token === msg.token || r.rec.tokens[i] === msg.token) && r.seats[i] === undefined) {
+              seat = i; r.seats[i] = sock; r.rec.tokens[i] = String(msg.token); r.rec.reserved[i] = null; room = r;
+              control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token: msg.token, seq: r.seq, reconnected: true });
+              send(sock, viewFrame(r, seat)); broadcast(r);
+              await store.save(recordOf(r));
+              return;
+            }
+          }
+        }
         // free seat
-        let free = -1; for (let i = 0; i < r.seats.length; i++) if (r.seats[i] === undefined && r.reserved[i] === undefined) { free = i; break; }
+        let free = -1; for (let i = 0; i < r.seats.length; i++) if (r.seats[i] === undefined && r.rec.reserved[i] == null) { free = i; break; }
         if (free < 0) { control(sock, { type: 'error', reason: 'room full' }); return; }
         seat = free; const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
-        r.tokens[seat] = token; r.tokenUntil[seat] = Date.now() + 3600_000; r.seats[seat] = sock; room = r;
+        r.rec.tokens[seat] = token; r.seats[seat] = sock; room = r;
         control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token, seq: r.seq });
         send(sock, viewFrame(r, seat));
-        broadcast(r); return;
+        broadcast(r);
+        await store.save(recordOf(r));
+        return;
       }
       if (!room) { control(sock, { type: 'error', reason: 'join first' }); return; }
       if (spectating) { control(sock, { type: 'error', reason: 'spectators cannot act' }); return; }
-      if (msg.type === 'restart') { room.g = room.game.create((Date.now() >>> 0), room.maxSeats); room.seq++; broadcast(room); return; }
+      if (msg.type === 'restart') {
+        room.rec.log = []; room.rec.seed = (Date.now() >>> 0); room.rec.seq = 0; room.seq = 0;
+        room.g = room.game.create(room.rec.seed, room.maxSeats); room.seq++; room.lastActive = Date.now();
+        broadcast(room); await store.save(recordOf(room)); return;
+      }
       if (msg.type === 'intent') {
         if (rlEnabled && !limiter.take()) {
           room.audit.record({ seq: room.seq, room: room.name, seat, game: room.game.id, msg: (msg.msg ?? {}) as Record<string, unknown>, ok: false, reason: 'rate limited' });
           control(sock, { type: 'error', reason: 'rate limited' });
           return;
         }
-        const err = room.game.intent(room.g, (msg.msg ?? {}) as Record<string, unknown>, seat);
-        room.audit.record({ seq: room.seq, room: room.name, seat, game: room.game.id, msg: (msg.msg ?? {}) as Record<string, unknown>, ok: !err, ...(err ? { reason: err } : {}) });
+        const m = (msg.msg ?? {}) as Record<string, unknown>;
+        const err = room.game.intent(room.g, m, seat);
+        room.audit.record({ seq: room.seq, room: room.name, seat, game: room.game.id, msg: m, ok: !err, ...(err ? { reason: err } : {}) });
         if (err) control(sock, { type: 'error', reason: err });
-        else { room.seq++; room.lastActive = Date.now(); broadcast(room); }
+        else {
+          room.rec.log.push({ seat, msg: m }); // append to the replayable record
+          room.seq++; room.lastActive = Date.now();
+          broadcast(room);
+          await store.save(recordOf(room));
+        }
         return;
       }
       if (msg.type === 'audit') {
-        // ops endpoint: return the room's audit summary (rejection counts etc.) — guarded by AUDIT_TOKEN if set
         const tok = process.env.AUDIT_TOKEN;
         if (tok && msg.token !== tok) { control(sock, { type: 'error', reason: 'forbidden' }); return; }
-        if (!room) { control(sock, { type: 'error', reason: 'join first' }); return; }
         control(sock, { type: 'audit', size: room.audit.size(), rejections: room.audit.rejections().length, rate: room.audit.rejectionRate() });
         return;
       }
+      if (msg.type === 'verify') {
+        // P4/P5 anti-cheat spot-check: replay the stored intent log on a FRESH game instance and compare.
+        const mod = room.game; const fresh = mod.create(room.rec.seed >>> 0, room.rec.seats);
+        for (const { seat: s, msg: mm } of room.rec.log) mod.intent(fresh, mm, s);
+        const live = digestView(mod.view(room.g, 0)); const replayed = digestView(mod.view(fresh, 0));
+        control(sock, { type: 'verify', ok: live === replayed, live, replayed, log: room.rec.log.length });
+        return;
+      }
       control(sock, { type: 'error', reason: 'unknown message' });
+    }
+
+    sock.on('message', (buf) => {
+      void handleMessage(buf).catch((e) => control(sock, { type: 'error', reason: 'server error: ' + String(e) }));
     });
 
     sock.on('close', () => {
       if (!room) return;
       if (spectating) { room.spectators.delete(sock); return; }
       room.seats[seat] = undefined;
-      room.reserved[seat] = { token: room.tokens[seat] ?? Math.random().toString(36).slice(2), until: Date.now() + GRACE_MS };
+      const tok = room.rec.tokens[seat] ?? Math.random().toString(36).slice(2);
+      const res: Reservation = { token: tok, until: Date.now() + GRACE_MS };
+      room.rec.reserved[seat] = res;
+      room.rec.tokens[seat] = tok;
+      room.lastActive = Date.now();
+      void store.save(recordOf(room)).catch(() => { /* */ });
     });
   });
 
-  const hb = setInterval(() => { for (const sock of wss.clients) { const c = sock as unknown as { isAlive?: boolean }; if (c.isAlive === false) { try { sock.terminate(); } catch { /* */ } continue; } c.isAlive = false; try { (sock as unknown as { ping(): void }).ping(); } catch { /* */ } } }, 30000);
+  // heartbeat: drop dead sockets
+  const hb = setInterval(() => {
+    for (const sock of wss.clients) { const c = sock as unknown as { isAlive?: boolean }; if (c.isAlive === false) { try { sock.terminate(); } catch { /* */ } continue; } c.isAlive = false; try { (sock as unknown as { ping(): void }).ping(); } catch { /* */ } }
+  }, 30_000);
   hb.unref?.();
 
+  // TTL reaper: drop idle in-memory rooms (releasing the lease); expire old records from the store.
+  const ttl = setInterval(() => {
+    void (async () => {
+      const now = Date.now();
+      for (const [name, r] of rooms) {
+        const hasSockets = r.seats.some(Boolean) || r.spectators.size > 0;
+        if (!hasSockets && now - r.lastActive > roomTtlMs) {
+          rooms.delete(name);
+          await store.release(name, nodeId).catch(() => { /* */ });
+        }
+      }
+      for (const name of await store.list().catch(() => [] as string[])) {
+        if (rooms.has(name)) continue;
+        const rec = await store.load(name).catch(() => undefined);
+        if (rec && now - rec.lastActive > roomExpireMs) await store.remove(name).catch(() => { /* */ });
+      }
+    })();
+  }, Math.min(60_000, Math.max(200, Math.floor(roomTtlMs / 2))));
+  ttl.unref?.();
+
   const ready = packsLoaded.then(() => new Promise<void>((resolve) => {
-    server.listen(port, '0.0.0.0', () => { console.log('games server on :' + port); resolve(); });
+    server.listen(port, '0.0.0.0', () => { console.log('games server on :' + (server.address() as { port: number }).port); resolve(); });
   }));
-  return { server, wss, rooms, ready };
+  const close = () => { clearInterval(hb); clearInterval(ttl); wss.clients.forEach((c) => { try { c.terminate(); } catch { /* */ } }); server.close(); };
+  return { server, wss, rooms, store, nodeId, ready, close };
+}
+
+/** Route a room name to one node in a list (consistent hashing) — a simple stateless gateway helper. */
+export function routeRoom(name: string, nodes: string[]): string {
+  if (nodes.length === 0) throw new Error('no nodes');
+  return nodes[Number.parseInt(hashString(name).slice(0, 6), 16) % nodes.length]!;
 }
 
 const isMain = typeof process !== 'undefined' && !!process.argv[1] && /(^|\/)games-server\.(js|cjs|ts)$/.test(process.argv[1]);

@@ -6,4 +6,5 @@ export * from './theme.js';
 export * from './qr.js';
 export * from './lan-discovery.js';
 export * from './hardening.js';
+export * from './room-store.js';
 export * as cardengine from './cardengine/index.js';

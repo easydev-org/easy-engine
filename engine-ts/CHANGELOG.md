@@ -37,6 +37,17 @@ Rules:
 - Server hosts `.wasm` packs only (`wasm-packs/`); TS game modules remain as the parity oracle (`register-all.ts`).
 - Public API surface now exposes the card-product modules (32 exports).
 
+## [Unreleased]
+
+### Added — horizontal scaling (P5)
+- `src/room-store.ts`: a room is a replayable record `{game,seed,seats,seq,intentLog,tokens,reserved}` in a
+  pluggable `RoomStore` (`MemoryRoomStore`, `FileRoomStore` for a shared directory / multi-process). Any node
+  rebuilds a room with `create(seed, seats)` + replay.
+- `games-server`: room leases (one owner at a time, expiry for takeover), cross-node takeover on join,
+  TTL reaping of idle rooms and expired records (no leak), `verify` message (server-side replay check),
+  `GET /health`, `routeRoom(name, nodes)` consistent-hash helper, env `ROOM_STORE_DIR` / `NODE_ID` /
+  `ROOM_TTL_MS` / `ROOM_EXPIRE_MS` / `LEASE_TTL_MS`.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
