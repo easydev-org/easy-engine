@@ -65,7 +65,10 @@ export function create(seed: i32, seats: i32): i32 {
 
 // intent msg: "hit" | "stand" | "double"
 export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
-  const op = readStr(msgPtr);
+  let op = readStr(msgPtr);
+  // accept a bare op ("stand") OR a JSON intent ({"type":"stand",...})
+  const ti = op.indexOf('"type"');
+  if (ti >= 0) { const q1 = op.indexOf('"', op.indexOf(':', ti)); const q2 = op.indexOf('"', q1 + 1); op = op.substring(q1 + 1, q2); }
   if (G_.phase != 0) return 2;
   if (G_.active >= G_.hands.length || G_.active != seat) return 1;
   const h = G_.hands[G_.active];
@@ -104,6 +107,24 @@ function resolve(): void {
   }
   G_.winner = bestSeat;
   G_.phase = 2;
+}
+
+// generic GameView (what the shared UI renders) — same shape as TS GameModule.view()
+export function gview(gid: i32, seat: i32): usize {
+  const b = G_;
+  let out = '{"game":"blackjack","title":"21点","you":' + seat.toString() + ',"seats":[';
+  for (let i = 0; i < b.hands.length; i++) {
+    if (i) out += ',';
+    const h = b.hands[i];
+    const st = '"chips ' + b.chips[i].toString() + '"';
+    out += '{"seat":' + i.toString() + ',"name":"P' + (i + 1).toString() + '","alive":true,"status":[' + st + '],"handCount":' + h.cards.length.toString() + ',"hand":[]}';
+  }
+  out += '],"table":[],"chips":["phase ' + b.phase.toString() + '","dealer ' + bjValue(b.dealer).toString() + '"],';
+  out += '"turn":{"actor":' + (b.phase == 0 ? b.active.toString() : 'null') + ',"step":"' + (b.phase == 0 ? "play" : b.phase == 1 ? "dealer" : "done") + '","round":1},';
+  if (b.phase == 0) out += '"prompt":{"yours":true,"text":"hit/stand/double","actions":[{"type":"hit","label":"hit"},{"type":"stand","label":"stand"},{"type":"double","label":"double"}]},';
+  else out += '"prompt":null,';
+  out += '"over":' + (b.phase == 2 ? '{"winner":' + b.winner.toString() + ',"text":"done"}' : 'null') + '}';
+  return putStr(out);
 }
 
 export function view(gid: i32, seat: i32): usize {

@@ -83,3 +83,59 @@ export function createRemoteHost(opts: RemoteHostOpts, handlers: HostHandlers, m
 export function exportLocal(g: GameState): string { return serialize(g); }
 /** Import a serialized game into a fresh GameState (e.g. resume a local match elsewhere). */
 export function importLocal(json: string): GameState { return deserialize(json); }
+
+
+// ------------------------------------------------------------------ WASM authority (a single game.wasm)
+// A downloadable logic pack: instantiate the .wasm, call its create/intent/gview ABI. This is the SAME
+// EngineHost surface as Local/Remote — so the UI is identical, but the rules live in a portable binary.
+export interface WasmExports {
+  memory: WebAssembly.Memory;
+  alloc(len: number): number;
+  create(seed: number, seats: number): number;
+  intent(gid: number, seat: number, msgPtr: number): number;
+  gview(gid: number, seat: number): number;
+  createWithDeck?(deckPtr: number, seats: number): number;
+}
+
+export function createWasmHost(instance: WebAssembly.Instance, opts: { seed: number; seats: number; seat: PlayerId }, handlers: HostHandlers): EngineHost {
+  const ex = instance.exports as unknown as WasmExports;
+  const mem = ex.memory;
+  const enc = (s: string): number => {
+    const bytes = new TextEncoder().encode(s);
+    const p = ex.alloc(4 + bytes.length);
+    new DataView(mem.buffer).setUint32(p, bytes.length, true);
+    new Uint8Array(mem.buffer, p + 4, bytes.length).set(bytes);
+    return p;
+  };
+  const dec = (ptr: number): string => {
+    const len = new DataView(mem.buffer).getUint32(ptr, true);
+    return new TextDecoder().decode(new Uint8Array(mem.buffer, ptr + 4, len));
+  };
+  const gid = ex.create(opts.seed >>> 0, opts.seats);
+  let closed = false;
+  const emit = () => { if (!closed) handlers.onView(JSON.parse(dec(ex.gview(gid, opts.seat))) as GameView); };
+  handlers.onSeat?.(opts.seat);
+  emit();
+  return {
+    seat: opts.seat,
+    send(msg) {
+      if (closed) return;
+      const rc = ex.intent(gid, opts.seat, enc(JSON.stringify(msg)));
+      if (rc !== 0) { handlers.onError?.(`intent rejected (${rc})`); return; }
+      emit();
+    },
+    close() { closed = true; handlers.onClose?.(); },
+  };
+}
+
+/** Load a game .wasm (fetch URL or bytes) and wrap it as an EngineHost. Works in browser (fetch) and Node. */
+export async function loadWasmGame(src: string | ArrayBuffer | Uint8Array, opts: { seed: number; seats: number; seat: PlayerId }, handlers: HostHandlers): Promise<EngineHost> {
+  let bytes: ArrayBuffer | Uint8Array;
+  if (typeof src === 'string') {
+    const res = await fetch(src);
+    bytes = await res.arrayBuffer();
+  } else bytes = src;
+  const imports = { env: { abort: () => { throw new Error('wasm abort'); } } };
+  const { instance } = await WebAssembly.instantiate(bytes as BufferSource, imports);
+  return createWasmHost(instance, opts, handlers);
+}
