@@ -39,3 +39,6 @@ node poker-eval-parity.mjs poker-eval.wasm
 echo "[P1] Texas Hold'em FULL ROUND as .wasm — whole-game parity vs TS"
 "$ASC" holdem.ts -o holdem.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node holdem-round-parity.mjs holdem.wasm
+echo "[P1] 狼人杀 Werewolf FULL ROUND as .wasm — whole-game parity vs TS"
+"$ASC" werewolf.ts -o werewolf.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node werewolf-round-parity.mjs werewolf.wasm
