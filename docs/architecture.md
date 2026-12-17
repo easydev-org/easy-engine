@@ -42,10 +42,12 @@ instance (the `verify` message; same idea as `verifyReplay`).
 ### Horizontal scaling (P5)
 
 A room's authoritative state is a small **replayable record** `{game, seed, seats, seq, intentLog, tokens,
-reserved}` stored in a pluggable `RoomStore` (`room-store.ts`: `MemoryRoomStore`, `FileRoomStore` — a shared
-directory usable across processes; add a Redis/SQL store behind the same interface for multi-host). Any node
-can rebuild the live wasm game from that record: `create(seed, seats)` then replay the accepted intents (the
-same determinism `verify` proves), so nodes are interchangeable.
+reserved}` stored in **one SQL DB model** (`room-store.ts`: `SqliteRoomStore` over Node's built-in
+`node:sqlite`, zero native deps): `:memory:` for tests/single process, a file path for persistence and
+multi-process sharing (WAL + busy_timeout), or any SQL DB behind the same tiny `RoomStore` interface for
+multi-host. Any node can rebuild the live wasm game from that record: `create(seed, seats)` then replay the
+accepted intents (the same determinism `verify` proves), so nodes are interchangeable. Writes are saved
+BEFORE the new state is broadcast, so a client that saw an update implies it is already durable.
 
 - **Ownership = a lease** (`nodeId` + ttl). A second node cannot mutate a room another node holds; a dead
   node's lease expires and another node can take the room over (rebuild + continue, tokens intact).
@@ -53,7 +55,7 @@ same determinism `verify` proves), so nodes are interchangeable.
   the store after `ROOM_EXPIRE_MS` (no unbounded room/memory leak).
 - `routeRoom(name, nodes)` is a stateless consistent-hash helper for a gateway to pick a node per room.
 - `GET /health` reports `{ok, node, rooms}`.
-- Env: `ROOM_STORE_DIR`, `NODE_ID`, `ROOM_TTL_MS`, `ROOM_EXPIRE_MS`, `LEASE_TTL_MS`.
+- Env: `ROOM_DB` (`:memory:` default, or a file path), `NODE_ID`, `ROOM_TTL_MS`, `ROOM_EXPIRE_MS`, `LEASE_TTL_MS`.
 
 ## 4. Client (`games-ui.ts`, `app-shell.ts`, `theme.ts`, `qr.ts`, `lan-discovery.ts`)
 

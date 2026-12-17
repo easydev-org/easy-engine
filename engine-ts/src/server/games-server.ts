@@ -3,7 +3,7 @@
 //
 // P5 — HORIZONTAL SCALING
 // A room's authoritative state is a small replayable record {game, seed, seats, seq, intentLog, tokens}
-// kept in a pluggable RoomStore (memory, shared file dir, or any shared DB). Any node can rebuild the live
+// kept in a SQL DB (SQLite; ':memory:' or a file path — one model). Any node can rebuild the live
 // wasm game from that record (create(seed, seats) + replay the accepted intents — the same determinism
 // verifyReplay proves), so servers are interchangeable and a room can be taken over by another node.
 // Ownership is a short lease (nodeId + ttl) so two nodes never mutate the same room; dead nodes' leases
@@ -15,7 +15,7 @@
 //   server -> view:    {type:'state', seq, ...GameView}
 //             control: {type:'joined'|'error'|'audit'|'verify'|...}
 //
-// Run: node dist/server/games-server.js   env: PORT, GAMES_PACK_DIR, ROOM_STORE_DIR, ROOM_TTL_MS,
+// Run: node dist/server/games-server.js   env: PORT, GAMES_PACK_DIR, ROOM_DB, ROOM_TTL_MS,
 //                                              ROOM_EXPIRE_MS, NODE_ID, LEASE_TTL_MS.
 import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
@@ -28,7 +28,7 @@ import { registerWasmPacks } from '../cardengine/games/wasm-registry.js';
 import type { GameState, PlayerId } from '../cardengine/core.js';
 import { encodeView, encodeControl, decodeIntent, decodeControl, frameKind, FRAME_INTENT, FRAME_CONTROL } from '../net-codec.js';
 import { RateLimiter, AuditLog } from '../hardening.js';
-import { MemoryRoomStore, FileRoomStore, digestView, hashString, type RoomStore, type RoomRecord, type Reservation } from '../room-store.js';
+import { roomDb, digestView, hashString, type RoomStore, type RoomRecord, type Reservation } from '../room-store.js';
 
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
 
@@ -62,7 +62,7 @@ function defaultPackDir(): string {
 }
 
 export interface GamesServerOpts {
-  /** room persistence/migration store; default: memory, or a FileRoomStore when ROOM_STORE_DIR is set */
+  /** room DB (SQLite). Default: ROOM_DB (':memory:' unless set to a file path). */
   store?: RoomStore;
   /** this node's identity for room leases */
   nodeId?: string;
@@ -76,7 +76,7 @@ export interface GamesServerOpts {
 
 export function createGamesServer(port = Number(process.env.PORT) || 8096, opts: GamesServerOpts = {}) {
   const nodeId = opts.nodeId ?? process.env.NODE_ID ?? `node-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
-  const store: RoomStore = opts.store ?? (process.env.ROOM_STORE_DIR ? new FileRoomStore(process.env.ROOM_STORE_DIR) : new MemoryRoomStore());
+  const store: RoomStore = opts.store ?? roomDb(process.env.ROOM_DB || ':memory:');
   const roomTtlMs = opts.roomTtlMs ?? (Number(process.env.ROOM_TTL_MS) || 30 * 60_000);
   const roomExpireMs = opts.roomExpireMs ?? (Number(process.env.ROOM_EXPIRE_MS) || 24 * 3600_000);
   const leaseTtlMs = opts.leaseTtlMs ?? (Number(process.env.LEASE_TTL_MS) || 60_000);
@@ -170,8 +170,8 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
             if ((r.rec.reserved[i]?.token === msg.token || r.rec.tokens[i] === msg.token) && r.seats[i] === undefined) {
               seat = i; r.seats[i] = sock; r.rec.tokens[i] = String(msg.token); r.rec.reserved[i] = null; room = r;
               control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token: msg.token, seq: r.seq, reconnected: true });
-              send(sock, viewFrame(r, seat)); broadcast(r);
               await store.save(recordOf(r));
+              send(sock, viewFrame(r, seat)); broadcast(r);
               return;
             }
           }
@@ -182,9 +182,9 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
         seat = free; const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
         r.rec.tokens[seat] = token; r.seats[seat] = sock; room = r;
         control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token, seq: r.seq });
+        await store.save(recordOf(r));
         send(sock, viewFrame(r, seat));
         broadcast(r);
-        await store.save(recordOf(r));
         return;
       }
       if (!room) { control(sock, { type: 'error', reason: 'join first' }); return; }
@@ -192,7 +192,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
       if (msg.type === 'restart') {
         room.rec.log = []; room.rec.seed = (Date.now() >>> 0); room.rec.seq = 0; room.seq = 0;
         room.g = room.game.create(room.rec.seed, room.maxSeats); room.seq++; room.lastActive = Date.now();
-        broadcast(room); await store.save(recordOf(room)); return;
+        await store.save(recordOf(room)); broadcast(room); return;
       }
       if (msg.type === 'intent') {
         if (rlEnabled && !limiter.take()) {
@@ -207,8 +207,8 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
         else {
           room.rec.log.push({ seat, msg: m }); // append to the replayable record
           room.seq++; room.lastActive = Date.now();
+          await store.save(recordOf(room)); // durable BEFORE clients see it (crash-safe + failover-safe)
           broadcast(room);
-          await store.save(recordOf(room));
         }
         return;
       }

@@ -8,11 +8,10 @@
     "FRAME_INTENT",
     "FRAME_VALUE",
     "FRAME_VIEW",
-    "FileRoomStore",
     "LIGHT_THEME",
-    "MemoryRoomStore",
     "NetClient",
     "RateLimiter",
+    "SqliteRoomStore",
     "applyTheme",
     "cardengine",
     "decodeControl",
@@ -36,6 +35,7 @@
     "parseTheme",
     "qrMatrix",
     "qrToSVG",
+    "roomDb",
     "serializeTheme"
   ]
 }

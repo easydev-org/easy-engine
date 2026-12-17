@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createGamesServer, routeRoom } from '../dist/server/games-server.js';
-import { FileRoomStore } from '../dist/room-store.js';
+import { SqliteRoomStore } from '../dist/room-store.js';
 import { registerWasmPacks } from '../dist/cardengine/games/wasm-registry.js';
 import { connect, encodeControl } from './_wire.mjs';
 
@@ -15,12 +15,13 @@ await registerWasmPacks(PACKS);
 
 const waitFor = async (fn, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 30)); } return false; };
 const dir = () => mkdtempSync(path.join(tmpdir(), 'rooms-'));
+const dbPath = () => path.join(dir(), 'rooms.db');
 
 test('P5: a room migrates to another node (rebuild from the replayable record) with state + tokens intact', async () => {
-  const d = dir();
+  const d = dbPath();
   // two independent server nodes sharing one room store directory
-  const A = createGamesServer(0, { store: new FileRoomStore(d), nodeId: 'node-1', leaseTtlMs: 200 });
-  const B = createGamesServer(0, { store: new FileRoomStore(d), nodeId: 'node-2', leaseTtlMs: 200 });
+  const A = createGamesServer(0, { store: new SqliteRoomStore(d), nodeId: 'node-1', leaseTtlMs: 200 });
+  const B = createGamesServer(0, { store: new SqliteRoomStore(d), nodeId: 'node-2', leaseTtlMs: 200 });
   await Promise.all([A.ready, B.ready]);
   const pa = A.server.address().port, pb = B.server.address().port;
 
@@ -60,9 +61,9 @@ test('P5: a room migrates to another node (rebuild from the replayable record) w
 });
 
 test('P5: a room is owned by one node at a time (leased) — a second node cannot steal a live room', async () => {
-  const d = dir();
-  const A = createGamesServer(0, { store: new FileRoomStore(d), nodeId: 'node-1', leaseTtlMs: 60_000 });
-  const B = createGamesServer(0, { store: new FileRoomStore(d), nodeId: 'node-2', leaseTtlMs: 60_000 });
+  const d = dbPath();
+  const A = createGamesServer(0, { store: new SqliteRoomStore(d), nodeId: 'node-1', leaseTtlMs: 60_000 });
+  const B = createGamesServer(0, { store: new SqliteRoomStore(d), nodeId: 'node-2', leaseTtlMs: 60_000 });
   await Promise.all([A.ready, B.ready]);
 
   const c1 = connect(A.server.address().port); await c1.open();
@@ -80,8 +81,8 @@ test('P5: a room is owned by one node at a time (leased) — a second node canno
 });
 
 test('P5: idle rooms are reaped after the TTL (no unbounded room/memory leak)', async () => {
-  const d = dir();
-  const A = createGamesServer(0, { store: new FileRoomStore(d), nodeId: 'node-1', roomTtlMs: 150, roomExpireMs: 100_000 });
+  const d = dbPath();
+  const A = createGamesServer(0, { store: new SqliteRoomStore(d), nodeId: 'node-1', roomTtlMs: 150, roomExpireMs: 100_000 });
   await A.ready;
   const c1 = connect(A.server.address().port); await c1.open();
   c1.send({ type: 'join', room: 'idle', game: 'blackjack', seats: 1 });
@@ -94,8 +95,8 @@ test('P5: idle rooms are reaped after the TTL (no unbounded room/memory leak)', 
 });
 
 test('P5: an expired room record is deleted from the store after ROOM_EXPIRE_MS', async () => {
-  const d = dir();
-  const store = new FileRoomStore(d);
+  const d = dbPath();
+  const store = new SqliteRoomStore(d);
   const A = createGamesServer(0, { store, nodeId: 'node-1', roomTtlMs: 120, roomExpireMs: 150 });
   await A.ready;
   const c = connect(A.server.address().port); await c.open();
