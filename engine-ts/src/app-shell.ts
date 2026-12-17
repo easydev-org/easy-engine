@@ -85,7 +85,7 @@ async function initJoinHost() {
     const port = 8096;
     $('lanrow').classList.remove('hidden');
     $('lanaddr').textContent = `${hostIp}:${port}`;
-    $('qr').innerHTML = joinQRSvg(hostIp, port, { room: ($('room') as HTMLInputElement).value || 'lobby' });
+    $('qr').innerHTML = await joinQRSvg(hostIp, port, { room: ($('room') as HTMLInputElement).value || 'lobby' });
     $('hostinfo').textContent = `本机地址 ${hostIp}:${port} · 用 lan-host 启动服务器后，其他设备扫码即可加入`;
     ($('manualbtn') as HTMLButtonElement).onclick = () => {
       try { const ws = parseManualEntry(($('manual') as HTMLInputElement).value, port); ($('server') as HTMLInputElement).value = ws; ($('join') as HTMLButtonElement).click(); }

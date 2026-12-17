@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import '../dist/server/games-server.js';
+import '../dist/cardengine/games/register-all.js';
 import { listGames } from '../dist/cardengine/games/module.js';
 test('all six games are registered', () => {
   const ids = listGames().map((g) => g.id).sort();

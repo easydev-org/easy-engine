@@ -22,6 +22,21 @@ Rules:
 3. Saved-game compatibility: `src/save.ts` envelopes are versioned (`SAVE_VERSION`) and migrated forward
    via `migrate()`; removing/renaming a saved field requires a migration step.
 
+## [Unreleased]
+
+### Removed (legacy cleanup — one artifact only)
+- Removed the Rust core (`crates/engine-core`, `Cargo.*`), archived examples, and release/publish scripts.
+- Removed the generic 2D engine (PixiJS renderer, ECS, editor, player, UI kit, scene/save/i18n/a11y/tween/
+  input) and its demos; the product is the card-game engine + 10 games only.
+- Removed the old card-battle server (`card-server.ts`) and 三国杀 server (`ss-server.ts`), and the JSON wire
+  path — every WebSocket frame is now binary (MessagePack via `@msgpack/msgpack`).
+- Removed `pixi.js`; QR now uses the mature `qrcode` library.
+- CI now runs typecheck + unit tests + Playwright e2e only.
+
+### Changed
+- Server hosts `.wasm` packs only (`wasm-packs/`); TS game modules remain as the parity oracle (`register-all.ts`).
+- Public API surface now exposes the card-product modules (32 exports).
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getGame } from '../dist/cardengine/games/module.js';
-import '../dist/server/games-server.js';
+import '../dist/cardengine/games/register-all.js';
 
 // Play-to-completion for the games that previously only had create/view coverage.
 // Drives each through module.intent() to a real end state (流程全通).

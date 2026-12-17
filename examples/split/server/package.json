@@ -1,7 +1,0 @@
-{
-  "name": "easy-engine-card-server",
-  "private": true,
-  "description": "Authoritative card-battle server (Node + TypeScript, shares cardrules with the client).",
-  "scripts": { "start": "node card-server.cjs" },
-  "dependencies": {}
-}

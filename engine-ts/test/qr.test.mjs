@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeQR } from '../dist/qr.js';
+import { qrMatrix, qrToSVG } from '../dist/qr.js';
 
 // Decode the QR matrix with a REAL decoder (jsQR) to prove it's a scannable QR, not just "some squares".
 async function decode(qr) {
@@ -27,17 +27,14 @@ test('P3: generated QR codes are scannable and decode back to the exact text', a
     'https://example.com/x?a=1&b=2&c=doudizhu&room=ABC123',
   ];
   for (const t of texts) {
-    const qr = makeQR(t);
-    assert.ok(qr.size === qr.version * 4 + 17, 'matrix size matches version');
+    const qr = await qrMatrix(t);
     assert.ok(qr.modules.length === qr.size && qr.modules.every((r) => r.length === qr.size), 'square matrix');
-    const decoded = await decode(qr);
-    assert.equal(decoded, t, `QR decodes back to: ${t}`);
+    assert.equal(await decode(qr), t, `QR decodes back to: ${t}`);
   }
 });
 
-test('P3: a longer payload (bigger version) also decodes', async () => {
-  const t = 'ws://192.168.100.200:8096/?game=sanguosha&room=' + 'X'.repeat(40);
-  const qr = makeQR(t);
-  assert.ok(qr.version >= 3, `picked version ${qr.version}`);
-  assert.equal(await decode(qr), t);
+test('P3: SVG output is a valid <svg> with path data', async () => {
+  const svg = await qrToSVG('ws://192.168.1.5:8096/');
+  assert.match(svg, /^<svg|<svg /);
+  assert.match(svg, /<path /);
 });

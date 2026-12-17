@@ -1,20 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import WebSocket from 'ws';
 import { createGamesServer } from '../dist/server/games-server.js';
+import { connect } from './_wire.mjs';
 
 async function withServer(fn) {
   const s = createGamesServer(0);
-  await new Promise((r) => s.server.on('listening', r));
+  await s.ready;
   const port = s.server.address().port;
   try { await fn(port); } finally { s.wss.clients.forEach((c) => c.close()); s.server.close(); }
-}
-function connect(port) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/`);
-  const msgs = []; let waiters = [];
-  ws.on('message', (b) => { const m = JSON.parse(b.toString()); msgs.push(m); const keep = []; for (const w of waiters) { if (w.pred(m)) { clearTimeout(w.t); w.res(m); } else keep.push(w); } waiters = keep; });
-  const next = (pred) => new Promise((res, rej) => { const f = msgs.find(pred); if (f) return res(f); const t = setTimeout(() => { waiters = waiters.filter((w) => w.t !== t); rej(new Error('timeout')); }, 4000); waiters.push({ pred, res, rej, t }); });
-  return { ws, msgs, next, send: (o) => ws.send(JSON.stringify(o)), open: () => new Promise((r) => ws.on('open', r)) };
 }
 
 test('games server: two clients join a blackjack room, get seats + views', async () => {
@@ -42,7 +35,7 @@ test('games server: an intent from the actor is applied (hit adds a card)', asyn
     await a.next((m) => m.type === 'joined');
     const v0 = await a.next((m) => m.type === 'state');
     const before = v0.seats[0].handCount;
-    a.send({ type: 'intent', msg: { type: 'hit' } });
+    a.intent({ type: 'hit' });
     const v1 = await a.next((m) => m.type === 'state' && m.seq >= 1);
     assert.ok(v1.seats[0].handCount >= before, 'hand grew after hit');
     a.ws.close();

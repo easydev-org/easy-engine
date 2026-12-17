@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NetClient } from '../dist/net.js';
+import { encodeView, encodeControl, decodeControl, decodeIntent, frameKind, FRAME_CONTROL, FRAME_INTENT } from '../dist/net-codec.js';
 
 /** A scriptable mock WebSocket that lets the test drive open/close/message/error. */
 function mockWS() {
@@ -13,7 +14,9 @@ function mockWS() {
     close() { sock.closed = true; sock.readyState = 3; sock.onclose && sock.onclose({}); },
     // test drivers
     fireOpen() { sock.readyState = 1; sock.onopen && sock.onopen({}); },
-    fireMessage(obj) { sock.onmessage && sock.onmessage({ data: JSON.stringify(obj) }); },
+    fireMessage(obj) { sock.onmessage && sock.onmessage({ data: encodeControl(obj) }); },
+    fireView(obj) { sock.onmessage && sock.onmessage({ data: encodeView(obj) }); },
+    fireRaw(bytes) { sock.onmessage && sock.onmessage({ data: bytes }); },
     fireError(e) { sock.onerror && sock.onerror(e); },
   };
   return sock;
@@ -41,14 +44,18 @@ test('onClose fires and open becomes false when the server closes', () => {
   assert.equal(closed, 1);
 });
 
-test('send() returns false before open and true once open; frames are JSON', () => {
+test('send() is binary before/after open: control frame + intent frame', () => {
   const sock = mockWS();
   const c = new NetClient('ws://x', {}, () => sock);
   c.connect();
   assert.equal(c.send({ type: 'play' }), false, 'send before open returns false');
   sock.fireOpen();
   assert.equal(c.send({ type: 'play', card: 'Fireball' }), true);
-  assert.deepEqual(JSON.parse(sock.sent[0]), { type: 'play', card: 'Fireball' });
+  assert.equal(frameKind(sock.sent[0]), FRAME_CONTROL, 'non-intent -> control frame');
+  assert.deepEqual(decodeControl(sock.sent[0]), { type: 'play', card: 'Fireball' });
+  assert.equal(c.send({ type: 'intent', msg: { type: 'stand' } }), true);
+  assert.equal(frameKind(sock.sent[1]), FRAME_INTENT, 'intent -> intent frame');
+  assert.deepEqual(decodeIntent(sock.sent[1]), { type: 'stand' });
 });
 
 test('send() returns false after the socket closes', () => {
@@ -64,9 +71,9 @@ test('state frames set authoritative state; other typed frames reach onState but
   const seen = [];
   const c = new NetClient('ws://x', { onState: (s) => seen.push(s) }, () => sock);
   c.connect(); sock.fireOpen();
-  sock.fireMessage({ type: 'state', score: 3, board: [{ id: 1 }] });
-  sock.fireMessage({ type: 'delta', seq: 1, action: { type: 'end' } }); // forwarded, NOT applied to .state
-  sock.fireMessage({ type: 'state', score: 4, board: [] });
+  sock.fireView({ type: 'state', score: 3, board: [{ id: 1 }] });
+  sock.fireMessage({ type: 'delta', seq: 1, action: { type: 'end' } }); // control frame forwarded, NOT applied to .state
+  sock.fireView({ type: 'state', score: 4, board: [] });
   // two states + one delta all reach onState; only states update c.state
   assert.equal(seen.length, 3);
   assert.equal(c.state.score, 4, 'delta did not overwrite authoritative state');
@@ -77,7 +84,7 @@ test('malformed frames do not throw', () => {
   const sock = mockWS();
   const c = new NetClient('ws://x', {}, () => sock);
   c.connect(); sock.fireOpen();
-  assert.doesNotThrow(() => sock.onmessage({ data: 'not json' }));
+  assert.doesNotThrow(() => sock.fireRaw(new Uint8Array([9, 9, 9])));
 });
 
 test('reconnect: a fresh connect re-establishes and re-applies authoritative state', () => {
@@ -88,7 +95,7 @@ test('reconnect: a fresh connect re-establishes and re-applies authoritative sta
 
   c.connect();
   socks[0].fireOpen();
-  socks[0].fireMessage({ type: 'state', turn: 1, score: 0 });
+  socks[0].fireView({ type: 'state', turn: 1, score: 0 });
   assert.equal(c.state.turn, 1);
 
   // server drops the connection
@@ -100,7 +107,7 @@ test('reconnect: a fresh connect re-establishes and re-applies authoritative sta
   assert.equal(socks.length, 2, 'a new socket was created on reconnect');
   socks[1].fireOpen();
   assert.equal(c.open, true);
-  socks[1].fireMessage({ type: 'state', turn: 5, score: 2 });
+  socks[1].fireView({ type: 'state', turn: 5, score: 2 });
   assert.equal(c.state.turn, 5, 'reconnected client re-applies the authoritative state');
   assert.equal(applied.length, 2);
   assert.equal(applied[1].turn, 5);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getGame } from '../dist/cardengine/games/module.js';
 import { inArea } from '../dist/cardengine/state.js';
-import '../dist/server/games-server.js';
+import '../dist/cardengine/games/register-all.js';
 
 test('autochess: units get distinct board positions and can be repositioned', () => {
   const m = getGame('autochess');

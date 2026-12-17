@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILTIN_THEMES, DEFAULT_THEME, LIGHT_THEME, parseTheme, serializeTheme, applyTheme } from '../dist/theme.js';
-import { joinUrl, guestPageUrl, parseManualEntry, joinQR } from '../dist/lan-discovery.js';
+import { joinUrl, guestPageUrl, parseManualEntry, joinQR, joinQRSvg } from '../dist/lan-discovery.js';
 
 test('P3: theme packs round-trip and validate', () => {
   assert.ok(BUILTIN_THEMES.length >= 2);
@@ -22,7 +22,7 @@ test('P3: applyTheme sets every CSS custom property (node-safe with a fake root)
   assert.equal(DEFAULT_THEME.id, 'default-dark');
 });
 
-test('P3: LAN discovery fallback builds join URLs / QRs and parses manual IP entry', () => {
+test('P3: LAN discovery fallback builds join URLs / QRs and parses manual IP entry', async () => {
   assert.equal(joinUrl('192.168.1.5', 8096), 'ws://192.168.1.5:8096/');
   assert.equal(joinUrl('10.0.0.2', 8080, { game: 'uno', room: 'r1' }), 'ws://10.0.0.2:8080/?game=uno&room=r1');
   const page = guestPageUrl('http://h/ts-games/games.html', '192.168.1.5', 8096, { game: 'doudizhu' });
@@ -31,6 +31,7 @@ test('P3: LAN discovery fallback builds join URLs / QRs and parses manual IP ent
   assert.equal(parseManualEntry('192.168.1.5:8096'), 'ws://192.168.1.5:8096/');
   assert.equal(parseManualEntry('myhost'), 'ws://myhost:8096/');
   assert.equal(parseManualEntry('ws://h:9000/x'), 'ws://h:9000/x');
-  const qr = joinQR('192.168.1.5', 8096, { room: 'lobby' });
+  const qr = await joinQR('192.168.1.5', 8096, { room: 'lobby' });
   assert.ok(qr.size >= 21);
+  assert.match(await joinQRSvg('192.168.1.5', 8096), /<svg/);
 });

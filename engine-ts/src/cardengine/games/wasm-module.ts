@@ -42,7 +42,7 @@ export function wasmGameModule(compiled: WebAssembly.Module, meta: WasmMeta): Ga
     },
     view(g: GameState, viewer: PlayerId | null): GameView {
       const h = (g as unknown as WasmHandle).wasm;
-      const seat = viewer === null ? 0 : viewer;
+      const seat = viewer === null ? -1 : viewer;
       return JSON.parse(decFrom(h.mem, h.ex.gview(h.gid, seat))) as GameView;
     },
     intent(g: GameState, msg: Record<string, unknown>, seat: PlayerId): string | undefined {
@@ -75,7 +75,7 @@ export function singleInstanceModule(instance: WebAssembly.Instance, meta: WasmM
     },
     view(g: GameState, viewer: PlayerId | null): GameView {
       const h = (g as unknown as WasmHandle).wasm;
-      return JSON.parse(decFrom(h.mem, h.ex.gview(h.gid, viewer === null ? 0 : viewer))) as GameView;
+      return JSON.parse(decFrom(h.mem, h.ex.gview(h.gid, viewer === null ? -1 : viewer))) as GameView;
     },
     intent(g: GameState, msg: Record<string, unknown>, seat: PlayerId): string | undefined {
       const h = (g as unknown as WasmHandle).wasm;

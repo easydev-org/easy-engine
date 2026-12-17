@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import '../dist/server/games-server.js';
+import '../dist/cardengine/games/register-all.js';
 import { listGames, getGame } from '../dist/cardengine/games/module.js';
 
 // Every registered game must: create a table at its min seats, render a view for each seat + spectator,

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getGame } from '../dist/cardengine/games/module.js';
-import '../dist/server/games-server.js';
+import '../dist/cardengine/games/register-all.js';
 
 // Hold'em side pots: when players contribute unequal amounts (all-in), the pot splits into a main pot
 // (everyone eligible) and side pots (only deeper contributors). This test sets up a deterministic

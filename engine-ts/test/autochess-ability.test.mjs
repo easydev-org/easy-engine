@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getGame } from '../dist/cardengine/games/module.js';
 import { inArea } from '../dist/cardengine/state.js';
-import '../dist/server/games-server.js';
+import '../dist/cardengine/games/register-all.js';
 
 const mk = (g, owner, kind, ability, atk, hp, pos) => {
   const id = g.counters.nextId++;

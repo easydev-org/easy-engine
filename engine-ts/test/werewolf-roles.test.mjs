@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getGame } from '../dist/cardengine/games/module.js';
-import '../dist/server/games-server.js';
+import '../dist/cardengine/games/register-all.js';
 
 const roleOf = (g, id) => String(g.entities.get(1000 + id)?.data.role ?? '');
 const aliveOf = (g, id) => !!g.entities.get(1000 + id)?.data.alive;

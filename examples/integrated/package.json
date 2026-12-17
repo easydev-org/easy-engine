@@ -1,9 +1,0 @@
-{
-  "name": "integrated",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "pixi.js": "^8.23.0",
-    "ws": "^8.23.2"
-  }
-}

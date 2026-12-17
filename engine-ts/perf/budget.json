@@ -1,9 +1,0 @@
-{
-  "version": 1,
-  "entities": 2000,
-  "frames": 600,
-  "medianMs": 0.1626,
-  "p95Ms": 0.2656,
-  "marginX": 2.5,
-  "note": "seed baseline; trend gate uses rolling history"
-}

@@ -1,7 +1,7 @@
-// Minimal server-authoritative network client. The engine is frontend-only; the server owns the rules.
-// This connects over WebSocket, sends moves, and applies authoritative JSON state into a callback (which
-// games wire into World.data / UI). No DOM assumption beyond WebSocket (present in browsers + Node 22).
-import { encodeIntent, decodeView, frameKind, FRAME_VIEW } from './net-codec.js';
+// Server-authoritative network client. Every WebSocket frame is BINARY (see net-codec.ts): intents and
+// control messages out, view + control frames in. There is no JSON path.
+// No DOM assumption beyond WebSocket (present in browsers + Node 22).
+import { encodeIntent, encodeControl, decodeView, decodeControl, frameKind, FRAME_VIEW, FRAME_CONTROL } from './net-codec.js';
 export type NetState = Record<string, unknown>;
 export interface NetHandlers {
   /** authoritative state pushed by the server ({type:'state', ...}) */
@@ -42,8 +42,6 @@ export interface NetOptions {
   rng?: () => number;
   /** if set, close+reconnect when no frame arrives for this many ms (dead-link watchdog; 0/undefined=off) */
   stallTimeoutMs?: number;
-  /** negotiate BINARY frames with the server (send intents + receive views as compact binary, P2). */
-  binary?: boolean;
 }
 
 export class NetClient {
@@ -80,6 +78,8 @@ export class NetClient {
     let sock: WebSocketLike;
     try { sock = this.factory(this.url); } catch (e) { this.handlers.onError?.(e); this.scheduleReconnect(); return; }
     this.sock = sock;
+    // binary frames: ask the browser to deliver ArrayBuffer (default is Blob, which we don't decode)
+    (sock as unknown as { binaryType?: string }).binaryType = 'arraybuffer';
     sock.onopen = () => { this._open = true; this.attempt = 0; this.sawFrameSinceArm = false; this.armStall(); this.handlers.onOpen?.(); };
     sock.onclose = () => {
       this._open = false;
@@ -90,15 +90,18 @@ export class NetClient {
     sock.onerror = (e) => { this.handlers.onError?.(e); };
     sock.onmessage = (e) => {
       this.sawFrameSinceArm = true;
-      let msg: unknown;
       const data = e.data;
-      if (data instanceof Uint8Array || data instanceof ArrayBuffer) {
-        const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-        if (frameKind(bytes) === FRAME_VIEW) { try { msg = decodeView(bytes); } catch (err) { this.handlers.onError?.(err); return; } }
-        else { try { msg = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(bytes)); } catch { this.handlers.onError?.(new Error('malformed frame')); return; } }
-      } else {
-        try { msg = JSON.parse(String(data)); } catch { this.handlers.onError?.(new Error('malformed frame')); return; }
-      }
+      let bytes: Uint8Array;
+      if (data instanceof Uint8Array) bytes = data;
+      else if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
+      else { this.handlers.onError?.(new Error('expected a binary frame')); return; }
+      let msg: unknown;
+      try {
+        const kind = frameKind(bytes);
+        if (kind === FRAME_VIEW) msg = decodeView(bytes);
+        else if (kind === FRAME_CONTROL) msg = decodeControl(bytes);
+        else { this.handlers.onError?.(new Error(`unexpected frame kind ${kind}`)); return; }
+      } catch (err) { this.handlers.onError?.(err); return; }
       this.handleMessage(msg);
     };
   }
@@ -159,14 +162,11 @@ export class NetClient {
     this.retryTimer = this.sched.setTimeout(() => { this.retryTimer = undefined; this.connect(); }, delay);
   }
 
-  /** Send a move to the server (e.g. {type:'play', card:'Fireball'}). Returns false if not open. */
+  /** Send a move to the server. Intents go out as an intent frame; anything else as a control frame. */
   send(move: NetState): boolean {
     if (!this.sock || !this._open) return false;
-    // binary negotiated + this is a plain intent → send a compact binary intent frame
-    if (this.opts.binary && move && move.type === 'intent' && move.msg) { this.sock.send(encodeIntent(move.msg as Record<string, unknown>)); return true; }
-    // when joining/spectating with binary negotiated, advertise it so the server replies in binary
-    if (this.opts.binary && (move?.type === 'join' || move?.type === 'spectate')) { this.sock.send(JSON.stringify({ ...move, binary: true })); return true; }
-    this.sock.send(JSON.stringify(move));
+    if (move && move.type === 'intent' && move.msg) this.sock.send(encodeIntent(move.msg as Record<string, unknown>));
+    else this.sock.send(encodeControl(move));
     return true;
   }
 

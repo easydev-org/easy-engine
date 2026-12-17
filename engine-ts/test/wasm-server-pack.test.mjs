@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, copyFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import WebSocket from 'ws';
+import { connect } from './_wire.mjs';
 
 // Build a packs dir from the real blackjack.wasm, point the server at it, and prove a client can join and
 // play the WASM-pack game through the authoritative server (pure .wasm pack, no TS module for it).
@@ -30,20 +30,17 @@ test('P0: the server registers a downloadable .wasm pack as a playable game', as
 
 test('P0: a client plays the WASM pack over the authoritative server', async () => {
   const srv = createGamesServer(0);
-  await new Promise((r) => srv.server.on('listening', r));
+  await srv.ready;
   const port = srv.server.address().port;
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/`);
-  const msgs = [];
-  ws.on('message', (b) => msgs.push(JSON.parse(b.toString())));
-  await new Promise((r) => ws.on('open', r));
-  ws.send(JSON.stringify({ type: 'join', room: 'wp', game: 'wpack', seats: 1 }));
+  const c = connect(port);
+  await c.open();
+  c.send({ type: 'join', room: 'wp', game: 'wpack', seats: 1 });
   await new Promise((r) => setTimeout(r, 300));
-  assert.ok(msgs.some((m) => m.type === 'joined'), 'joined the wasm-pack room');
-  assert.ok(msgs.some((m) => m.type === 'state' && m.game === 'blackjack'), 'server serves the wasm GameView');
-  // play: stand -> game over (state reflects it)
-  ws.send(JSON.stringify({ type: 'intent', msg: { type: 'stand' } }));
+  assert.ok(c.msgs.some((m) => m.type === 'joined'), 'joined the wasm-pack room');
+  assert.ok(c.msgs.some((m) => m.type === 'state' && m.game === 'blackjack'), 'server serves the wasm GameView');
+  c.intent({ type: 'stand' });
   await new Promise((r) => setTimeout(r, 300));
-  const last = [...msgs].reverse().find((m) => m.type === 'state');
+  const last = [...c.msgs].reverse().find((m) => m.type === 'state');
   assert.ok(last && last.over !== null, 'intent applied by the wasm authority -> over');
-  ws.close(); srv.wss.clients.forEach((c) => c.close()); srv.server.close();
+  c.ws.close(); srv.wss.clients.forEach((x) => x.close()); srv.server.close();
 });

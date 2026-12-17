@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getGame } from '../dist/cardengine/games/module.js';
 import { area, inArea } from '../dist/cardengine/state.js';
-import '../dist/server/games-server.js';
+import '../dist/cardengine/games/register-all.js';
 
 // Give a seat an exact set of cards (values) and empty their hand, for deterministic scoring tests.
 function setHand(g, seat, vals) {

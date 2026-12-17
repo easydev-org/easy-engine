@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NetClient } from '../dist/net.js';
+import { encodeControl, encodeView } from '../dist/net-codec.js';
 
 function mockWS() {
   const sock = {
@@ -9,7 +10,8 @@ function mockWS() {
     send(d) { sock.sent.push(d); },
     close() { sock.closed = true; sock.readyState = 3; sock.onclose && sock.onclose({}); },
     fireOpen() { sock.readyState = 1; sock.onopen && sock.onopen({}); },
-    fireMessage(obj) { sock.onmessage && sock.onmessage({ data: typeof obj === 'string' ? obj : JSON.stringify(obj) }); },
+    fireMessage(obj) { sock.onmessage && sock.onmessage({ data: typeof obj === 'string' ? new TextEncoder().encode(obj) : encodeControl(obj) }); },
+    fireView(obj) { sock.onmessage && sock.onmessage({ data: encodeView(obj) }); },
     dropServer() { sock.readyState = 3; sock.onclose && sock.onclose({}); },
   };
   return sock;

@@ -1,69 +1,47 @@
-# easy-engine
+# easy-engine — card games
 
-A lightweight **2D game engine** with two build targets in one repo:
+A browser-native **card-game engine** and 10 playable multiplayer games. One TypeScript rules library
+(`cardengine`) drives both the browser and the authoritative server; every game also ships as a single
+portable **`.wasm`** logic pack.
 
-- **`engine-ts/` — the shipped engine (primary).** Browser-native TypeScript + PixiJS. Typed ECS,
-  tween, drag input, UI widget kit, scene serialization, visual editor and a playable card-battle game.
-  Renders in the same runtime as the game logic (no marshaling), ships as minified self-contained
-  bundles with source maps. This is what the demos and the live product use.
-- **`crates/engine-core/` — a supported second target (deterministic sim).** A small `no_std`-friendly
-  Rust core used where a headless/deterministic simulation is wanted (the platformer example). It is
-  **not** the path for UI-heavy games; those use `engine-ts`.
+- **`engine-ts/`** — the product: the generic card engine, 10 games, the authoritative WebSocket server,
+  the generic browser client, the app shell, and the `.wasm` packs.
+- **`wasm-poc/`** — the AssemblyScript sources for the 10 `.wasm` game packs + the parity harnesses that
+  prove each pack matches the TypeScript rules module.
+- **`docs/`** — the card model (`card-model.md`), the per-game faithfulness audit (`games-audit.md`) and
+  the architecture (`architecture.md`).
 
-See [`docs/architecture.md`](docs/architecture.md) for the design and the language decision (why
-TypeScript for the shipped engine).
+## Play
 
-## Live demos (engine-ts)
+`examples/ts-games/` is the published build (`build-demos.sh`):
 
-Open `examples/ts-engine-index.html` for the index, or directly:
+- `shell.html` — the app shell: pick one of the 10 games, play local-first, host on a LAN (with a scannable
+  QR / manual-IP fallback), load a dropped `.wasm` pack, and switch theme packs.
+- `games.html?game=<id>&room=<id>&server=ws://host:port/` — the generic multiplayer client.
+- `games.html?pack=./packs/<id>.wasm&seat=0&seats=N` — run a single `.wasm` pack as the local authority.
 
-- `examples/ts-cardgame/index.html` — card battle (drag-to-play, AI, audio, animation)
-- `examples/ts-editor/editor.html` — visual scene editor (place/drag/inspector/undo/import/export)
-- `examples/ts-uikit/ui-demo.html` — UI kit (buttons, bars, slider, checkbox, dropdown, text input, modal)
-- `examples/ts-player/player.html` — scene player (loads editor-exported JSON)
-
-Each also ships a minified production build under `examples/ts-*-prod/` (with `.map` source maps).
-
-## engine-ts: build, test, bundle
+## Build, test, run
 
 ```bash
 cd engine-ts
 npm install
-npm run ci:full     # typecheck + build + 71 unit tests + build-demos + bundle + source-map validation + e2e
-npm test            # unit tests only
-npm run e2e         # headless-Chromium smoke test over dev + prod bundles
-npm run bundle      # esbuild minified, self-contained builds + source maps
-# See engine-ts/CHANGELOG.md for versioning + API-change policy (SemVer, enforced by an API snapshot test).
+npm run ci          # typecheck + build + 241 unit tests
+npm run e2e         # headless-Chromium smoke over the app shell, multiplayer server + .wasm packs
+npm run server:games  # authoritative WebSocket server (hosts the .wasm packs)
+npm run server:lan    # same server + mDNS advertisement for LAN play
+./build-demos.sh    # assemble examples/ts-games (bundles the browser entries)
 ```
 
-No bundler is needed to develop (demos use import maps + a vendored `pixi.mjs`); `bundle.sh` produces
-the production build.
-
-## Rust core (legacy / archived reference)
-
-The Rust `engine-core` and its wasm/native examples (`integrated`, `lua-script`, `pixi-2d`, `min-web`,
-`desktop-smoke`) are **archived reference** — kept for history, still built/tested in CI so they don't
-rot, but not developed further. See [`legacy/README.md`](legacy/README.md).
+The `.wasm` packs and their parity gate live in `wasm-poc/`:
 
 ```bash
-cargo test -p engine-core          # deterministic sim core tests (archived reference)
-cd examples/integrated && cargo test --lib
+cd wasm-poc && bash build.sh   # builds every game .wasm + runs parity against the TS modules + packs/
 ```
 
-## Layout
+## Games
 
-```
-engine-ts/            # the shipped engine (TypeScript + PixiJS) + demos that use it
-  src/                #   types/ecs/tween/input/ui/render/game/audio/scene/ui-kit/logic + games
-  test/               #   node:test unit tests
-  e2e/                #   Playwright smoke + source-map validation
-  bundle.sh           #   esbuild production bundles
-  build-demos.sh      #   assemble examples/ from src
-crates/engine-core/   # deterministic sim core (second target, Rust)
-examples/
-  ts-*/               # engine-ts demos (dev + *-prod minified)
-  integrated/         # Rust platformer example (engine-core)
-  lua-script/ pixi-2d/ min-web/  # engine-core PoCs (historical, documented)
-  desktop-smoke/      # native host proof for engine-core
-docs/architecture.md
-```
+blackjack · uno · gofish · loveletter · doudizhu · holdem · werewolf · autochess · hearthstone · sanguosha
+
+Each is a `GameModule` (`create` / `view` / `intent`) and exists both as a TypeScript reference
+(`engine-ts/src/cardengine/games/`) and as a standalone `.wasm` pack (`wasm-poc/*.wasm`). The server hosts
+the `.wasm` packs; the TypeScript modules are the parity oracle the packs are verified against.

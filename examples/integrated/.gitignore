@@ -1,5 +1,0 @@
-target/
-vendor/
-integrated.wasm
-node_modules/
-game.json

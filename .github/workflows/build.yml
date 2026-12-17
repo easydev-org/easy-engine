@@ -7,27 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  core-legacy:
-    # archived reference (engine-core + Rust PoCs). Still built/tested so it does not rot; the shipped
-    # engine is engine-ts (the typescript job below).
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Rust
-        run: rustup toolchain install stable --profile minimal
-      - name: Add targets (wasm + bare metal; android needs NDK, checked separately)
-        run: rustup target add wasm32-unknown-unknown x86_64-unknown-none
-      - name: Host tests
-        run: cargo test --workspace
-      - name: Core builds for wasm32 (the wasm-native requirement)
-        run: cargo build -p engine-core --target wasm32-unknown-unknown
-      - name: Core builds for bare-metal no_std (proves platform-free core)
-        run: cargo build -p engine-core --target x86_64-unknown-none
-
   typescript:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write   # needed to commit perf/history.jsonl back (durable trend store)
     defaults:
       run:
         working-directory: engine-ts
@@ -44,65 +25,11 @@ jobs:
         run: npx tsc
       - name: Unit tests (node:test)
         run: node --test "test/*.test.mjs"
-      - name: Install Playwright (chromium + OS deps)
-        # Resilient to a flaky third-party apt mirror (packages.microsoft.com has returned 403/unsigned
-        # intermittently, failing --with-deps). Install the browser first, then attempt OS deps; on
-        # ubuntu-latest the shared libs chromium needs are already present, so a deps failure is non-fatal.
+      - name: Install Playwright (chromium)
         run: |
           npx playwright install chromium
-          npx playwright install-deps chromium || echo "::warning::playwright install-deps failed (apt mirror flake); continuing — ubuntu-latest ships the needed libs"
-      - name: Build demos (typecheck + build + assemble examples/)
+          npx playwright install-deps chromium || echo "::warning::playwright install-deps failed; continuing"
+      - name: Build demos (bundles the browser entries into examples/ts-games)
         run: ./build-demos.sh
-      - name: Production bundles (esbuild minified, self-contained, source maps)
-        run: ./bundle.sh
-      - name: Validate prod source maps
-        run: node e2e/validate-maps.mjs
-      # Durable perf trend: history is COMMITTED to git (perf/history.jsonl), not kept in the volatile,
-      # branch-scoped actions cache. A fresh runner / PR / post-eviction run starts from the committed
-      # history via checkout, so the trailing-window median reflects genuine recent history.
-      - name: Prove perf-history comes from git (not a cache) on this fresh runner
-        working-directory: .
-        run: |
-          # There is no actions/cache step for perf/history.jsonl; on a fresh runner it can only come
-          # from the checkout. Assert: the file is git-tracked and the committed HEAD copy is identical
-          # to the working copy at this point (nothing restored it from a cache).
-          git ls-files --error-unmatch engine-ts/perf/history.jsonl >/dev/null || { echo "::error::history not git-tracked"; exit 1; }
-          git show HEAD:engine-ts/perf/history.jsonl > /tmp/committed_history.jsonl
-          if ! diff -q /tmp/committed_history.jsonl engine-ts/perf/history.jsonl; then echo "::error::history differs from committed HEAD (unexpected cache/restore)"; exit 1; fi
-          committed=$(wc -l < /tmp/committed_history.jsonl)
-          echo "perf/history.jsonl: git-tracked, $committed committed entries, identical to HEAD (fresh runner, no cache)"
-          test "$committed" -ge 3 || { echo "::error::fewer than seed entries ($committed)"; exit 1; }
-      - name: Record committed perf-history depth
-        id: perfbase
-        run: echo "count=$(wc -l < perf/history.jsonl)" >> "$GITHUB_OUTPUT"
-      - name: Performance budget gate (rolling trend)
-        run: node e2e/perf-gate.mjs
-      - name: Assert perf history grew beyond committed seed
-        run: |
-          before="${{ steps.perfbase.outputs.count }}"
-          after="$(wc -l < perf/history.jsonl)"
-          echo "committed history: $before entries -> after gate: $after entries"
-          tail -3 perf/history.jsonl
-          test "$before" -ge 3 || { echo "::error::committed history unexpectedly small ($before)"; exit 1; }
-          test "$after" -gt "$before" || { echo "::error::history did not grow ($before -> $after)"; exit 1; }
-          echo "ok: history grew $before -> $after (durable across runs via git)"
-      - name: Commit perf-history back (durable trend)
-        # only on main pushes, and never on our own bot commit (prevents a trigger loop even if the
-        # [skip ci] marker is ignored)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.author.email != 'ci@easy-engine.local'
-        working-directory: .
-        run: |
-          if git diff --quiet -- engine-ts/perf/history.jsonl; then
-            echo "history unchanged on disk"; exit 0
-          fi
-          git config user.name "easy-engine-ci"
-          git config user.email "ci@easy-engine.local"
-          git add engine-ts/perf/history.jsonl
-          git commit -m "chore(perf): record trend sample [skip ci]"
-          # rebase onto latest main to avoid non-fast-forward if another push landed meanwhile
-          git pull --rebase --autostash origin main || true
-          git push origin HEAD:main
-      - name: E2E smoke test (dev demos + prod bundles, headless Chromium)
+      - name: E2E smoke test (app shell + multiplayer + .wasm packs, headless Chromium)
         run: node e2e/smoke.mjs
-      - name: Load test (throughput + latency budget)
-        run: node e2e/loadtest.mjs 30 8 15

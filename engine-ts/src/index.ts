@@ -1,18 +1,9 @@
-export * from './types.js';
-export * from './ecs.js';
-export * from './tween.js';
-export * from './input.js';
-export * from './ui.js';
-export * from './render.js';
-export * from './game.js';
-export * from './audio.js';
-export * from './scene.js';
-export * from './ui-kit.js';
-export * from './logic.js';
-export * from './save.js';
-export * from './bindings.js';
-export * from './a11y.js';
-export * from './i18n.js';
-export * from './trend.js';
+// easy-engine (card games) — public API. The shipped product is the 10-game card engine + the generic
+// authoritative server + the browser client. Everything here is used by that product; there is no other target.
 export * from './net.js';
+export * from './net-codec.js';
+export * from './theme.js';
+export * from './qr.js';
+export * from './lan-discovery.js';
+export * from './hardening.js';
 export * as cardengine from './cardengine/index.js';

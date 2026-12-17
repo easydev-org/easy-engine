@@ -4,7 +4,7 @@
 //   2) a typed IP:port entry
 // This module builds those strings/QRs from the host side (so the host UI can show a QR) and parses a guest's
 // manual entry back into a WebSocket URL. It is transport data only — no engine, no network calls.
-import { makeQR, qrToSVG, type QRResult } from './qr.js';
+import { qrToSVG, qrMatrix } from './qr.js';
 
 /** Build the WebSocket URL a guest connects to. */
 export function joinUrl(host: string, port: number, opts: { game?: string; room?: string; secure?: boolean } = {}): string {
@@ -25,12 +25,13 @@ export function guestPageUrl(pageUrl: string, host: string, port: number, opts: 
   return u.toString();
 }
 
-/** QR for the join URL (guests scan it). */
-export function joinQR(host: string, port: number, opts: { game?: string; room?: string } = {}): QRResult {
-  return makeQR(joinUrl(host, port, opts));
+/** QR module matrix for the join URL (guests scan it). */
+export function joinQR(host: string, port: number, opts: { game?: string; room?: string } = {}) {
+  return qrMatrix(joinUrl(host, port, opts));
 }
-export function joinQRSvg(host: string, port: number, opts: { game?: string; room?: string; px?: number } = {}): string {
-  return qrToSVG(joinQR(host, port, opts), opts.px ?? 4);
+/** Ready-to-embed SVG of the join QR. */
+export function joinQRSvg(host: string, port: number, opts: { game?: string; room?: string; size?: number } = {}): Promise<string> {
+  return qrToSVG(joinUrl(host, port, opts), { size: opts.size });
 }
 
 /** Parse a guest's manual entry ("192.168.1.5:8096", "ws://h:8080/", "h:8080?game=x") into a WS URL. */

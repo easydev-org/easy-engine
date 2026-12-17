@@ -5,8 +5,6 @@
 //   host:  advertise _cardgame._tcp on port P, serve the game (createGamesServer on P)
 //   join:  discover _cardgame._tcp -> get {host, port} -> RemoteHost(ws://host:port/)
 import { createGamesServer } from './games-server.js';
-import '../cardengine/games/blackjack.js';
-import '../cardengine/games/uno.js';
 import Bonjour from 'bonjour-service';
 
 export interface LanHostOpts { port?: number; game?: string; name?: string }

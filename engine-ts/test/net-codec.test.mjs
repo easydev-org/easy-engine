@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeView, decodeView, encodeIntent, decodeIntent, encodeValue, decodeValue, frameKind, FRAME_VIEW, FRAME_INTENT } from '../dist/net-codec.js';
-import '../dist/server/games-server.js';
+import '../dist/cardengine/games/register-all.js';
 import { getGame, listGames } from '../dist/cardengine/games/module.js';
 
 const deepEqual = (a, b, path = '') => {

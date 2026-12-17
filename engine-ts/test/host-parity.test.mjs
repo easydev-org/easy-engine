@@ -1,52 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGamesServer } from '../dist/server/games-server.js';
-import { createLocalHost, createRemoteHost } from '../dist/cardengine/games/host.js';
-import { getGame } from '../dist/cardengine/games/module.js';
-import '../dist/server/games-server.js';
+import { readFileSync } from 'node:fs';
 import WebSocket from 'ws';
+import { createGamesServer } from '../dist/server/games-server.js';
+import { createWasmHost, createRemoteHost } from '../dist/cardengine/games/host.js';
+import { registerWasmPacks } from '../dist/cardengine/games/wasm-registry.js';
 
-// A local in-process authority and a remote WebSocket authority, driven by the SAME intents, must produce
-// the SAME game view — proving a client is transport-agnostic (localfirst ↔ official server are swappable).
+// A LOCAL in-process .wasm authority and the REMOTE authoritative .wasm server, driven by the SAME intents,
+// must produce the SAME view — proving the client is transport-agnostic and that the ONLY game artifact is
+// the .wasm pack (no separate TS game on either side).
 
+const PACKS = new URL('../../wasm-poc/wasm-packs', import.meta.url).pathname;
+import { encodeControl, encodeIntent, decodeView, decodeControl, frameKind, FRAME_VIEW, FRAME_CONTROL } from '../dist/net-codec.js';
 const netFactory = (url, handlers) => {
   const ws = new WebSocket(url);
   ws.on('open', () => handlers.onOpen?.());
-  ws.on('message', (b) => handlers.onState?.(JSON.parse(b.toString())));
+  ws.on('message', (raw) => {
+    const b = new Uint8Array(raw); const k = frameKind(b);
+    try { if (k === FRAME_VIEW) handlers.onState?.(decodeView(b)); else if (k === FRAME_CONTROL) handlers.onState?.(decodeControl(b)); } catch { /* */ }
+  });
   ws.on('error', (e) => handlers.onError?.(e));
   ws.on('close', () => handlers.onClose?.());
-  return { connect() {}, send(m) { ws.send(JSON.stringify(m)); return true; }, get open() { return ws.readyState === 1; }, close() { ws.close(); } };
+  return { connect() {}, send(m) { if (m.type === 'intent' && m.msg) ws.send(encodeIntent(m.msg)); else ws.send(encodeControl(m)); return true; }, get open() { return ws.readyState === 1; }, close() { ws.close(); } };
 };
 
-test('localfirst vs official: the same intents yield the same view (transport-agnostic)', async () => {
-  // 1) LOCAL authority
-  let localView;
-  const local = createLocalHost({ gameId: 'uno', seed: 42, seats: 2, seat: 0 }, { onView: (v) => { localView = v; } });
+test('localfirst .wasm vs official .wasm server: same intents -> same view', async () => {
+  process.env.GAMES_PACK_DIR = PACKS;
+  await registerWasmPacks(PACKS);
+  const bytes = readFileSync(`${PACKS}/blackjack.wasm`);
 
-  // 2) REMOTE authority (a real games-server on an ephemeral port)
+  // 1) LOCAL authority: the .wasm pack instantiated in-process
+  const { instance } = await WebAssembly.instantiate(bytes, { env: { abort: () => { throw new Error('abort'); } } });
+  let localView;
+  const local = createWasmHost(instance, { seed: 42, seats: 1, seat: 0 }, { onView: (v) => { localView = v; } });
+
+  // 2) REMOTE authority: the real games-server hosting the same .wasm pack
   const srv = createGamesServer(0);
-  await new Promise((r) => srv.server.on('listening', r));
+  await srv.ready;
   const port = srv.server.address().port;
   let remoteView;
-  const remote = createRemoteHost({ url: `ws://127.0.0.1:${port}/`, room: 'parity', gameId: 'uno', seats: 2, join: { seed: 42 } }, { onView: (v) => { remoteView = v; } }, netFactory);
-  await new Promise((r) => setTimeout(r, 300)); // connect + initial view
-
-  // 3) drive the SAME intent on both (draw -> advances turn)
-  const draw = { type: 'draw' };
-  local.send(draw);
-  remote.send(draw);
+  const remote = createRemoteHost({ url: `ws://127.0.0.1:${port}/`, room: 'parity', gameId: 'blackjack', seats: 1, join: { seed: 42 } }, { onView: (v) => { remoteView = v; } }, netFactory);
   await new Promise((r) => setTimeout(r, 300));
 
-  // both are UNO seat-0 views; compare the stable, public fields
-  assert.equal(localView.game, 'uno');
-  assert.equal(remoteView.game, 'uno');
-  assert.equal(localView.seats.length, remoteView.seats.length, 'same seat count');
-  assert.deepEqual(
-    localView.seats.map((s) => s.handCount),
-    remoteView.seats.map((s) => s.handCount),
-    'same hand counts after the same intent',
-  );
-  assert.deepEqual(localView.table.map((c) => c.name), remoteView.table.map((c) => c.name), 'same table card');
+  // 3) drive the SAME intent on both (stand -> resolves the round)
+  local.send({ type: 'stand' });
+  remote.send({ type: 'stand' });
+  await new Promise((r) => setTimeout(r, 300));
+
+  assert.equal(localView.game, 'blackjack');
+  assert.equal(remoteView.game, 'blackjack');
+  assert.deepEqual(localView.chips, remoteView.chips, 'same chips after the same intent');
+  assert.deepEqual(localView.seats.map((s) => s.handCount), remoteView.seats.map((s) => s.handCount), 'same hand counts');
 
   local.close();
   remote.close();

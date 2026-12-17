@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getGame } from '../dist/cardengine/games/module.js';
-import '../dist/server/games-server.js';
+import '../dist/cardengine/games/register-all.js';
 
 test('holdem: small/big blinds are posted from chips before the first action', () => {
   const m = getGame('holdem');
