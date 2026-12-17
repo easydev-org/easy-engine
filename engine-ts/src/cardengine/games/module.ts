@@ -8,13 +8,43 @@
 import type { GameState, PlayerId } from '../core.js';
 import type { LayoutView, ActionView } from '../../presentation.js';
 
-export interface CardView {
+/** A drawable game object (card, piece, tile, token, …). Presentation draws it according to the layout +
+ *  its `shape` / `glyph` / suit-rank fields. */
+export interface ItemView {
   uid: number;
   name: string;
   kind?: string;
-  suit?: string;   // ♠ ♥ ♣ ♦ (optional)
-  rank?: string;   // A 2..K (optional)
+  suit?: string;   // ♠ ♥ ♣ ♦ or colour names (UNO) (optional)
+  rank?: string;   // A 2..K / piece rank (optional)
   note?: string;
+  /** piece/tile glyph (e.g. 車/馬/♞/●) rendered in the tile face */
+  glyph?: string;
+  /** piece colour key ('black'|'white'|'red'|…) for tinting the glyph */
+  color?: string;
+  /** board slot key (grid areas: cell/intersection). Stable across frames so it can be selected/targeted. */
+  slot?: string | number;
+  /** extra per-object data available to layouts (x/y/z/pos/rotate…) */
+  data?: Record<string, unknown>;
+  [k: string]: unknown;
+}
+/** Back-compat alias: cards are just items. */
+export type CardView = ItemView;
+
+/** A clickable board position (a cell/intersection), shown by the view so EMPTY slots can be interacted with.
+ *  Cells are view-only proxies: the rules state does NOT contain entities for empty slots. */
+export interface CellView {
+  /** stable uid (>= 0) used by prompt targets/selection; unique within the view */
+  uid: number;
+  /** slot key coordinates (same as Entity.slot) */
+  slot: string | number;
+  /** 0-based grid coordinates (row/col), when the board is a regular grid */
+  row?: number;
+  col?: number;
+  /** the uid of the object occupying this cell, if any (for highlighting/hover) */
+  occupied?: number;
+  /** optional visual hint ('legal' etc.) — legal targets still come from prompt.actions */
+  hint?: string;
+  [k: string]: unknown;
 }
 export interface SeatView {
   seat: number;
@@ -33,8 +63,11 @@ export interface GameView {
   title: string;
   you: number;              // your seat, or -1 for spectator
   seats: SeatView[];
-  /** shared/central cards (discard top, market, dealer hand, community cards, …) */
+  /** shared/central objects (discard top, market, dealer hand, community cards, board pieces, …) */
   table: CardView[];
+  /** interactive board cells (grid areas). Optional — games without grid boards omit it. Empty slots are
+   *  represented ONLY here (view proxies), never in the rules state. */
+  cells?: CellView[];
   /** free-form central status chips (deck count, pot, phase, …) */
   chips: string[];
   turn: { actor: number | null; step: string; round: number };

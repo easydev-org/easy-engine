@@ -17,6 +17,11 @@
 // ---------------------------------------------------------------------------------------------------
 export type EntityId = number;
 export type PlayerId = number;
+/** A position inside an area: a cell/intersection/point key (grid or list). Empty slots are NOT entities:
+ *  occupancy is derived from entities whose (area, slot) match; an empty slot is simply nobody. */
+export type SlotKey = string | number;
+/** A destination/location: an area (optionally at a slot). */
+export interface Slot { zone: string; slot?: SlotKey }
 
 /** An area is just a named bucket with an optional capacity. Areas are DATA (strings), not enum cases. */
 export interface AreaDef {
@@ -31,6 +36,12 @@ export interface AreaDef {
   /** entities in this area are IN PLAY and participate in death (state-based actions). Areas like
    *  hand/deck/graveyard are not. This is how "where can something die" becomes data, not a constant. */
   inPlay?: boolean;
+  /** 'list' (default, ordered items) or 'grid' (addressable slots, e.g. a chess/gomoku board). A grid area
+   *  only makes `slot` meaningful; occupancy is derived from entities, so empty slots are just absent. */
+  shape?: 'list' | 'grid';
+  /** grid dimensions (shape:'grid'); rules may read them or ignore them for sparse boards. */
+  rows?: number;
+  cols?: number;
 }
 
 export interface AreaState {
@@ -89,6 +100,9 @@ export interface Entity {
   owner: PlayerId;
   /** the entity's current area id (a free-form string; 'hand'/'board'/'deck' are just conventions) */
   area: string;
+  /** optional position inside a grid area (e.g. a board cell/intersection). Cards in list areas omit it.
+   *  An EMPTY slot is not an entity: `occupant(state, zone, slot)` returning undefined means empty. */
+  slot?: SlotKey;
   stats: Stats;
   /** per-entity spendable resources (action points, charges, ammo, …) keyed by any name. This replaces
    *  the old hardcoded `exhausted` flag: an attack that "costs 1 action point" is just a ruleset rule. */
@@ -214,7 +228,12 @@ export interface GameState {
 // Action / effect model. Actions are the ONLY way to mutate the game.
 // ---------------------------------------------------------------------------------------------------
 
-export type Target = { kind: 'entity'; id: EntityId } | { kind: 'player'; id: PlayerId } | { kind: 'none' };
+export type Target =
+  | { kind: 'entity'; id: EntityId }
+  | { kind: 'player'; id: PlayerId }
+  /** a board position — may be EMPTY. Actions can target slots directly (place / move-to). */
+  | { kind: 'slot'; zone: string; slot: SlotKey }
+  | { kind: 'none' };
 
 export interface Action {
   /** behaviour name: 'play' | 'attack' | 'cast' | 'heroPower' | 'chooseOne' | … (ruleset-defined) */
@@ -223,6 +242,11 @@ export interface Action {
   actor: EntityId;
   /** the player issuing it */
   player: PlayerId;
+  /** the object being moved/played (optional: a placement may act from the player, not an entity) */
+  from?: Target;
+  /** where it goes (entity, player, or a SLOT which may be empty) */
+  to?: Target;
+  /** legacy/general target (attack, spell target, …) — same Target union incl. slots */
   target?: Target;
   /** for chooseOne */
   choice?: number;
@@ -230,7 +254,9 @@ export interface Action {
 
 /** One primitive mutation. Behaviours expand into these; effects are applied atomically in order. */
 export type Effect =
-  | { kind: 'move'; id: EntityId; to: string; at?: 'top' | 'end' }
+  | { kind: 'move'; id: EntityId; to: string | Slot; at?: 'top' | 'end' }
+  /** create a new entity at a location (possibly an empty SLOT) — used by placement games (gomoku/chess setup) */
+  | { kind: 'place'; player: PlayerId; def: string; to: Slot; data?: Record<string, number | string | boolean> }
   | { kind: 'damage'; target: Target; amount: number; source?: EntityId }
   | { kind: 'heal'; target: Target; amount: number; source?: EntityId }
   | { kind: 'setStat'; id: EntityId; stat: StatKey; value: number }

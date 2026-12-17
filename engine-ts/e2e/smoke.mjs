@@ -70,7 +70,7 @@ try {
     console.log('\n[app shell]');
     const { page, errors } = await loadDemo(browser, base, 'ts-games/shell.html');
     await page.waitForFunction(() => document.querySelectorAll('.game').length >= 10, null, { timeout: 8000 });
-    ok((await page.$$eval('.game', (els) => els.length)) === 10, 'shell lists all 10 games');
+    ok((await page.$$eval('.game', (els) => els.length)) === 11, 'shell lists all 11 games');
     const before = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
     await page.selectOption('#theme', 'light-paper');
     const after = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());

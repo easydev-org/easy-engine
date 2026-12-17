@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Lightweight browser-native 2D engine (TypeScript + PixiJS). Scene, ECS, layout, tween, input.",
+  "description": "Generic turn-based game engine (TypeScript): rules core with areas/slots/effects, layout solver, DOM + PixiJS renderers, authoritative multiplayer server, wasm logic packs.",
   "scripts": {
     "build": "tsc",
     "watch": "tsc --watch",
@@ -33,6 +33,7 @@
     "@msgpack/msgpack": "^3.1.3",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1",
+    "pixi.js": "^8.23.0",
     "qrcode": "^1.5.4"
   }
 }

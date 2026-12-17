@@ -11,3 +11,4 @@ import './sanguosha.js';
 import './hearthstone.js';
 import './autochess.js';
 import './werewolf.js';
+import './gomoku.js';

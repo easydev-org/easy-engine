@@ -54,6 +54,10 @@ echo "[P1] 三国杀 Sanguosha FULL ROUND as .wasm — whole-game parity vs TS"
 "$ASC" sanguosha.ts -o sanguosha.wasm --runtime incremental --optimize --initialMemory 64 >/dev/null
 node sanguosha-round-parity.mjs sanguosha.wasm
 
+echo "[P1] 五子棋 Gomoku as .wasm — whole-game parity vs TS"
+"$ASC" gomoku.ts -o gomoku.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node gomoku-parity.mjs gomoku.wasm
+
 echo "[P1] assemble downloadable packs (wasm-packs/) from every ported game"
 rm -rf wasm-packs && mkdir -p wasm-packs
 mkpack() { cp "$1" "wasm-packs/$2.wasm"; printf '{"id":"%s","title":"%s","minSeats":%s,"maxSeats":%s}' "$2" "$3" "$4" "$5" > "wasm-packs/$2.meta.json"; }
@@ -67,5 +71,6 @@ mkpack werewolf.wasm werewolf "狼人杀" 6 6
 mkpack autochess.wasm autochess "自走棋" 2 4
 mkpack hearthstone.wasm hearthstone "炉石传说" 2 2
 cp sanguosha.wasm wasm-packs/sanguosha.wasm; printf '{"id":"sanguosha","title":"三国杀","minSeats":4,"maxSeats":4}' > wasm-packs/sanguosha.meta.json
+mkpack gomoku.wasm gomoku "五子棋" 2 2
 ls wasm-packs/*.wasm | wc -l | xargs echo "packs:"
-echo "P1-PACKS PASS ($(ls wasm-packs/*.wasm | wc -l)/10 games packaged)"
+echo "P1-PACKS PASS ($(ls wasm-packs/*.wasm | wc -l)/11 games packaged)"

@@ -8,7 +8,7 @@ import {
   type GameState, type Entity, type EntityId, type PlayerId, type StatKey, type Effect,
   type GameEvent, type Aura, type Trigger, type Replacement,
 } from './core.js';
-import { entity, area, resolveTarget, resource, entityResource } from './state.js';
+import { entity, area, resolveTarget, resource, entityResource, occupant, moveToSlot, createEntity } from './state.js';
 import { advanceFlow } from './flow.js';
 
 // ---------------------------------------------------------------------------------------------------
@@ -162,7 +162,21 @@ function plainApply(state: GameState, eff: Effect, ctx: ResolveCtx, out: GameEve
   // delegate to the basic effect applier in effects.ts via a dynamic import-free call is circular;
   // instead we re-implement the trivial ones here and let effects.ts call back for damage/heal.
   switch (eff.kind) {
-    case 'move': { applyMove(state, eff.id, eff.to, eff.at); return out; }
+    case 'move': {
+      if (typeof eff.to === 'string') applyMove(state, eff.id, eff.to, eff.at);
+      else moveToSlot(state, eff.id, eff.to);
+      return out;
+    }
+    case 'place': {
+      // create an entity at (zone, slot) — placement games; empty slot check is the caller's rule
+      const dest = eff.to; const def = state.cards[eff.def];
+      const e = createEntity(state, { def: eff.def, name: def?.name ?? eff.def, owner: eff.player, area: dest.zone, ...(dest.slot !== undefined ? { slot: dest.slot } : {}), stats: { ...(def?.stats ?? {}) }, data: { ...(def?.data ?? {}), ...(eff.data ?? {}) } });
+      e.damage = 0;
+      state.entities.set(e.id, e);
+      const destArea = state.shared[dest.zone] ?? state.players[eff.player]!.areas[dest.zone];
+      if (destArea) destArea.items.push(e.id);
+      return out;
+    }
     case 'setStat': { const e = entity(state, eff.id); if (e) { e.stats[eff.stat] = eff.value; } return out; }
     case 'addStat': { const e = entity(state, eff.id); if (e) addMod(e, eff.stat, eff.amount); return out; }
     case 'gainEntityResource': { const e = entity(state, eff.id); if (e) { const r = entityResource(e, eff.key); r.max += eff.n; r.cur = r.max; } return out; }

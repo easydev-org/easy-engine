@@ -2,6 +2,7 @@
 import {
   type GameState, type Player, type PlayerId, type Entity, type EntityId,
   type CardDef, type AreaDef, type AreaState, type Target, type StatDef, type Stats, type Resource,
+  type SlotKey, type Slot,
 } from './core.js';
 
 // ---- deterministic PRNG (mulberry32) ----
@@ -29,7 +30,7 @@ export function makeArea(id: string, defs: AreaDef[]): AreaState {
 }
 
 export function createEntity(state: GameState, args: {
-  def?: string; name: string; owner: PlayerId; area: string; stats?: Entity['stats']; tags?: string[]; data?: Entity['data'];
+  def?: string; name: string; owner: PlayerId; area: string; slot?: SlotKey; stats?: Entity['stats']; tags?: string[]; data?: Entity['data'];
 }): Entity {
   return {
     id: allocId(state),
@@ -37,6 +38,7 @@ export function createEntity(state: GameState, args: {
     name: args.name,
     owner: args.owner,
     area: args.area,
+    ...(args.slot !== undefined ? { slot: args.slot } : {}),
     stats: { ...(args.stats ?? {}) },
     tags: new Set(args.tags ?? []),
     data: { ...(args.data ?? {}) },
@@ -126,6 +128,36 @@ export function inArea(state: GameState, p: PlayerId, a: string): Entity[] {
 }
 export function areaCount(state: GameState, p: PlayerId, a: string): number { return area(state, p, a).items.length; }
 
+/** The entity occupying a slot in an area (per-player or shared), or undefined if the slot is EMPTY.
+ *  Empty slots are never entities — occupancy is derived from entities' (area, slot). */
+export function occupant(state: GameState, p: PlayerId, zone: string, slot: SlotKey): Entity | undefined {
+  for (const e of inArea(state, p, zone)) if (e.slot === slot) return e;
+  return undefined;
+}
+/** All entities currently in an area that have a slot, as a map slot -> entity. */
+export function slotMap(state: GameState, p: PlayerId, zone: string): Map<SlotKey, Entity> {
+  const out = new Map<SlotKey, Entity>();
+  for (const e of inArea(state, p, zone)) if (e.slot !== undefined) out.set(e.slot, e);
+  return out;
+}
+/** Move an entity to a location (area + optional slot). If another entity occupies the slot, it is
+ *  displaced to the same area without a slot (rules can remove/override it as they like). */
+export function moveToSlot(state: GameState, id: EntityId, to: Slot): void {
+  const e = entity(state, id); if (!e) return;
+  const p = state.players[e.owner]!;
+  if (to.slot !== undefined) {
+    const occ = occupant(state, e.owner, to.zone, to.slot);
+    if (occ && occ.id !== id) occ.slot = undefined;
+  }
+  const from = state.shared[e.area] ?? p.areas[e.area];
+  if (from) from.items = from.items.filter((x) => x !== id);
+  const dest = state.shared[to.zone] ?? p.areas[to.zone];
+  if (!dest) return;
+  dest.items.push(id);
+  e.area = to.zone;
+  if (to.slot !== undefined) e.slot = to.slot; else delete e.slot;
+}
+
 /** Read (and lazily create) an entity's resource pool by key. */
 export function entityResource(e: Entity, key: string): Resource {
   const r = (e.resources ??= {});
@@ -145,6 +177,13 @@ export function isIn(e: Entity | undefined, a: string): boolean { return !!e && 
 export function resolveTarget(state: GameState, t: Target | undefined): Entity | undefined {
   if (!t || t.kind === 'none') return undefined;
   if (t.kind === 'entity') return state.entities.get(t.id);
+  if (t.kind === 'slot') {
+    // a slot target resolves to whoever occupies it (undefined if EMPTY) — shared first, then player areas
+    const shared = state.shared[t.zone];
+    if (shared) return occupant(state, 0, t.zone, t.slot);
+    for (const p of state.players) { const e = occupant(state, p.id, t.zone, t.slot); if (e) return e; }
+    return undefined;
+  }
   return hero(state, t.id);
 }
 

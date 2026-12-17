@@ -8,12 +8,14 @@
 //   · z       — paint order (regions and items)
 // Regions can nest and scale with the parent, so one layout works at any screen size. The solver is pure
 // (no DOM) and unit-tested: given a view it returns deterministic rectangles, ordering and z.
-import type { GameView, CardView } from './cardengine/games/module.js';
+import type { GameView, CardView, CellView } from './cardengine/games/module.js';
 import { layoutFor } from './presentation.js';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export type RegionSource =
   | { kind: 'table' }
+  /** view.cells — interactive board cells; placed by their grid row/col (or free x/y), may be EMPTY */
+  | { kind: 'cells' }
   | { kind: 'seat'; seat: 'self' | 'each' | 'other' | number; zone?: string }
   | { kind: 'allSeats'; zone: string }
   | { kind: 'seatInfo'; seat: 'each' | 'self' };
@@ -28,9 +30,11 @@ export interface RegionLayout {
   sortBy?: { field: string; dir?: 'asc' | 'desc' }[];
   /** free layout: data fields used for x / y / z (normalized to the region) */
   xField?: string; yField?: string; zField?: string;
+  /** free layout: interpret x/y as the item CENTRE (default: top-left) */
+  center?: boolean;
 }
 export interface ItemStyle {
-  shape?: 'card' | 'rect' | 'roundRect' | 'circle' | 'capsule' | 'polygon' | 'plate';
+  shape?: 'card' | 'cell' | 'rect' | 'roundRect' | 'circle' | 'capsule' | 'polygon' | 'plate';
   /** item size as a fraction of the region (default: computed from the layout) */
   w?: number; h?: number;
   /** data field -> display field mapping (default name/rank/suit/note) */
@@ -50,13 +54,15 @@ export interface Region {
   source?: RegionSource;
   layout?: RegionLayout;
   item?: ItemStyle;
+  /** draw a static board grid behind the children (lines + optional dots at intersections) */
+  grid?: { rows: number; cols?: number; lines?: boolean; dots?: boolean };
   children?: Region[];
 }
 export interface TableLayout { design: { w: number; h: number }; root: Region }
 
 export interface SolvedItem {
   uid: number;
-  kind: 'card' | 'plate';
+  kind: 'card' | 'cell' | 'plate';
   name: string; rank?: string; suit?: string; note?: string;
   seat?: number; zone?: string;
   shape: string;
@@ -67,10 +73,23 @@ export interface SolvedItem {
   pivot?: { x: number; y: number };
   /** plate text (seat name / status) */
   text?: string;
+  /** glyph/colour for tiles/pieces (characters like 車/♞/●) */
+  glyph?: string;
+  color?: string;
+  /** board cell coordinates (for cells) */
+  row?: number; col?: number;
   data?: Record<string, unknown>;
 }
+
+/** A static grid line (absolute normalized coords) drawn behind cells/pieces. */
+export interface SolvedGrid {
+  id: string;
+  x1: number; y1: number; x2: number; y2: number;
+  kind: 'line' | 'dot';
+  z: number;
+}
 export interface SolvedRegion { id: string; label?: string; x: number; y: number; w: number; h: number; z: number }
-export interface SolvedTable { design: { w: number; h: number }; regions: SolvedRegion[]; items: SolvedItem[] }
+export interface SolvedTable { design: { w: number; h: number }; regions: SolvedRegion[]; items: SolvedItem[]; grids?: SolvedGrid[] }
 
 function num(v: unknown, d = 0): number { const n = Number(v); return Number.isFinite(n) ? n : d; }
 function sortItems<T extends Record<string, unknown>>(items: T[], sortBy: { field: string; dir?: 'asc' | 'desc' }[] | undefined): T[] {
@@ -88,7 +107,7 @@ function sortItems<T extends Record<string, unknown>>(items: T[], sortBy: { fiel
 }
 
 function collectSource(view: GameView, src: RegionSource | undefined): { seat?: number; zone: string; cards: (CardView & { faceDown?: boolean })[]; plate?: { name: string; status: string[] } }[] {
-  if (!src) return [];
+  if (!src || src.kind === 'cells') return [];
   if (src.kind === 'table') return [{ zone: 'table', cards: (view.table ?? []) as CardView[] }];
   if (src.kind === 'seatInfo') {
     const seats = src.seat === 'self' ? view.seats.filter((s) => s.seat === view.you) : view.seats;
@@ -123,6 +142,7 @@ function collectSource(view: GameView, src: RegionSource | undefined): { seat?: 
 export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
   const regions: SolvedRegion[] = [];
   const items: SolvedItem[] = [];
+  const grids: SolvedGrid[] = [];
   let autoZ = 0;
 
   function placeCards(cards: (CardView & { faceDown?: boolean })[], seat: number | undefined, zone: string,
@@ -182,8 +202,10 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
       } else if (type === 'free') {
         lw = style?.w ?? 0.12; lh = style?.h ?? 0.5;
         const xf = lay?.xField ?? 'x', yf = lay?.yField ?? 'y';
-        lx = data[xf] !== undefined ? num(data[xf]) : i * lw;
-        ly = data[yf] !== undefined ? num(data[yf]) : 0;
+        const cx0 = data[xf] !== undefined ? num(data[xf]) : i * lw;
+        const cy0 = data[yf] !== undefined ? num(data[yf]) : 0;
+        lx = lay?.center ? cx0 - lw / 2 : cx0;
+        ly = lay?.center ? cy0 - lh / 2 : cy0;
       } else if (type === 'ring') {
         lw = style?.w ?? 0.12; lh = style?.h ?? 0.2;
         const ang = -Math.PI / 2 + (i / n) * Math.PI * 2;
@@ -217,8 +239,38 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
       items.push({
         uid: num(c.uid), kind: 'card', name: String(c.name ?? ''), rank: c.rank !== undefined ? String(c.rank) : undefined,
         suit: c.suit !== undefined ? String(c.suit) : undefined, note: c.note !== undefined ? String(c.note) : undefined,
+        ...(c.glyph !== undefined ? { glyph: String(c.glyph) } : {}), ...(c.color !== undefined ? { color: String(c.color) } : {}),
         seat, zone, shape, x, y, w, h, z, faceDown, ...(rot !== undefined ? { rotate: rot } : {}), ...(rotPivot ? { pivot: rotPivot } : {}),
-        data: c as Record<string, unknown>,
+        data: (c as Record<string, unknown>),
+      });
+    }
+  }
+
+  /** Place board cells (view.cells) on a regular grid (row/col) or by free x/y fields. */
+  function placeCells(cells: CellView[], rAbs: Rect, regionZ: number, lay: RegionLayout | undefined, style: ItemStyle | undefined) {
+    const n = cells.length;
+    if (n === 0) return;
+    const rows = Math.max(1, ...cells.map((c) => (c.row ?? 0) + 1));
+    const cols = Math.max(1, ...cells.map((c) => (c.col ?? 0) + 1));
+    const cellW = style?.w ?? 1 / cols;
+    const cellH = style?.h ?? 1 / rows;
+    const type = lay?.type ?? 'grid';
+    for (let i = 0; i < n; i++) {
+      const c = cells[i]!;
+      let lx: number, ly: number;
+      if (type === 'free') {
+        lx = num((c as Record<string, unknown>)[lay?.xField ?? 'x'], 0);
+        ly = num((c as Record<string, unknown>)[lay?.yField ?? 'y'], 0);
+      } else {
+        lx = num(c.col, i % cols) * cellW;
+        ly = num(c.row, Math.floor(i / cols)) * cellH;
+      }
+      const x = rAbs.x + lx * rAbs.w, y = rAbs.y + ly * rAbs.h;
+      items.push({
+        uid: num(c.uid), kind: 'cell', name: String(c.hint ?? ''), zone: 'cell', shape: style?.shape ?? 'cell',
+        x, y, w: cellW * rAbs.w, h: cellH * rAbs.h, z: regionZ + i * 0.001,
+        faceDown: false, ...(c.row !== undefined ? { row: c.row } : {}), ...(c.col !== undefined ? { col: c.col } : {}),
+        data: { ...c },
       });
     }
   }
@@ -228,7 +280,26 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
     const z = region.z ?? parentZ + (autoZ += 0.01);
     regions.push({ id: region.id ?? `r${regions.length}`, ...(region.label ? { label: region.label } : {}), ...rAbs, z });
 
-    if (region.source) {
+    if (region.grid) {
+      // static board grid: one line per row/col through the CENTRE of each cell (intersections at cell centres,
+      // matching empty cells placed on a rows×cols grid: cell (r,c) covers [c/cols,(c+1)/cols] × [r/rows,(r+1)/rows]).
+      const rows = Math.max(1, region.grid.rows); const cols = Math.max(1, region.grid.cols ?? rows);
+      for (let r = 0; r < rows; r++) {
+        const y = rAbs.y + ((r + 0.5) / rows) * rAbs.h;
+        grids.push({ id: `${region.id ?? 'g'}-h${r}`, x1: rAbs.x, y1: y, x2: rAbs.x + rAbs.w, y2: y, kind: 'line', z });
+      }
+      for (let c = 0; c < cols; c++) {
+        const x = rAbs.x + ((c + 0.5) / cols) * rAbs.w;
+        grids.push({ id: `${region.id ?? 'g'}-v${c}`, x1: x, y1: rAbs.y, x2: x, y2: rAbs.y + rAbs.h, kind: 'line', z });
+      }
+      if (region.grid.dots) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const x = rAbs.x + ((c + 0.5) / cols) * rAbs.w, y = rAbs.y + ((r + 0.5) / rows) * rAbs.h;
+        grids.push({ id: `${region.id ?? 'g'}-d${r}-${c}`, x1: x, y1: y, x2: x, y2: y, kind: 'dot', z });
+      }
+    }
+    if (region.source?.kind === 'cells') {
+      placeCells(view.cells ?? [], rAbs, z, region.layout, region.item);
+    } else if (region.source) {
       const groups = collectSource(view, region.source);
       for (const g of groups) {
         if (g.plate) {
@@ -252,7 +323,10 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
   walk(layout.root, { x: 0, y: 0, w: 1, h: 1 }, 0);
   // normalize non-overlapping? no — z decides paint order
   items.sort((a, b) => a.z - b.z);
-  return { design: layout.design, regions, items };
+  // exempt cells contain both view cells AND view.table pieces that carry x/y (board pieces) — the
+  // region's source 'cells' pulls view.cells; pieces on the board are emitted from view.table by a
+  // separate free-layout region in the game's layout (see gomoku layout).
+  return { design: layout.design, regions, items, ...(grids.length ? { grids } : {}) };
 }
 
 /** Convert the older simple LayoutView (GAME_LAYOUTS) into a TableLayout tree (back-compat "sugar"). */
@@ -290,6 +364,15 @@ export function tableLayoutFromSimple(gameId: string, design = { w: 1600, h: 900
 /** Rich, explicit layout trees for the 10 games. Each region has a rect + data source + arrangement +
  *  item style; z decides paint order. Missing zones simply render nothing. */
 export const GAME_TABLE_LAYOUTS: Record<string, TableLayout> = {
+  gomoku: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
+    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    // board: 15x15 grid lines (static) + clickable cells + pieces (view.table placed by x/y)
+    { id: 'board-grid', rect: { x: 0.275, y: 0.14, w: 0.45, h: 0.60 }, z: 2, grid: { rows: 15, cols: 15, lines: true, dots: true },
+      children: [
+        { id: 'cells', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 2, source: { kind: 'cells' }, layout: { type: 'grid' }, item: { shape: 'cell' } },
+        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.0567, h: 0.0567 } },
+      ] },
+  ] } },
   blackjack: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
     { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
     { id: 'dealer', rect: { x: 0.30, y: 0.12, w: 0.40, h: 0.24 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.14, h: 0.85 } },

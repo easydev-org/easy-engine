@@ -4,7 +4,7 @@ A browser-native **card-game engine** and 10 playable multiplayer games. One Typ
 (`cardengine`) drives both the browser and the authoritative server; every game also ships as a single
 portable **`.wasm`** logic pack.
 
-- **`engine-ts/`** — the product: the generic card engine, 10 games, the authoritative WebSocket server,
+- **`engine-ts/`** — the product: the generic turn-based game engine, 11 games (10 card games + 五子棋), the authoritative WebSocket server,
   the generic browser client, the app shell, and the `.wasm` packs.
 - **`wasm-poc/`** — the AssemblyScript sources for the 10 `.wasm` game packs + the parity harnesses that
   prove each pack matches the TypeScript rules module.
@@ -15,7 +15,7 @@ portable **`.wasm`** logic pack.
 
 `examples/ts-games/` is the published build (`build-demos.sh`):
 
-- `shell.html` — the app shell: pick one of the 10 games, play local-first, host on a LAN (with a scannable
+- `shell.html` — the app shell: pick one of the 11 games, play local-first, host on a LAN (with a scannable
   QR / manual-IP fallback), load a dropped `.wasm` pack, and switch theme packs.
 - `games.html?game=<id>&room=<id>&server=ws://host:port/` — the generic multiplayer client.
 - `games.html?pack=./packs/<id>.wasm&seat=0&seats=N` — run a single `.wasm` pack as the local authority.

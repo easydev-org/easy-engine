@@ -24,6 +24,30 @@ Rules:
 
 ## [Unreleased]
 
+### Added — generic board-game primitives (slots, empty cells, Pixi backend) + Gomoku (五子棋)
+- Core: `SlotKey`/`Slot`, `Entity.slot`, `AreaDef.shape:'grid'` (+rows/cols). Empty slots are NOT entities:
+  `occupant(state,p,zone,slot)`/`slotMap` derive occupancy; `moveToSlot` moves to a slot (displacing any
+  occupant). `Target` gains `{kind:'slot', zone, slot}`; `Action` gains `from/to` (same Target union);
+  `Effect.move` accepts a Slot; new `Effect.place` creates an entity at an empty slot; snapshots keep slots.
+- View/layout: `ItemView` (cards are items; optional glyph/color/slot), `CellView` (`view.cells` — view-only
+  clickable cell proxies with stable uid = slot+1, never rules entities). `RegionSource` `{kind:'cells'}`,
+  region `grid:{rows,cols,lines,dots}` draws static grid lines/dots; `RegionLayout.center` centres free items.
+  `SolvedTable.grids` emitted; cells solved to the same grid coordinates as pieces.
+- Presentation: `ActionView.target.kind` adds `'slot'` (targets cell uids, may be EMPTY). Renderer:
+  draws grid SVG + cells + pieces/cards (glyph/colour tiles); select/target works on any item/cell, not just
+  cards; slots auto-enter target mode; pieces use the same select+arrow flow.
+- PixiJS backend (B, both coexist): `src/renderer-pixi.ts` draws the solved table on a PixiJS WebGL canvas
+  behind the DOM hit layer (DOM items become transparent ghosts; clicks/arrow/menu unchanged); opt in with
+  `?renderer=pixi`; bundled as `renderer-pixi.js`; pixi.js added to dependencies.
+- New game: **五子棋 Gomoku** (15×15, 5-in-a-row wins, full-board draw) as TS module + `gomoku.wasm`
+  (parity 6/6). Rules: stones are entities with `slot`; view has 225 clickable cells; legal targets = empty
+  cells; intent `{type:'place', target: cellUid}`. 11 games in the library; wasm gate P1-GOMOKU 6/6, packs 11/11.
+- tests: `test/board-slots.test.mjs` (empty slot/occupant/moveToSlot/place/persist/gomoku rules/layout);
+  `e2e/gomoku.mjs` (225 cells, slot targets, two-user 5-in-a-row over the server, Pixi click); CI runs
+  renderer/targeting/chain/library/gomoku e2e. 268 unit tests.
+
+## [Unreleased]
+
 ### Fixed — one-click download-and-play (no more dead disabled button)
 - The game card's play button was disabled until client art was downloaded. It now reads "下载客户端资源并开始":
   one click downloads the shared client art (progress shown on the card), then opens the room lobby; once art

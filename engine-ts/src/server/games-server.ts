@@ -20,7 +20,7 @@
 import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
 import http from 'node:http';
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, statSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -134,7 +134,13 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
       const rel = url === '/' ? '/shell.html' : url;
       const target = path.resolve(staticDir, '.' + rel);
       if (target.startsWith(path.resolve(staticDir)) && existsSync(target) && statSync(target).isFile()) {
-        res.writeHead(200, { 'content-type': MIME[path.extname(target).toLowerCase()] ?? 'application/octet-stream' });
+        const ext = path.extname(target).toLowerCase();
+        if (ext === '.html') {
+          // mark HTML served by the game server so the shell knows /rooms + same-origin websocket are available
+          const html = readFileSync(target, 'utf8').replace('</head>', '<script>window.__EASY_SERVER__=1</script></head>');
+          res.writeHead(200, { 'content-type': MIME[ext]! }); res.end(html); return;
+        }
+        res.writeHead(200, { 'content-type': MIME[ext] ?? 'application/octet-stream' });
         createReadStream(target).pipe(res); return;
       }
     }

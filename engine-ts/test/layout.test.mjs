@@ -85,7 +85,7 @@ test('layout: shape + faceDown + seat plate', () => {
 });
 
 test('layout: tableLayoutFromSimple builds a valid tree for every one of the 10 games', () => {
-  for (const id of ['blackjack', 'uno', 'gofish', 'loveletter', 'doudizhu', 'holdem', 'werewolf', 'autochess', 'hearthstone', 'sanguosha']) {
+  for (const id of ['blackjack', 'uno', 'gofish', 'loveletter', 'doudizhu', 'holdem', 'werewolf', 'autochess', 'hearthstone', 'sanguosha', 'gomoku']) {
     const tl = tableLayoutFromSimple(id);
     assert.ok(tl.root && tl.root.rect && Array.isArray(tl.root.children), `${id}: has a region tree`);
     const mod = getGame(id);

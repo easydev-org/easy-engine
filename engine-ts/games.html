@@ -56,7 +56,12 @@ aside{flex:0 0 240px}#log{font-size:12px;color:var(--muted);border:1px solid var
 .prompt button.active{outline:2px solid var(--warn);outline-offset:1px}
 
 /* legal targets during target-picking: visible green dashed border; hover brightens */
-.unit.targetable{outline:2px dashed #3fb950;outline-offset:-2px;box-shadow:0 0 12px rgba(63,185,80,.45);cursor:crosshair}
+.unit.targetable{outline:1px dashed rgba(63,185,80,.35);outline-offset:-3px;cursor:crosshair}
+.unit.cell{padding:0;border-radius:2px;background:transparent!important;border:none!important}
+.unit.cell.occupied{cursor:default}
+.unit.cell{display:none}
+.unit.cell.targetable{display:block;outline:none;box-shadow:none}
+.unit.cell.targetable:hover{outline:1px solid #3fb950;box-shadow:0 0 10px rgba(63,185,80,.6)}
 .unit.targetable:hover{outline:2px solid #3fb950;box-shadow:0 0 16px rgba(63,185,80,.8)}
 .unit.targeted{outline:2px solid var(--warn);outline-offset:-2px;box-shadow:0 0 16px rgba(240,136,62,.8)}
 .unit.selectable{outline:2px dashed #58a6ff;outline-offset:-2px;cursor:pointer}
@@ -71,6 +76,17 @@ aside{flex:0 0 240px}#log{font-size:12px;color:var(--muted);border:1px solid var
 .roommembers .member.online{border-color:var(--you);color:var(--you)}
 .roommembers .member.offline{opacity:.6}
 .roommembers .member.empty{opacity:.45;border-style:dashed}
+
+.table-stage.pixi-mode .unit.pixi-ghost{background:transparent!important;border-color:transparent!important;color:transparent!important;box-shadow:none!important}
+.table-stage.pixi-mode .unit.pixi-ghost *{visibility:hidden}
+.pixi-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.unit.cell{cursor:pointer}
+.grid-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:900}
+.grid-line{stroke:var(--muted);stroke-width:1;stroke-opacity:.45}
+.grid-dot{fill:var(--muted);fill-opacity:.6}
+.unit.shape-circle.piece-black{background:#111418;color:#f4f4f2;border-color:#8b98a8}
+.unit.shape-circle.piece-white{background:#f4f4f2;color:#111418;border-color:#cbbfa8}
+.unit.shape-circle .cname{font-size:inherit;line-height:1}
 </style></head>
 <body>
 <header><h1>10 卡牌游戏 · 联机</h1><span id="hud">连接中…</span><span id="sessionbar" class="sessionbar"></span></header>

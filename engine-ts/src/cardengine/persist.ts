@@ -43,7 +43,7 @@ function abilityKeysOf(e: Entity): string[] | undefined { return (e as Entity & 
 // ---------------------------------------------------------------------------------------------------
 type SerArea = { id: string; items: EntityId[]; limit?: number };
 export interface SerializedEntity {
-  id: EntityId; def?: string; name: string; owner: number; area: string;
+  id: EntityId; def?: string; name: string; owner: number; area: string; slot?: string | number;
   stats: Record<string, number>; resources?: Record<string, { cur: number; max: number }>; tags: string[];
   data: Record<string, number | string | boolean>;
   mods?: Record<string, number>; damage?: number; abilityKeys?: string[];
@@ -83,6 +83,7 @@ export function snapshot(state: GameState): SerializedGame {
     const keys = abilityKeysOf(e);
     entities.push({
       id: e.id, ...(e.def !== undefined ? { def: e.def } : {}), name: e.name, owner: e.owner, area: e.area,
+      ...(e.slot !== undefined ? { slot: e.slot } : {}),
       stats: { ...e.stats } as Record<string, number>, ...(e.resources ? { resources: JSON.parse(JSON.stringify(e.resources)) } : {}),
       tags: [...e.tags], data: { ...e.data },
       ...(e.mods ? { mods: { ...e.mods } as Record<string, number> } : {}), ...(e.damage !== undefined ? { damage: e.damage } : {}),
@@ -115,6 +116,7 @@ export function restore(snap: SerializedGame): GameState {
   for (const se of snap.entities) {
     const e: Entity = {
       id: se.id, ...(se.def !== undefined ? { def: se.def } : {}), name: se.name, owner: se.owner, area: se.area,
+      ...(se.slot !== undefined ? { slot: se.slot } : {}),
       stats: { ...se.stats }, tags: new Set(se.tags), data: { ...se.data },
       ...(se.resources ? { resources: JSON.parse(JSON.stringify(se.resources)) } : {}),
       ...(se.mods ? { mods: { ...se.mods } } : {}), ...(se.damage !== undefined ? { damage: se.damage } : {}),

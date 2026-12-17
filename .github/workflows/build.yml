@@ -33,3 +33,10 @@ jobs:
         run: ./build-demos.sh
       - name: E2E smoke test (app shell + multiplayer + .wasm packs, headless Chromium)
         run: node e2e/smoke.mjs
+      - name: E2E renderer + targeting + chain + library + gomoku board game
+        run: |
+          node e2e/renderer.mjs
+          node e2e/targeting.mjs
+          node e2e/chain.mjs
+          node e2e/library.mjs
+          node e2e/gomoku.mjs

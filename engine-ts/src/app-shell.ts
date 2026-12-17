@@ -29,6 +29,7 @@ const BUILTIN_GAMES = [
   { id: 'autochess', title: '自走棋', minSeats: 2, maxSeats: 4 },
   { id: 'hearthstone', title: '炉石传说', minSeats: 2, maxSeats: 2 },
   { id: 'sanguosha', title: '三国杀', minSeats: 4, maxSeats: 4 },
+  { id: 'gomoku', title: '五子棋', minSeats: 2, maxSeats: 2 },
 ];
 
 const themes: Theme[] = [...BUILTIN_THEMES];
@@ -61,7 +62,7 @@ async function refreshRooms() {
   info.textContent = '加载中…'; box.innerHTML = '';
   try {
     const res = await fetch(httpBase() + 'rooms');
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) { info.textContent = '服务器没有 /rooms 接口（静态托管时正常）'; return; }
     const list = await res.json() as { name: string; game: string; title: string; seats: number; players: { seat: number; name: string; online: boolean }[]; full: boolean }[];
     info.textContent = list.length ? `${list.length} 个房间` : '还没有房间（点游戏开始后创建，或用下面“创建房间并加入”）';
     for (const r of list) {
@@ -317,7 +318,9 @@ function boot() {
   initButtons();
   initJoinHost();
   initPackLoader();
-  void refreshRooms();
+  // probe /rooms when a game server is configured or when this page was served by the game server itself
+  // (window.__EASY_SERVER__ is injected by games-server); a pure static preview has no /rooms endpoint.
+  if (serverUrl() || (window as unknown as { __EASY_SERVER__?: number }).__EASY_SERVER__) void refreshRooms();
   const tp = params().get('theme-pack');
   if (tp) void loadExternalTheme(tp);
 }

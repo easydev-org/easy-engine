@@ -1,6 +1,6 @@
 # engine-ts — the card-game engine + server + client
 
-One generic card engine, 10 games, one authoritative server, one browser client. The shipped game artifact
+One generic turn-based game engine, 11 games, one authoritative server, one browser client. The shipped game artifact
 is a single `.wasm` logic pack per game; the TypeScript game modules are the reference/oracle the packs are
 verified against.
 
@@ -18,7 +18,7 @@ verified against.
 | `cardengine/sanguosha.ts` | The 三国杀 ruleset (distance, response windows, dying rescue, duels). |
 | `cardengine/persist.ts` | Snapshot/restore with closure registry + deterministic replay. |
 | `cardengine/games/module.ts` | `GameModule` contract (`create`/`view`/`intent`) + registry. |
-| `cardengine/games/*.ts` | The 10 games as TS modules (the parity oracle). |
+| `cardengine/games/*.ts` | The 11 games as TS modules (the parity oracle), incl. board game `gomoku.ts`. |
 | `cardengine/games/wasm-module.ts` | Wrap a `.wasm` pack as a `GameModule` (fresh instance per match). |
 | `cardengine/games/wasm-registry.ts` | Load/register downloadable `.wasm` packs (+ `.meta.json`). |
 | `cardengine/games/host.ts` | `EngineHost`: local / remote / `.wasm` authorities behind one interface. |

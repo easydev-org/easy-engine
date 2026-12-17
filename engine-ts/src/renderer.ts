@@ -13,6 +13,11 @@ import { solveTable, tableLayoutFor, type SolvedItem, type TableLayout } from '.
 export type Renderer = (root: HTMLElement, view: GameView, send: (msg: Record<string, unknown>) => void) => void;
 
 const renderers = new Map<string, Renderer>();
+/** Optional rendering backend (e.g. PixiJS). When set, it receives the solved table and draws the stage
+ *  in the background; the DOM items stay as transparent hit-areas so input/targeting/menus are unchanged. */
+type SizedBox = (stageEl: HTMLElement, solved: ReturnType<typeof solveTable>) => void;
+let pixiBackend: SizedBox | null = null;
+export function setPixiBackend(fn: SizedBox | null): void { pixiBackend = fn; }
 export function registerRenderer(gameId: string, r: Renderer): void { renderers.set(gameId, r); }
 export function unregisterRenderer(gameId: string): void { renderers.delete(gameId); }
 export function getRenderer(gameId: string): Renderer | undefined { return renderers.get(gameId); }
@@ -86,8 +91,34 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
   root.innerHTML = '';
   const stage = document.createElement('div');
   stage.className = 'table-stage';
+  if (pixiBackend) { stage.classList.add('pixi-mode'); pixiBackend(stage, solved); }
   stage.style.setProperty('--design-w', String(D.w));
   stage.style.setProperty('--design-h', String(D.h));
+
+  // static board grids (lines/dots) drawn as one SVG behind all items
+  if (solved.grids && solved.grids.length && !pixiBackend) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const gs = document.createElementNS(NS, 'svg');
+    gs.setAttribute('class', 'grid-layer');
+    gs.setAttribute('viewBox', '0 0 100 100');
+    gs.setAttribute('preserveAspectRatio', 'none');
+    gs.style.zIndex = '900';
+    for (const g of solved.grids) {
+      if (g.kind === 'line') {
+        const ln = document.createElementNS(NS, 'line');
+        ln.setAttribute('x1', String(g.x1 * 100)); ln.setAttribute('y1', String(g.y1 * 100));
+        ln.setAttribute('x2', String(g.x2 * 100)); ln.setAttribute('y2', String(g.y2 * 100));
+        ln.setAttribute('class', 'grid-line'); ln.setAttribute('vector-effect', 'non-scaling-stroke');
+        gs.appendChild(ln);
+      } else {
+        const c = document.createElementNS(NS, 'circle');
+        c.setAttribute('cx', String(g.x1 * 100)); c.setAttribute('cy', String(g.y1 * 100));
+        c.setAttribute('r', '0.22'); c.setAttribute('class', 'grid-dot'); c.setAttribute('vector-effect', 'non-scaling-stroke');
+        gs.appendChild(c);
+      }
+    }
+    stage.appendChild(gs);
+  }
 
   for (const it of solved.items) {
     const el = document.createElement('div');
@@ -108,9 +139,17 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
       const [nm, ...rest] = String(it.text ?? '').split('\n');
       const who = it.seat === view.you ? '（你）' : '';
       el.innerHTML = `<span class="nm">${esc(nm ?? it.name)}${who}</span><span class="st">${esc(rest.join(' · '))}</span>`;
+    } else if (it.kind === 'cell') {
+      // interactive board cell (may be EMPTY) — view-only proxy; uid targets a slot
+      el.className = 'unit cell' + (it.data && (it.data as { occupied?: number }).occupied !== undefined ? ' occupied' : '');
+      el.innerHTML = '';
     } else if (it.shape === 'circle') {
       el.className = 'unit shape-circle' + (it.faceDown ? ' back' : '');
-      el.innerHTML = `<span class="cname">${esc(it.name)}</span>`;
+      if (it.glyph || it.color) {
+        if (it.color) el.dataset.color = it.color;
+        el.classList.add(it.color === 'white' ? 'piece-white' : it.color === 'black' ? 'piece-black' : 'piece-colored');
+        el.innerHTML = `<span class="cname">${esc(it.glyph ?? it.name)}</span>`;
+      } else el.innerHTML = `<span class="cname">${esc(it.name)}</span>`;
     } else if (it.shape === 'rect' || it.shape === 'roundRect' || it.shape === 'capsule' || it.shape === 'polygon') {
       el.className = `unit shape-${it.shape}` + (it.faceDown ? ' back' : '');
       el.innerHTML = `<span class="cname">${esc(it.name)}</span>`;
@@ -141,10 +180,13 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
       }
     }
     const selChoices = (selectAction as ActionView | undefined)?.choices;
-    const selectable = !!selectAction && it.kind === 'card' && it.uid >= 0 && (!selChoices || selChoices.includes(it.uid));
-    const tgtTargets = (targetAction as ActionView | undefined)?.target?.targets;
-    const targetable = !!targetAction && (targetAction.target?.kind === 'card' || targetAction.target?.kind === 'seat-or-card')
-      && (!tgtTargets || tgtTargets.includes(it.uid));
+    const isObject = it.kind === 'card' || it.kind === 'cell';
+    const selectable = !!selectAction && isObject && it.uid >= 0 && (!selChoices || selChoices.includes(it.uid));
+    const tgtKind = targetAction?.target?.kind;
+    const tgtTargets = targetAction?.target?.targets;
+    const kindMatches = tgtKind === 'card' || tgtKind === 'seat-or-card' ? it.kind === 'card'
+      : tgtKind === 'slot' ? it.kind === 'cell' : false;
+    const targetable = !!targetAction && kindMatches && (!tgtTargets || tgtTargets.includes(it.uid));
     if (selectable) el.classList.add('selectable');
     if (selectable && st.selected.has(it.uid)) el.classList.add('sel');
     if (targetable) {
@@ -160,6 +202,7 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
         renderGeneric(root, view, send);
       });
     }
+    if (pixiBackend && it.kind !== 'plate' && it.kind !== 'cell') el.classList.add('pixi-ghost');
     stage.appendChild(el);
   }
   root.appendChild(stage);
@@ -294,7 +337,7 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
   }
   // If an action with a target is active: arrows follow pointer and clicking a valid target fires the action.
   if (activeA && (activeA.target || (activeA as { needsTarget?: boolean }).needsTarget)) {
-    const from = activeA.select && st.selected.size ? (stage.querySelector(`.unit.card.sel`) as HTMLElement | null) : null;
+    const from = activeA.select && st.selected.size ? (stage.querySelector(`.unit[data-uid="${[...st.selected][0]}"].sel`) as HTMLElement | null) : null;
     const startRect = from ? from.getBoundingClientRect() : stageRect();
     const fromX = from ? startRect.left + startRect.width / 2 : startRect.left + startRect.width / 2;
     const fromY = from ? startRect.top + startRect.height / 2 : startRect.top + startRect.height / 2;
@@ -302,14 +345,17 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     const onLeave = () => hideArrow();
     stage.addEventListener('pointermove', onMove);
     stage.addEventListener('pointerleave', onLeave);
-    root.querySelectorAll<HTMLElement>('.unit.plate[data-seat], .unit.card, .unit.shape-circle').forEach((el) => {
+    root.querySelectorAll<HTMLElement>('.unit.plate[data-seat], .unit.card, .unit.shape-circle, .unit.cell').forEach((el) => {
       const isPlate = el.classList.contains('plate');
+      const isCell = el.classList.contains('cell');
       const seat = isPlate ? Number(el.dataset.seat) : -1;
       const cardUid = isPlate ? -1 : Number(el.dataset.uid);
       // valid target depends on the action's kind
       const wantPlayer = activeA.target?.kind === 'player';
       const wantCard = activeA.target?.kind === 'card';
-      if ((wantPlayer && !isPlate) || (wantCard && isPlate)) return;
+      const wantSlot = activeA.target?.kind === 'slot';
+      if (wantSlot) { if (!isCell) return; }
+      else if ((wantPlayer && !isPlate) || (wantCard && isPlate)) return;
       const legal = activeA.target?.targets ?? activeA.target?.seats;
       if (legal && !legal.includes(isPlate ? seat : cardUid)) return; // only legal targets highlight
       el.classList.add('targetable');
