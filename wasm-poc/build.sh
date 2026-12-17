@@ -45,3 +45,6 @@ node werewolf-round-parity.mjs werewolf.wasm
 echo "[P1] 自走棋 Auto-battler FULL ROUND as .wasm — whole-game parity vs TS"
 "$ASC" autochess.ts -o autochess.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node autochess-round-parity.mjs autochess.wasm
+echo "[P1] 炉石传说 Hearthstone-like FULL ROUND as .wasm — whole-game parity vs TS"
+"$ASC" hearthstone.ts -o hearthstone.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node hearthstone-round-parity.mjs hearthstone.wasm
