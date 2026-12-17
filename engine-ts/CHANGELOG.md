@@ -24,6 +24,22 @@ Rules:
 
 ## [Unreleased]
 
+### Fixed — real multiplayer playability (found by playing a full UNO match with two browser users)
+- renderer: selecting a card now sends BOTH `uid` (single card) and `uids` (multi-select, doudizhu) plus the
+  card's `rank`, so UNO / Go Fish / Love Letter / Auto-battler / Hearthstone / Sanguosha intents are accepted
+  by the wasm packs (before, only `uids` was sent and single-card games rejected every play).
+- renderer: UNO wild cards now show 4 colour buttons (红/黄/绿/蓝) when selected, sending `{color}` with play.
+- renderer: game-over banner shows the winner's seat name (from the room roster) instead of "done".
+- uno wasm gview: includes the discard-pile top card in `table` so players can see what to match.
+- games-ui: join/spectate now actually sends the session display name; seat plates show the room roster's
+  names (小明 / 小红) instead of P1/P2 (the wasm view is unchanged).
+- shell lobby: per-game seat-count selector (default 2 for multi-seat games) so two friends can play UNO
+  without filling all 6 seats.
+- verified end-to-end: two independent browser contexts (小明 seat 0, 小红 seat 1) played a complete UNO
+  game over the live server using only UI clicks (draws, colour cards, draw2, wild colour pick, win).
+
+## [Unreleased]
+
 ### Removed (legacy cleanup — one artifact only)
 - Removed the Rust core (`crates/engine-core`, `Cargo.*`), archived examples, and release/publish scripts.
 - Removed the generic 2D engine (PixiJS renderer, ECS, editor, player, UI kit, scene/save/i18n/a11y/tween/

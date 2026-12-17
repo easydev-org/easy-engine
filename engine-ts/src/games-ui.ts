@@ -31,7 +31,8 @@ const sendIntent = (msg: Record<string, unknown>) => {
 
 function render() {
   if (!view) { board.innerHTML = '<div class="waiting">连接中…</div>'; return; }
-  const v = view;
+  // show the room members' display names on the seat plates (the wasm view only knows P1/P2/P3…)
+  const v = roomInfo ? { ...view, seats: view.seats.map((s) => { const m = roomInfo!.members.find((x) => x.seat === s.seat); return m?.joined ? { ...s, name: m.name } : s; }) } : view;
   hud.textContent = `${v.title} · ${v.seats.length} 人局 · 回合 ${v.turn.round} · ${v.turn.step}${(v as { spectator?: boolean }).spectator ? ' · 观战' : ''}`;
   draw(board, v, sendIntent);
 }
@@ -134,7 +135,7 @@ async function start() {
   spectating = params.get('spectate') === '1';
   const saved = getToken(sessionId, serverUrl, roomName);
   net = new NetClient(serverUrl, {
-    onOpen: () => net!.send(spectating ? { type: 'spectate', room: roomName } : { type: 'join', room: roomName, game: gameId, seats: Number(params.get('seats')) || undefined, ...(saved ? { token: saved } : {}) }),
+    onOpen: () => net!.send(spectating ? { type: 'spectate', room: roomName } : { type: 'join', room: roomName, game: gameId, name: activeSession().name, seats: Number(params.get('seats')) || undefined, ...(saved ? { token: saved } : {}) }),
     onState: (s) => {
       const st = s as any;
       if (st.type === 'joined') { if (st.token) setToken(sessionId, serverUrl, roomName, st.token); log(`角色 ${activeSession().name} 入座 ${st.seat ?? '观战'} · ${st.game ?? ''}`); return; }

@@ -240,7 +240,20 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     } else if (items.length) {
       hoverMenu.classList.remove('hidden');
       hoverMenu.innerHTML = '';
+      // UNO-style wild card: playing it requires choosing the new active colour — show colour buttons
+      // instead of the plain "play" button (sends the action with payload {color}).
+      const selItem = st.selected.size ? solved.items.find((it) => it.uid === [...st.selected][0]) : undefined;
+      const isWild = !!selItem && /wild/i.test(String(selItem.suit ?? '') + ' ' + String(selItem.name ?? ''));
       for (const { a } of items) {
+        const isPlay = !!(a as ActionView).select && isWild && a.type === 'play';
+        if (isPlay) {
+          for (const [col, label] of [['red', '红'], ['yellow', '黄'], ['green', '绿'], ['blue', '蓝']] as const) {
+            const b = document.createElement('button'); b.textContent = label; b.dataset.color = col;
+            b.onclick = (ev) => { ev.stopPropagation(); fire(a, undefined, { color: col }); };
+            hoverMenu.appendChild(b);
+          }
+          continue;
+        }
         const b = document.createElement('button'); b.textContent = a.label;
         b.onclick = (ev) => {
           ev.stopPropagation();
@@ -260,10 +273,22 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
       }
     }
   }
-  function fire(a: ActionView | { type: string; label: string; needsTarget?: boolean }, uid?: number): void {
+  function fire(a: ActionView | { type: string; label: string; needsTarget?: boolean }, uid?: number, extra?: Record<string, unknown>): void {
     const msg: Record<string, unknown> = { type: a.type, ...(((a as ActionView).payload) ?? {}) };
-    if ((a as ActionView).select) { if (uid !== undefined) { st.selected.clear(); st.selected.add(uid); } msg.uids = [...st.selected]; }
+    if ((a as ActionView).select) {
+      if (uid !== undefined) { st.selected.clear(); st.selected.add(uid); }
+      const ids = [...st.selected];
+      // Games differ: multi-select games (doudizhu) read `uids`; single-card games (uno/gofish/loveletter/
+      // autochess) read `uid` (and some read the card's own fields, e.g. gofish's `rank`). Send both.
+      msg.uids = ids;
+      if (ids.length >= 1) {
+        msg.uid = ids[0];
+        const item = solved.items.find((it) => it.uid === ids[0]);
+        if (item?.rank !== undefined) msg.rank = item.rank;
+      }
+    }
     if (st.target !== null && ((a as ActionView).target || (a as { needsTarget?: boolean }).needsTarget)) msg.target = st.target;
+    if (extra) Object.assign(msg, extra);
     send(msg);
     st.selected.clear(); st.target = null; st.activeAction = null; st.hover = null; hideArrow();
   }
@@ -306,7 +331,13 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     const tgtA = actions.find((a) => (a as ActionView).target || (a as { needsTarget?: boolean }).needsTarget) as ActionView | undefined;
     if (tgtA) { st.activeAction = tgtA.type; renderGeneric(root, view, send); return; }
   }
-  if (view.over) { const o = document.createElement('div'); o.className = 'over'; o.textContent = view.over.text; root.appendChild(o); }
+  if (view.over) {
+    const o = document.createElement('div'); o.className = 'over';
+    const w = view.over.winner;
+    const wName = typeof w === 'number' && w >= 0 ? (view.seats.find((x) => x.seat === w)?.name ?? `P${w + 1}`) : '';
+    o.textContent = wName ? `${wName} 获胜` : (view.over.text === 'done' ? '平局' : view.over.text);
+    root.appendChild(o);
+  }
   void hoverMenu; void promptBar; void hideArrow;
 }
 

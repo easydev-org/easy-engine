@@ -111,7 +111,8 @@ export function gview(gid: i32, seat: i32): usize {
     if (s == seat) { for (let i = 0; i < G_.hands[s].length; i++) { const c = G_.hands[s][i]; if (i) out += ','; out += '{"uid":' + i.toString() + ',"name":"' + c.name + '","kind":"card","suit":"' + COLORS[c.color] + '","rank":"' + c.name + '"}'; } }
     out += ']}';
   }
-  out += '],"table":[],"chips":["' + COLORS[G_.activeColor] + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"play","round":1},"prompt":';
+  const top = G_.pile[G_.pile.length - 1];
+  out += '],"table":[{"uid":-1,"name":"' + top.name + '","kind":"card","suit":"' + COLORS[top.color] + '","rank":"' + top.name + '","note":"' + COLORS[top.color] + '"}],"chips":["' + COLORS[G_.activeColor] + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"play","round":1},"prompt":';
   if (G_.over == -2 && seat >= 0 && G_.actor == seat) out += '{"yours":true,"text":"选一张能出的牌，或摸牌","actions":[{"type":"play","label":"出牌","select":{"from":"hand","min":1,"max":1}},{"type":"draw","label":"摸牌"}]}';
   else out += 'null';
   out += ',"over":';

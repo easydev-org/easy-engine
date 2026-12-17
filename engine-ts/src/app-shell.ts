@@ -181,13 +181,21 @@ function renderLobby() {
   $('lobbyWho').textContent = `当前角色：${ses.name}`;
   const roomInp = $('lobbyRoom') as HTMLInputElement;
   if (!roomInp.value) roomInp.value = 'room-' + Math.random().toString(36).slice(2, 6);
+  // seat count: pick how many players the room holds (default = max(minSeats, 2) so 2 friends can play
+  // games that allow more seats, while 1-seat blackjack still works).
+  const seatSel = $('lobbySeats') as HTMLSelectElement;
+  if (!seatSel.options.length) {
+    for (let n = g.minSeats; n <= g.maxSeats; n++) { const o = document.createElement('option'); o.value = String(n); o.textContent = `${n} 人`; seatSel.appendChild(o); }
+    seatSel.value = String(Math.min(g.maxSeats, Math.max(g.minSeats, 2)));
+  }
+  const seats = () => Number(seatSel.value) || g.maxSeats;
   // join online as the active session (keeps its own seat token per session+room)
   ($('lobbyOnline') as HTMLButtonElement).onclick = () => {
     const room = roomInp.value.trim() || 'lobby';
     const server = srv || defaultServer();
     const u = new URL('./games.html', location.href);
     u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('game', g.id);
-    u.searchParams.set('seats', String(g.maxSeats)); u.searchParams.set('theme', theme.id);
+    u.searchParams.set('seats', String(seats())); u.searchParams.set('theme', theme.id);
     u.searchParams.set('session', ses.id);
     location.href = u.toString();
   };
@@ -197,7 +205,7 @@ function renderLobby() {
     if (!st?.canPlayLocal) { $('lobbyMsg').textContent = '本地/单机需要先下载该游戏的逻辑包 (.wasm)。请点游戏卡片上的“下载逻辑包”。'; return; }
     const room = roomInp.value.trim() || 'lobby';
     const u = new URL('./games.html', location.href);
-    u.searchParams.set('pack', `./packs/${g.id}.wasm`); u.searchParams.set('seat', '0'); u.searchParams.set('seats', String(g.maxSeats));
+    u.searchParams.set('pack', `./packs/${g.id}.wasm`); u.searchParams.set('seat', '0'); u.searchParams.set('seats', String(seats()));
     u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id); u.searchParams.set('room', room);
     location.href = u.toString();
   };
