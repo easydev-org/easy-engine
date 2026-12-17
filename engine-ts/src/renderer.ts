@@ -142,12 +142,14 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     } else if (it.kind === 'cell') {
       // interactive board cell (may be EMPTY) — view-only proxy; uid targets a slot
       el.className = 'unit cell' + (it.data && (it.data as { occupied?: number }).occupied !== undefined ? ' occupied' : '');
+      const hint = it.data && (it.data as { hint?: string }).hint;
+      if (hint) el.classList.add('hint-' + hint);
       el.innerHTML = '';
     } else if (it.shape === 'circle') {
       el.className = 'unit shape-circle' + (it.faceDown ? ' back' : '');
       if (it.glyph || it.color) {
         if (it.color) el.dataset.color = it.color;
-        el.classList.add(it.color === 'white' ? 'piece-white' : it.color === 'black' ? 'piece-black' : 'piece-colored');
+        if (it.color) el.classList.add('piece-' + String(it.color));
         el.innerHTML = `<span class="cname">${esc(it.glyph ?? it.name)}</span>`;
       } else el.innerHTML = `<span class="cname">${esc(it.name)}</span>`;
     } else if (it.shape === 'rect' || it.shape === 'roundRect' || it.shape === 'capsule' || it.shape === 'polygon') {
@@ -189,6 +191,7 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     const targetable = !!targetAction && kindMatches && (!tgtTargets || tgtTargets.includes(it.uid));
     if (selectable) el.classList.add('selectable');
     if (selectable && st.selected.has(it.uid)) el.classList.add('sel');
+    if (it.data && (it.data as { selected?: boolean }).selected) el.classList.add('sel');
     if (targetable) {
       el.classList.add('targetable');
       if (st.target === it.uid) el.classList.add('targeted');
@@ -196,6 +199,7 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     } else if (selectable) {
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        if ((selectAction as ActionView).immediate) { fire(selectAction!, it.uid); return; }
         const s = selectAction!.select!;
         if (s.min === 1 && s.max === 1) { st.selected.clear(); st.selected.add(it.uid); }
         else if (st.selected.has(it.uid)) st.selected.delete(it.uid); else st.selected.add(it.uid);
@@ -232,6 +236,11 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
   };
   const hideArrow = () => arrowSvg.classList.add('hidden');
 
+  // slot target picking: clicks must reach the CELL under a piece (chess/xiangqi destinations may be
+  // occupied by an enemy) — pieces become click-through while choosing a slot destination
+  if (targetAction?.target?.kind === 'slot') {
+    stage.querySelectorAll<HTMLElement>('.unit:not(.cell):not(.plate)').forEach((el) => { el.style.pointerEvents = 'none'; });
+  }
   // seat target picking: clicking a seat plate selects that seat as the target
   if (targetAction?.target?.kind === 'player' || targetAction?.target?.kind === 'seat-or-card') {
     const legalSeats = targetAction.target?.targets ?? targetAction.target?.seats;

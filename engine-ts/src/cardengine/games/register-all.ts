@@ -12,3 +12,7 @@ import './hearthstone.js';
 import './autochess.js';
 import './werewolf.js';
 import './gomoku.js';
+import './reversi.js';
+import './connect4.js';
+import './xiangqi.js';
+import './chess.js';

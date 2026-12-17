@@ -30,7 +30,7 @@ try {
     await page.goto(`${base}/ts-games/shell.html`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => document.querySelectorAll('.game').length >= 10, null, { timeout: 8000 });
     const n = await page.$$eval('.game', (els) => els.length);
-    ok(n === 11, `shell lists all 11 games (${n})`);
+    ok(n === 15, `shell lists all 15 games (${n})`);
     const before = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
     await page.selectOption('#theme', 'light-paper');
     const after = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());

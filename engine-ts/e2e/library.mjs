@@ -46,7 +46,7 @@ try {
   await page.goto(`${base}/ts-games/shell.html`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.querySelectorAll('.game').length >= 10, null, { timeout: 8000 });
 
-  ok((await page.$$eval('.game', (e) => e.length)) === 11, 'home screen lists all 11 open games');
+  ok((await page.$$eval('.game', (e) => e.length)) === 15, 'home screen lists all 15 open games');
   const card0 = await page.$eval('.game', (e) => e.textContent.replace(/\s+/g, ' '));
   ok(/客户端资源/.test(card0) && /逻辑包/.test(card0), 'card shows client art and logic pack as separate downloads');
   ok(!(await page.$eval('.game button.play', (e) => e.disabled)) && /下载客户端资源并开始/.test(await page.$eval('.game button.play', (e) => e.textContent)), 'clicking play offers to download client art and start (not a dead disabled button)');

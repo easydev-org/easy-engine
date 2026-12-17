@@ -56,6 +56,9 @@ export interface ActionView {
   choices?: number[];
   /** static payload merged into the intent (e.g. {value: 3} for a bid) */
   payload?: Record<string, unknown>;
+  /** when true, clicking a selectable item fires this action immediately (no confirm button) —
+   *  used for two-step flows like chess/xiangqi: step 1 select a piece, step 2 pick a destination slot. */
+  immediate?: boolean;
 }
 
 export interface Presentation {

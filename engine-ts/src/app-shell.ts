@@ -30,6 +30,10 @@ const BUILTIN_GAMES = [
   { id: 'hearthstone', title: '炉石传说', minSeats: 2, maxSeats: 2 },
   { id: 'sanguosha', title: '三国杀', minSeats: 4, maxSeats: 4 },
   { id: 'gomoku', title: '五子棋', minSeats: 2, maxSeats: 2 },
+  { id: 'reversi', title: '黑白棋', minSeats: 2, maxSeats: 2 },
+  { id: 'connect4', title: '四子棋', minSeats: 2, maxSeats: 2 },
+  { id: 'xiangqi', title: '中国象棋', minSeats: 2, maxSeats: 2 },
+  { id: 'chess', title: '国际象棋', minSeats: 2, maxSeats: 2 },
 ];
 
 const themes: Theme[] = [...BUILTIN_THEMES];

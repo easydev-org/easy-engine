@@ -24,6 +24,35 @@ Rules:
 
 ## [Unreleased]
 
+### Added — 4 more board games on the generic engine: Reversi, Connect Four, Xiangqi, Chess
+All four are rule-complete TS modules + `.wasm` logic packs with per-step parity vs the TS oracle
+(total 15 games, 15 wasm packs). They use the slot/cell primitives from the Gomoku change:
+empty cells are view-only proxies (`view.cells`); actions target slots.
+- **黑白棋 Reversi / Othello** (`reversi`): 8×8, bracket-and-flip, automatic pass when no legal move,
+  disc-count winner. Intent `{type:'place', target: cellUid}`; only legal empty cells are targets.
+- **四子棋 Connect Four** (`connect4`): 7×6, drop into the lowest empty cell of a column, 4-in-a-row
+  (any direction), full-board draw. Intent `{type:'drop', target: cellUid}` (any cell in a column works).
+- **国际象棋 Chess** (`chess`): full legal move generation for P/N/B/R/Q/K, castling (rights + path +
+  not-through-check), en passant, auto-queen promotion, check, checkmate, stalemate, 50-move and
+  insufficient-material draws.
+- **中国象棋 Xiangqi** (`xiangqi`): K/A palace, elephant river + eye block, horse leg block, chariot
+  slide, cannon screen capture, soldier forward/sideways-after-river, flying general, self-check filter;
+  no legal move loses (checkmate/stalemate).
+- Two-step board interaction: prompt step 1 `select` (immediate: clicking a piece fires the select),
+  step 2 `move` with `target.kind:'slot'`; `ActionView.immediate` added; pieces become click-through while
+  picking a slot destination so clicks reach the cell; the floating menu is hidden during slot picking.
+- Renderer: cell `hint` classes (chess light/dark squares, connect4 drop hints), piece colours
+  (`piece-red/black/white`) with larger glyphs, no glyph clipping; `SolvedGrid` supports edge lines
+  (`grid.edges` for bordered 8×8 boards); grid line loop fixed for odd sizes.
+- Layouts for all four games (borders, 8×8/7×6/9×10/8×8 boards, pieces centred on cell centres).
+- Library lists 15 games (app shell + build catalogue); server loads 15 wasm packs.
+- tests: `test/board-slots.test.mjs` +4 tests (reversi/connect4/xiangqi/chess rules, castling, en
+  passant, promotion, fool's mate, xiangqi checkmate) -> 272 unit tests; `e2e/board-games.mjs`
+  (chess/xiangqi two-step select->slot flow, reversi flips, connect4 drop, Pixi backend on xiangqi);
+  CI runs it; parity gate P1-REVERSI 3/3, P1-CONNECT4 4/4, P1-CHESS 8/8, P1-XIANGQI 6/6, packs 15/15.
+
+## [Unreleased]
+
 ### Added — generic board-game primitives (slots, empty cells, Pixi backend) + Gomoku (五子棋)
 - Core: `SlotKey`/`Slot`, `Entity.slot`, `AreaDef.shape:'grid'` (+rows/cols). Empty slots are NOT entities:
   `occupant(state,p,zone,slot)`/`slotMap` derive occupancy; `moveToSlot` moves to a slot (displacing any

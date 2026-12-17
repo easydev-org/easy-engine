@@ -55,7 +55,7 @@ export interface Region {
   layout?: RegionLayout;
   item?: ItemStyle;
   /** draw a static board grid behind the children (lines + optional dots at intersections) */
-  grid?: { rows: number; cols?: number; lines?: boolean; dots?: boolean };
+  grid?: { rows: number; cols?: number; lines?: boolean; dots?: boolean; edges?: boolean };
   children?: Region[];
 }
 export interface TableLayout { design: { w: number; h: number }; root: Region }
@@ -284,12 +284,15 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
       // static board grid: one line per row/col through the CENTRE of each cell (intersections at cell centres,
       // matching empty cells placed on a rows×cols grid: cell (r,c) covers [c/cols,(c+1)/cols] × [r/rows,(r+1)/rows]).
       const rows = Math.max(1, region.grid.rows); const cols = Math.max(1, region.grid.cols ?? rows);
-      for (let r = 0; r < rows; r++) {
-        const y = rAbs.y + ((r + 0.5) / rows) * rAbs.h;
+      const edge = !!region.grid.edges;
+      // non-edge: one line through each cell centre (rows lines + cols lines); edge: lines on the
+      // outer boundaries too (rows+1 vertical divisions + cols+1 horizontal divisions)
+      for (let r = 0; r < (edge ? rows + 1 : rows); r++) {
+        const y = rAbs.y + (edge ? r / rows : (r + 0.5) / rows) * rAbs.h;
         grids.push({ id: `${region.id ?? 'g'}-h${r}`, x1: rAbs.x, y1: y, x2: rAbs.x + rAbs.w, y2: y, kind: 'line', z });
       }
-      for (let c = 0; c < cols; c++) {
-        const x = rAbs.x + ((c + 0.5) / cols) * rAbs.w;
+      for (let c = 0; c < (edge ? cols + 1 : cols); c++) {
+        const x = rAbs.x + (edge ? c / cols : (c + 0.5) / cols) * rAbs.w;
         grids.push({ id: `${region.id ?? 'g'}-v${c}`, x1: x, y1: rAbs.y, x2: x, y2: rAbs.y + rAbs.h, kind: 'line', z });
       }
       if (region.grid.dots) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -364,6 +367,38 @@ export function tableLayoutFromSimple(gameId: string, design = { w: 1600, h: 900
 /** Rich, explicit layout trees for the 10 games. Each region has a rect + data source + arrangement +
  *  item style; z decides paint order. Missing zones simply render nothing. */
 export const GAME_TABLE_LAYOUTS: Record<string, TableLayout> = {
+  reversi: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
+    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'board-grid', rect: { x: 0.28, y: 0.13, w: 0.44, h: 0.60 }, z: 2, grid: { rows: 8, cols: 8, lines: true, dots: false, edges: true },
+      children: [
+        { id: 'cells', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 2, source: { kind: 'cells' }, layout: { type: 'grid' }, item: { shape: 'cell' } },
+        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.105, h: 0.105 } },
+      ] },
+  ] } },
+  connect4: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
+    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'board-grid', rect: { x: 0.24, y: 0.13, w: 0.52, h: 0.60 }, z: 2, grid: { rows: 6, cols: 7, lines: true, dots: false, edges: true },
+      children: [
+        { id: 'cells', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 2, source: { kind: 'cells' }, layout: { type: 'grid' }, item: { shape: 'cell' } },
+        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.12, h: 0.14 } },
+      ] },
+  ] } },
+  xiangqi: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
+    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'board-grid', rect: { x: 0.35, y: 0.12, w: 0.30, h: 0.62 }, z: 2, grid: { rows: 10, cols: 9, lines: true, dots: false },
+      children: [
+        { id: 'cells', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 2, source: { kind: 'cells' }, layout: { type: 'grid' }, item: { shape: 'cell' } },
+        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.092, h: 0.092 } },
+      ] },
+  ] } },
+  chess: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
+    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'board-grid', rect: { x: 0.28, y: 0.13, w: 0.44, h: 0.60 }, z: 2, grid: { rows: 8, cols: 8, lines: false, dots: false },
+      children: [
+        { id: 'cells', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 2, source: { kind: 'cells' }, layout: { type: 'grid' }, item: { shape: 'cell' } },
+        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.105, h: 0.105 } },
+      ] },
+  ] } },
   gomoku: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
     { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
     // board: 15x15 grid lines (static) + clickable cells + pieces (view.table placed by x/y)

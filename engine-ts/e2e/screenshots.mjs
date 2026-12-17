@@ -20,7 +20,7 @@ const serve = (dir) => new Promise((resolve) => {
 
 const games = [
   ['blackjack', 1], ['uno', 2], ['gofish', 2], ['loveletter', 2], ['doudizhu', 3],
-  ['holdem', 2], ['werewolf', 6], ['autochess', 2], ['hearthstone', 2], ['sanguosha', 4], ['gomoku', 2],
+  ['holdem', 2], ['werewolf', 6], ['autochess', 2], ['hearthstone', 2], ['sanguosha', 4], ['gomoku', 2], ['reversi', 2], ['connect4', 2], ['xiangqi', 2], ['chess', 2],
 ];
 fs.mkdirSync(OUT, { recursive: true });
 const { port, server } = await serve(ROOT);

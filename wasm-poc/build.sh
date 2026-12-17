@@ -58,6 +58,22 @@ echo "[P1] 五子棋 Gomoku as .wasm — whole-game parity vs TS"
 "$ASC" gomoku.ts -o gomoku.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node gomoku-parity.mjs gomoku.wasm
 
+echo "[P1] 黑白棋 Reversi as .wasm — whole-game parity vs TS"
+"$ASC" reversi.ts -o reversi.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node reversi-parity.mjs reversi.wasm
+
+echo "[P1] 四子棋 Connect Four as .wasm — whole-game parity vs TS"
+"$ASC" connect4.ts -o connect4.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node connect4-parity.mjs connect4.wasm
+
+echo "[P1] 国际象棋 Chess as .wasm — whole-game parity vs TS"
+"$ASC" chess.ts -o chess.wasm --runtime stub --optimize --initialMemory 32 >/dev/null
+node chess-parity.mjs chess.wasm
+
+echo "[P1] 中国象棋 Xiangqi as .wasm — whole-game parity vs TS"
+"$ASC" xiangqi.ts -o xiangqi.wasm --runtime stub --optimize --initialMemory 32 >/dev/null
+node xiangqi-parity.mjs xiangqi.wasm
+
 echo "[P1] assemble downloadable packs (wasm-packs/) from every ported game"
 rm -rf wasm-packs && mkdir -p wasm-packs
 mkpack() { cp "$1" "wasm-packs/$2.wasm"; printf '{"id":"%s","title":"%s","minSeats":%s,"maxSeats":%s}' "$2" "$3" "$4" "$5" > "wasm-packs/$2.meta.json"; }
@@ -72,5 +88,9 @@ mkpack autochess.wasm autochess "自走棋" 2 4
 mkpack hearthstone.wasm hearthstone "炉石传说" 2 2
 cp sanguosha.wasm wasm-packs/sanguosha.wasm; printf '{"id":"sanguosha","title":"三国杀","minSeats":4,"maxSeats":4}' > wasm-packs/sanguosha.meta.json
 mkpack gomoku.wasm gomoku "五子棋" 2 2
+mkpack reversi.wasm reversi "黑白棋" 2 2
+mkpack connect4.wasm connect4 "四子棋" 2 2
+mkpack chess.wasm chess "国际象棋" 2 2
+mkpack xiangqi.wasm xiangqi "中国象棋" 2 2
 ls wasm-packs/*.wasm | wc -l | xargs echo "packs:"
-echo "P1-PACKS PASS ($(ls wasm-packs/*.wasm | wc -l)/11 games packaged)"
+echo "P1-PACKS PASS ($(ls wasm-packs/*.wasm | wc -l)/15 games packaged)"

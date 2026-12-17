@@ -11,7 +11,7 @@ const meta = Object.fromEntries(readdirSync(PACKS).filter((f) => f.endsWith('.me
 
 test('P1: every ported game is shipped as a loadable .wasm pack', async () => {
   const ids = await registerWasmPacks(PACKS);
-  assert.equal(ids.length, 11, `registerWasmPacks found ${ids.length} packs: ${ids.join(',')}`);
+  assert.equal(ids.length, 15, `registerWasmPacks found ${ids.length} packs: ${ids.join(',')}`);
   const registered = new Set(listGames().map((g) => g.id));
   for (const id of ids) assert.ok(registered.has(id), `${id} is a registered game`);
 });
