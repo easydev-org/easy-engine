@@ -141,7 +141,7 @@ function renderGames() {
       <div class="bar"><i class="pbar"></i></div>
       <div class="muted pmsg" style="min-height:16px"></div>
       <div class="row" style="margin:0">
-        <button class="play small" ${!artOk ? 'disabled' : ''}>${artOk ? '开始游戏' : '需先下载客户端资源'}</button>
+        <button class="play small">${artOk ? '开始游戏' : '下载客户端资源并开始'}</button>
         <button class="logic small primary" ${!manifest || !st ? 'disabled' : ''}>${logicOk ? '逻辑包已装' : logicRec ? '更新逻辑包' : '下载逻辑包 (本地/回放)'}</button>
         <button class="un small ghost" ${!logicRec ? 'disabled' : ''}>卸载逻辑包</button>
       </div>`;
@@ -150,7 +150,24 @@ function renderGames() {
     const playBtn = el.querySelector('button.play') as HTMLButtonElement;
     const logicBtn = el.querySelector('button.logic') as HTMLButtonElement;
     const unBtn = el.querySelector('button.un') as HTMLButtonElement;
-    playBtn.onclick = () => openLobby({ id: g.id, title: g.title, minSeats: g.minSeats, maxSeats: g.maxSeats });
+    playBtn.onclick = async () => {
+      if (!artOk) {
+        // One click: download the shared client art (needed to render any game), then open the lobby.
+        if (!manifest?.art) return;
+        playBtn.disabled = true;
+        try {
+          await installArt(manifest.art, (p) => {
+            const pct = p.total ? Math.round((p.bytes / p.total) * 100) : 0;
+            pbar.style.width = pct + '%';
+            pmsg.textContent = `客户端资源下载中 ${p.filesDone}/${p.filesTotal} · ${pct}%`;
+          });
+          pmsg.textContent = '客户端资源已就绪';
+          renderArtCard(); renderGames();
+        } catch (e) { pmsg.textContent = '下载失败: ' + String(e); playBtn.disabled = false; return; }
+      }
+      openLobby({ id: g.id, title: g.title, minSeats: g.minSeats, maxSeats: g.maxSeats });
+      if (!artOk) { const fresh = $('games').querySelector('.game button.play') as HTMLButtonElement | null; if (fresh) fresh.focus(); }
+    };
     unBtn.onclick = async () => { await uninstallLogic(g.id); renderGames(); };
     logicBtn.onclick = async () => {
       if (!manifest) return; logicBtn.disabled = true;

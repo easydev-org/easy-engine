@@ -24,6 +24,11 @@ Rules:
 
 ## [Unreleased]
 
+### Fixed — one-click download-and-play (no more dead disabled button)
+- The game card's play button was disabled until client art was downloaded. It now reads "下载客户端资源并开始":
+  one click downloads the shared client art (progress shown on the card), then opens the room lobby; once art
+  is installed it becomes "开始游戏" and opens the lobby directly. e2e/library covers it.
+
 ### Fixed — real multiplayer playability (found by playing a full UNO match with two browser users)
 - renderer: selecting a card now sends BOTH `uid` (single card) and `uids` (multi-select, doudizhu) plus the
   card's `rank`, so UNO / Go Fish / Love Letter / Auto-battler / Hearthstone / Sanguosha intents are accepted

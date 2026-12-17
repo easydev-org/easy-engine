@@ -49,14 +49,18 @@ try {
   ok((await page.$$eval('.game', (e) => e.length)) === 10, 'home screen lists all 10 open games');
   const card0 = await page.$eval('.game', (e) => e.textContent.replace(/\s+/g, ' '));
   ok(/客户端资源/.test(card0) && /逻辑包/.test(card0), 'card shows client art and logic pack as separate downloads');
-  ok(await page.$eval('.game button.play', (e) => e.disabled), 'play disabled until client art is downloaded');
+  ok(!(await page.$eval('.game button.play', (e) => e.disabled)) && /下载客户端资源并开始/.test(await page.$eval('.game button.play', (e) => e.textContent)), 'clicking play offers to download client art and start (not a dead disabled button)');
 
-  // 1) download ONLY client art
-  await page.click('#artUpdate');
+  // 1) clicking a game's play button downloads ONLY the shared client art, then opens the lobby
+  const cached0 = await page.evaluate(async () => { const c = await caches.open('easy-engine-assets-v1'); return (await c.keys()).length; });
+  ok(cached0 === 0, 'no art cached yet before first click');
+  await page.locator('.game button.play').first().click();
+  await page.waitForSelector('#lobby:not(.hidden)', { timeout: 20000 });
   await page.waitForFunction(() => /已是最新/.test(document.querySelector('#artUpdate').textContent), null, { timeout: 15000 });
   const cached = await page.evaluate(async () => { const c = await caches.open('easy-engine-assets-v1'); return [...(await c.keys())].map((r) => new URL(r.url).pathname); });
   ok(cached.some((p) => /\/cards\//.test(p)) && !cached.some((p) => /\/packs\/.*\.wasm/.test(p)), `downloading client art fetched only art (no wasm) (${cached.length} files)`);
-  ok(!(await page.$eval('.game button.play', (e) => e.disabled)), 'online play enabled by client art alone (no wasm needed)');
+  ok(!(await page.$eval('.game button.play', (e) => e.disabled)) && /开始游戏/.test(await page.$eval('.game button.play', (e) => e.textContent)), 'play becomes 开始游戏 after art is installed (online play needs no wasm)');
+  await page.click('#lobbyClose');
 
   // 2) logic pack is a SEPARATE download
   const logicBefore = await page.evaluate(() => document.querySelector('.game button.logic').textContent);
