@@ -1173,6 +1173,25 @@ async function main() {
       await page.close();
     }
 
+    // ---- WASM PACKS: several games run as single .wasm files in the browser (localfirst) ----
+    {
+      console.log('\n[wasm packs: multiple games as local .wasm authority]');
+      const cases = [
+        { url: 'ts-games/games.html?pack=./packs/doudizhu.wasm&seat=0&seats=3', game: 'doudizhu', seats: 3 },
+        { url: 'ts-games/games.html?pack=./packs/werewolf.wasm&seat=0&seats=6', game: 'werewolf', seats: 6 },
+        { url: 'ts-games/games.html?pack=./packs/uno.wasm&seat=0&seats=2', game: 'uno', seats: 2 },
+        { url: 'ts-games/games.html?pack=./packs/hearthstone.wasm&seat=0&seats=2', game: 'hearthstone', seats: 2 },
+      ];
+      for (const c of cases) {
+        const { page, errors } = await loadDemo(browser, base, c.url, '__game');
+        await page.waitForFunction(() => window.__game && window.__game.view && window.__game.local === true, null, { timeout: 8000 });
+        const v = await page.evaluate(() => window.__game.view);
+        ok(v.game === c.game && v.seats.length === c.seats, `browser runs ${c.game}.wasm locally (${v.seats.length} seats)`);
+        ok(errors.length === 0, `${c.game}.wasm: no console errors (${errors.length})`);
+        await page.close();
+      }
+    }
+
     // ---- split deployment: standalone server + separate client build ----
     {
       console.log('\n[split mode: server + client]');

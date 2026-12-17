@@ -20,7 +20,10 @@ find "$DEMO" -name "*.d.ts" -delete 2>/dev/null || true
 cp node_modules/pixi.js/dist/pixi.mjs "$DEMO/pixi.mjs"
 cp index.html player.html editor.html ui-demo.html net-demo.html sanguosha.html replay-viewer.html games.html "$DEMO"/
 cp sample-replay.json "$DEMO"/ 2>/dev/null || true
-mkdir -p "$DEMO"/packs && cp "$ROOT/wasm-poc/"*.wasm "$DEMO"/packs/ 2>/dev/null || true
+mkdir -p "$DEMO"/packs
+# ship the assembled playable packs (built by wasm-poc/build.sh) with their meta; fall back to raw *.wasm
+if [ -d "$ROOT/wasm-poc/wasm-packs" ]; then cp "$ROOT/wasm-poc/wasm-packs/"* "$DEMO"/packs/ 2>/dev/null || true; fi
+cp "$ROOT/wasm-poc/"*.wasm "$DEMO"/packs/ 2>/dev/null || true
 cp scene.json "$DEMO"/ 2>/dev/null || true
 # atlas: prefer the canonical copy shipped with engine-ts (assets/), else fall back to the Rust dist.
 if [ -f "$HERE/assets/atlas.json" ]; then

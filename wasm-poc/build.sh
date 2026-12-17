@@ -48,3 +48,24 @@ node autochess-round-parity.mjs autochess.wasm
 echo "[P1] 炉石传说 Hearthstone-like FULL ROUND as .wasm — whole-game parity vs TS"
 "$ASC" hearthstone.ts -o hearthstone.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node hearthstone-round-parity.mjs hearthstone.wasm
+echo "[P1] 三国杀 Sanguosha FULL ROUND as .wasm — whole-game parity vs TS"
+# sanguosha is long-running with many response windows => build with the INCREMENTAL runtime (real GC),
+# not the stub runtime (no GC) used by the short single-round ports.
+"$ASC" sanguosha.ts -o sanguosha.wasm --runtime incremental --optimize --initialMemory 64 >/dev/null
+node sanguosha-round-parity.mjs sanguosha.wasm
+
+echo "[P1] assemble downloadable packs (wasm-packs/) from every ported game"
+rm -rf wasm-packs && mkdir -p wasm-packs
+mkpack() { cp "$1" "wasm-packs/$2.wasm"; printf '{"id":"%s","title":"%s","minSeats":%s,"maxSeats":%s}' "$2" "$3" "$4" "$5" > "wasm-packs/$2.meta.json"; }
+mkpack blackjack.wasm blackjack "Blackjack" 1 4
+mkpack uno.wasm uno "UNO" 2 6
+mkpack gofish.wasm gofish "Go Fish" 2 4
+mkpack loveletter.wasm loveletter "Love Letter" 2 2
+mkpack doudizhu.wasm doudizhu "斗地主" 3 3
+mkpack holdem.wasm holdem "Texas Hold'em" 2 6
+mkpack werewolf.wasm werewolf "狼人杀" 6 6
+mkpack autochess.wasm autochess "自走棋" 2 4
+mkpack hearthstone.wasm hearthstone "炉石传说" 2 2
+cp sanguosha.wasm wasm-packs/sanguosha.wasm; printf '{"id":"sanguosha","title":"三国杀","minSeats":4,"maxSeats":4}' > wasm-packs/sanguosha.meta.json
+ls wasm-packs/*.wasm | wc -l | xargs echo "packs:"
+echo "P1-PACKS PASS ($(ls wasm-packs/*.wasm | wc -l)/10 games packaged)"

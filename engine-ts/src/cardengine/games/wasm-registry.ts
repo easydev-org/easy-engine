@@ -9,15 +9,13 @@ import { wasmGameModule } from './wasm-module.js';
 
 export interface PackMeta { id: string; title: string; minSeats: number; maxSeats: number }
 
-const wasmImports = { env: { abort: () => { throw new Error('wasm abort'); } } };
-
-/** Instantiate one .wasm pack as a GameModule (no registration). */
+/** Compile one .wasm pack into a GameModule (no registration). Each create() gets a fresh instance. */
 export async function loadWasmPack(wasmPath: string, meta: Partial<PackMeta> = {}): Promise<ReturnType<typeof wasmGameModule>> {
   const bytes = readFileSync(wasmPath);
-  const { instance } = await WebAssembly.instantiate(bytes, wasmImports);
+  const compiled = await WebAssembly.compile(bytes);
   const id = meta.id ?? path.basename(wasmPath, '.wasm');
   const m: PackMeta = { id, title: meta.title ?? id, minSeats: meta.minSeats ?? 1, maxSeats: meta.maxSeats ?? 4 };
-  return wasmGameModule(instance, m);
+  return wasmGameModule(compiled, m);
 }
 
 /** Load and register every <id>.wasm in `dir` (reads <id>.meta.json when present). Returns registered ids. */
@@ -41,8 +39,8 @@ export async function registerWasmPacks(dir: string): Promise<string[]> {
 
 /** Register a single pack from raw bytes (browser: fetched ArrayBuffer; Node: buffer). */
 export async function registerWasmBytes(bytes: BufferSource, meta: PackMeta): Promise<string> {
-  const { instance } = await WebAssembly.instantiate(bytes, wasmImports);
-  const mod = wasmGameModule(instance, meta);
+  const compiled = await WebAssembly.compile(bytes);
+  const mod = wasmGameModule(compiled, meta);
   registerGame(mod);
   return mod.id;
 }

@@ -6,8 +6,8 @@ import { wasmGameModule, verifyReplay } from '../dist/cardengine/games/wasm-modu
 const bytes = readFileSync(new URL('../../wasm-poc/blackjack.wasm', import.meta.url));
 
 async function loadModule() {
-  const { instance } = await WebAssembly.instantiate(bytes, { env: { abort: () => { throw new Error('abort'); } } });
-  return wasmGameModule(instance, { id: 'wblackjack', title: 'Blackjack (wasm)', minSeats: 1, maxSeats: 4 });
+  const compiled = await WebAssembly.compile(bytes);
+  return wasmGameModule(compiled, { id: 'wblackjack', title: 'Blackjack (wasm)', minSeats: 1, maxSeats: 4 });
 }
 
 test('W6: a .wasm pack implements GameModule and runs create/view/intent', async () => {
