@@ -164,12 +164,4 @@ async function start() {
   net.connect();
   (window as any).__game = { get view() { return view; }, get spectating() { return spectating; }, get session() { return activeSession(); }, send: (m: any) => net!.send(m), reconnectAsSession, registerRenderer, draw };
 }
-function maybeEnablePixi(): void {
-  try {
-    const q = new URLSearchParams(location.search).get('renderer');
-    const pref = q || localStorage.getItem('easy-engine:renderer');
-    if (pref === 'pixi') void import('./renderer-pixi.js').then((m) => m.enablePixi()).catch((e) => console.warn('pixi renderer failed', e));
-  } catch { /* */ }
-}
-maybeEnablePixi();
 start();

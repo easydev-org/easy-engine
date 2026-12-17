@@ -35,8 +35,6 @@ bundle_entry() { # src-entry, out-name
 }
 bundle_entry games-ui games-ui.js
 bundle_entry app-shell app-shell.js
-# optional PixiJS rendering backend (loaded on demand with ?renderer=pixi)
-bundle_entry renderer-pixi renderer-pixi.js
 # theme.js is a plain module with no bare imports — copy it for the inline ?theme= loader in games.html
 cp dist/theme.js "$DEMO"/theme.js
 cp src/sw.js "$DEMO"/sw.js

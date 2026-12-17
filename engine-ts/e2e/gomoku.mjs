@@ -35,11 +35,11 @@ try {
 
   const initial = await page.evaluate(() => {
     const v = window.__game.view;
-    return { cells: v.cells.length, occupied: v.cells.filter((c) => c.occupied !== undefined).length, table: v.table.length, targets: v.prompt.actions[0].target.targets.length, targetKind: v.prompt.actions[0].target.kind, gridLines: document.querySelectorAll('.grid-line').length, domCells: document.querySelectorAll('.unit.cell').length };
+    return { cells: v.cells.length, occupied: v.cells.filter((c) => c.occupied !== undefined).length, table: v.table.length, targets: v.prompt.actions[0].target.targets.length, targetKind: v.prompt.actions[0].target.kind, gridLines: Number(document.querySelector('.table-stage')?.dataset.gridLines || 0), domCells: document.querySelectorAll('.unit.cell').length, canvas: !!document.querySelector('canvas.pixi-layer') };
   });
   ok(initial.cells === 225 && initial.occupied === 0 && initial.table === 0, `empty board: 225 cell proxies, no stones, no placeholder entities (${initial.cells} cells, ${initial.table} pieces)`);
   ok(initial.targetKind === 'slot' && initial.targets === 225, `prompt targets slots: all 225 empty cells are legal`);
-  ok(initial.gridLines === 30 && initial.domCells === 225, `board drawn: 30 grid lines (15+15) + 225 clickable cells in DOM`);
+  ok(initial.gridLines === 30 && initial.domCells === 225 && initial.canvas, `board drawn by Pixi: 30 grid lines (15+15) + 225 clickable cell hit-boxes + canvas`);
 
   // click an empty cell to place a stone; the SAME browser switches to seat 1 via another page (same wasm local host is single-seat),
   // so use a second page as seat 1 in the same local game via a tiny synthetic intent through the wasm — instead use two online users.
@@ -88,17 +88,16 @@ try {
   // ---- Pixi backend: same solved table drawn on a canvas, DOM cells still clickable ----
   const P2 = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
   const err2 = []; P2.on('pageerror', (e) => err2.push(String(e)));
-  await P2.goto(`${baseUrl}/ts-games/games.html?pack=./packs/gomoku.wasm&seat=0&seats=2&renderer=pixi`, { waitUntil: 'networkidle' });
+  await P2.goto(`${baseUrl}/ts-games/games.html?pack=./packs/gomoku.wasm&seat=0&seats=2`, { waitUntil: 'networkidle' });
   await P2.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
-  await P2.waitForFunction(() => document.querySelector('.table-stage')?.classList.contains('pixi-live'), null, { timeout: 15000 }).catch(() => {});
-  const pixi = await P2.evaluate(() => ({ mode: document.querySelector('.table-stage')?.className, canvas: !!document.querySelector('.pixi-layer.pixi-layer') || !!document.querySelector('canvas.pixi-layer'), live: document.querySelector('.table-stage')?.classList.contains('pixi-live'), ghosts: document.querySelectorAll('.unit.pixi-ghost').length, cells: document.querySelectorAll('.unit.cell').length }));
-  ok(pixi.live === true && pixi.canvas === true, `Pixi backend initialises a WebGL canvas layer (${pixi.mode})`);
-  ok(pixi.ghosts === 0 && pixi.cells === 225, 'DOM stays the hit layer (225 clickable cells; no item ghosts on an empty board)');
-  // click a cell through the DOM hit layer with Pixi enabled -> a stone is drawn by Pixi (ghost item appears in DOM)
+  await P2.waitForFunction(() => document.querySelector('#board')?.classList.contains('pixi-ready'), null, { timeout: 15000 }).catch(() => {});
+  const pixi = await P2.evaluate(() => ({ mode: document.querySelector('.table-stage')?.className, canvas: !!document.querySelector('canvas.pixi-layer'), ready: document.querySelector('#board')?.classList.contains('pixi-ready'), cells: document.querySelectorAll('.unit.cell').length }));
+  ok(pixi.ready === true && pixi.canvas === true, `Pixi is the ONLY renderer (always on) — canvas ready (${pixi.ready})`);
+  ok(pixi.cells === 225, 'DOM stays a transparent hit layer (225 clickable cells)');
   await P2.locator(`.unit.cell[data-uid="${7 * 15 + 7 + 1}"]`).click({ timeout: 4000 });
   await P2.waitForTimeout(500);
-  const after = await P2.evaluate(() => ({ stones: window.__game.view.table.length, ghosts: document.querySelectorAll('.unit.pixi-ghost').length }));
-  ok(after.stones === 1 && after.ghosts === 1, `left click still places a stone with Pixi enabled (stones=${after.stones}, pixi drew 1 piece + DOM ghost hit-area)`);
+  const after = await P2.evaluate(() => ({ stones: window.__game.view.table.length, items: Number(document.querySelector('.table-stage')?.dataset.items) }));
+  ok(after.stones === 1 && after.items >= 226, `left click places a stone; Pixi redraws (stones=${after.stones}, items=${after.items})`);
   ok(err2.length === 0, `no page errors in Pixi mode (${err2.length})`);
   await P2.close();
 } finally {

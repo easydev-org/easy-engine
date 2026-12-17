@@ -112,14 +112,14 @@ try {
   {
     const p3 = await browser.newPage({ viewport: { width: 1280, height: 860 } });
     const errs = []; p3.on('pageerror', (e) => errs.push(String(e)));
-    await p3.goto(`${base}/ts-games/games.html?pack=./packs/xiangqi.wasm&seat=0&seats=2&renderer=pixi`, { waitUntil: 'networkidle' });
+    await p3.goto(`${base}/ts-games/games.html?pack=./packs/xiangqi.wasm&seat=0&seats=2`, { waitUntil: 'networkidle' });
     await p3.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
-    await p3.waitForFunction(() => document.querySelector('.table-stage')?.classList.contains('pixi-live'), null, { timeout: 15000 }).catch(() => {});
-    const px = await p3.evaluate(() => ({ live: document.querySelector('.table-stage')?.classList.contains('pixi-live'), ghosts: document.querySelectorAll('.unit.pixi-ghost').length, cells: document.querySelectorAll('.unit.cell').length }));
-    ok(px.live && px.ghosts === 32 && px.cells === 90, `pixi: xiangqi board drawn by Pixi (32 piece ghosts + 90 clickable cells, live=${px.live})`);
+    await p3.waitForFunction(() => document.querySelector('#board')?.classList.contains('pixi-ready'), null, { timeout: 15000 }).catch(() => {});
+    const px = await p3.evaluate(() => ({ ready: document.querySelector('#board')?.classList.contains('pixi-ready'), canvas: !!document.querySelector('canvas.pixi-layer'), cells: document.querySelectorAll('.unit.cell').length }));
+    ok(px.ready && px.canvas && px.cells === 90, `xiangqi drawn by Pixi (canvas ready, 90 clickable cell hit-boxes)`);
     await p3.locator('.unit.shape-circle[data-uid="10064"]').click({ force: true });
     await p3.waitForFunction(() => window.__game.view.turn.step === 'move', null, { timeout: 4000 });
-    ok(true, 'pixi: selecting a piece still works through the DOM hit layer');
+    ok(true, 'selecting a piece works through the transparent DOM hit layer');
     ok(errs.length === 0, `pixi: no page errors (${errs.length})`);
     await p3.close();
   }

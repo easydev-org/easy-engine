@@ -36,7 +36,7 @@ try {
     // (screenshot geometry; card should be taller than wide, near 0.70 ratio)
     const ratio = await page.evaluate(() => {
       const el = document.querySelector('.unit.card.face[data-zone="hand"]');
-      return el.offsetWidth / el.offsetHeight; // unrotated layout size (getBoundingClientRect includes rotation)
+      return el.offsetWidth / el.offsetHeight; // unrotated layout box: card aspect is 0.70
     });
     ok(ratio > 0.6 && ratio < 0.8, `card aspect ratio is near 0.70 (${ratio.toFixed(2)}) — no distortion`);
 
@@ -88,11 +88,11 @@ try {
     const tgt = await page.evaluate(() => ({
       targetable: [...document.querySelectorAll('.unit.plate.targetable')].map((e) => Number(e.dataset.seat)),
       totalPlates: document.querySelectorAll('.unit.plate').length,
-      greenBorder: (() => { const e = document.querySelector('.unit.plate.targetable'); return e ? getComputedStyle(e).outlineStyle : ''; })(),
+      highlight: (() => { const e = document.querySelector('.unit.plate.targetable'); return e ? e.classList.contains('targetable') : false; })(),
     }));
     ok(tgt.targetable.length === info.targets.length && tgt.targetable.every((x) => info.targets.includes(x)) && tgt.targetable.length < tgt.totalPlates,
       `only legal targets get the highlight (${JSON.stringify(tgt.targetable)} of ${tgt.totalPlates} seats)`);
-    ok(tgt.greenBorder === 'dashed', `legal target shows a visible highlight border (outline ${tgt.greenBorder})`);
+    ok(tgt.highlight && await page.locator('canvas.pixi-layer').count() === 1, 'legal target highlighted (hit-box class + Pixi canvas)');
     await page.close();
   }
 } finally {

@@ -111,7 +111,13 @@ function collectSource(view: GameView, src: RegionSource | undefined): { seat?: 
   if (src.kind === 'table') return [{ zone: 'table', cards: (view.table ?? []) as CardView[] }];
   if (src.kind === 'seatInfo') {
     const seats = src.seat === 'self' ? view.seats.filter((s) => s.seat === view.you) : view.seats;
-    return seats.map((s) => ({ seat: s.seat, zone: 'info', cards: [], plate: { name: s.name, status: s.status } }));
+    return seats.map((s) => {
+      // 3+ player games hide other hands completely; show the count on the seat plate (2p games show
+      // the other hand as card backs, 1p games have no other seat)
+      const status = view.seats.length > 2 && s.seat !== view.you && s.handCount > 0
+        ? [...s.status, `手牌 ${s.handCount}`] : s.status;
+      return { seat: s.seat, zone: 'info', cards: [], plate: { name: s.name, status } };
+    });
   }
   if (src.kind === 'allSeats') {
     const out: (CardView & { faceDown?: boolean })[] = [];
@@ -126,11 +132,15 @@ function collectSource(view: GameView, src: RegionSource | undefined): { seat?: 
   return seats.map((s) => {
     if (zone === 'hand') {
       const cards = s.hand?.length ? s.hand.slice() : [];
-      // opponent's hidden hand: synthesize card backs from handCount (no faces leaked)
+      // Opponent/other hands: only TWO-PLAYER games show the other player's full hand (as card backs).
+      // In 3+ player games other hands are hidden — only the hand COUNT is shown (on the seat plate).
       if (cards.length === 0 && s.seat !== view.you && s.handCount > 0) {
-        const backs: (CardView & { faceDown?: boolean })[] = [];
-        for (let i = 0; i < Math.min(s.handCount, 12); i++) backs.push({ uid: -1000 - s.seat * 100 - i, name: '?', faceDown: true });
-        return { seat: s.seat, zone, cards: backs };
+        if (view.seats.length === 2) {
+          const backs: (CardView & { faceDown?: boolean })[] = [];
+          for (let i = 0; i < Math.min(s.handCount, 24); i++) backs.push({ uid: -1000 - s.seat * 100 - i, name: '?', faceDown: true });
+          return { seat: s.seat, zone, cards: backs };
+        }
+        return { seat: s.seat, zone, cards: [] };
       }
       return { seat: s.seat, zone, cards };
     }
@@ -367,99 +377,106 @@ export function tableLayoutFromSimple(gameId: string, design = { w: 1600, h: 900
 /** Rich, explicit layout trees for the 10 games. Each region has a rect + data source + arrangement +
  *  item style; z decides paint order. Missing zones simply render nothing. */
 export const GAME_TABLE_LAYOUTS: Record<string, TableLayout> = {
-  reversi: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'board-grid', rect: { x: 0.28, y: 0.13, w: 0.44, h: 0.60 }, z: 2, grid: { rows: 8, cols: 8, lines: true, dots: false, edges: true },
+  // ---- board games: 1200×900 design (4:3); boards are pixel-square so pieces stay round ----
+  chess: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.075 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    // 8×8 board: 675×675 px square (w 0.4219 of 1600, h 0.75 of 900)
+    { id: 'board-grid', rect: { x: 0.289, y: 0.12, w: 0.4219, h: 0.75 }, z: 2, grid: { rows: 8, cols: 8, lines: false, dots: false },
       children: [
         { id: 'cells', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 2, source: { kind: 'cells' }, layout: { type: 'grid' }, item: { shape: 'cell' } },
-        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.105, h: 0.105 } },
+        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.105, h: 0.1067 } },
       ] },
   ] } },
-  connect4: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'board-grid', rect: { x: 0.24, y: 0.13, w: 0.52, h: 0.60 }, z: 2, grid: { rows: 6, cols: 7, lines: true, dots: false, edges: true },
+  reversi: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.075 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'board-grid', rect: { x: 0.289, y: 0.12, w: 0.4219, h: 0.75 }, z: 2, grid: { rows: 8, cols: 8, lines: true, dots: false, edges: true },
       children: [
         { id: 'cells', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 2, source: { kind: 'cells' }, layout: { type: 'grid' }, item: { shape: 'cell' } },
-        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.12, h: 0.14 } },
+        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.090, h: 0.0926 } },
       ] },
   ] } },
-  xiangqi: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'board-grid', rect: { x: 0.35, y: 0.12, w: 0.30, h: 0.62 }, z: 2, grid: { rows: 10, cols: 9, lines: true, dots: false },
+  gomoku: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.075 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'board-grid', rect: { x: 0.289, y: 0.12, w: 0.4219, h: 0.75 }, z: 2, grid: { rows: 15, cols: 15, lines: true, dots: true },
       children: [
         { id: 'cells', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 2, source: { kind: 'cells' }, layout: { type: 'grid' }, item: { shape: 'cell' } },
-        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.092, h: 0.092 } },
+        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.049, h: 0.050 } },
       ] },
   ] } },
-  chess: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'board-grid', rect: { x: 0.28, y: 0.13, w: 0.44, h: 0.60 }, z: 2, grid: { rows: 8, cols: 8, lines: false, dots: false },
+  xiangqi: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.075 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    // 9×10 grid: cell 67.5px → 607.5×675 px; square cells so the round pieces stay circular
+    { id: 'board-grid', rect: { x: 0.3102, y: 0.12, w: 0.3797, h: 0.75 }, z: 2, grid: { rows: 10, cols: 9, lines: true, dots: false },
       children: [
         { id: 'cells', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 2, source: { kind: 'cells' }, layout: { type: 'grid' }, item: { shape: 'cell' } },
-        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.105, h: 0.105 } },
+        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.074, h: 0.077 } },
       ] },
   ] } },
-  gomoku: { design: { w: 1200, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    // board: 15x15 grid lines (static) + clickable cells + pieces (view.table placed by x/y)
-    { id: 'board-grid', rect: { x: 0.275, y: 0.14, w: 0.45, h: 0.60 }, z: 2, grid: { rows: 15, cols: 15, lines: true, dots: true },
+  connect4: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.075 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    // 7×6 grid: cell 112.5px → 787.5×675 px
+    { id: 'board-grid', rect: { x: 0.2539, y: 0.12, w: 0.4922, h: 0.75 }, z: 2, grid: { rows: 6, cols: 7, lines: true, dots: false, edges: true },
       children: [
         { id: 'cells', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 2, source: { kind: 'cells' }, layout: { type: 'grid' }, item: { shape: 'cell' } },
-        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.0567, h: 0.0567 } },
+        { id: 'pieces', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 3, source: { kind: 'table' }, layout: { type: 'free', xField: 'x', yField: 'y', center: true }, item: { shape: 'circle', w: 0.105, h: 0.1067 } },
       ] },
   ] } },
+  // ---- card games: 1600×900; big hand fans at the bottom, table in the middle ----
   blackjack: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'dealer', rect: { x: 0.30, y: 0.12, w: 0.40, h: 0.24 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.14, h: 0.85 } },
-    { id: 'my-hand', rect: { x: 0.28, y: 0.56, w: 0.44, h: 0.28 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.14, h: 0.85 } },
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'dealer', rect: { x: 0.26, y: 0.14, w: 0.48, h: 0.34 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.12 }, item: { shape: 'card', w: 0.17, h: 0.80 } },
+    { id: 'my-hand', rect: { x: 0.14, y: 0.55, w: 0.72, h: 0.38 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'row', gap: 0.12 }, item: { shape: 'card', w: 0.20, h: 0.80 } },
   ] } },
   uno: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'pile', rect: { x: 0.38, y: 0.12, w: 0.24, h: 0.26 }, z: 2, source: { kind: 'table' }, layout: { type: 'stack', overlap: 0.5 }, item: { shape: 'card', w: 0.45, h: 0.85 } },
-    { id: 'others', rect: { x: 0.05, y: 0.22, w: 0.28, h: 0.14 }, z: 2.5, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row' }, item: { shape: 'card', faceDown: true } },
-    { id: 'my-hand', rect: { x: 0.08, y: 0.58, w: 0.84, h: 0.30 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 16 }, item: { shape: 'card', w: 0.10, h: 0.85 } },
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'pile', rect: { x: 0.40, y: 0.13, w: 0.20, h: 0.36 }, z: 2, source: { kind: 'table' }, layout: { type: 'stack', overlap: 0.5 }, item: { shape: 'card', w: 0.55, h: 0.90 } },
+    { id: 'others', rect: { x: 0.04, y: 0.12, w: 0.32, h: 0.20 }, z: 2.5, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row' }, item: { shape: 'card', faceDown: true, w: 0.24, h: 0.85 } },
+    { id: 'my-hand', rect: { x: 0.04, y: 0.54, w: 0.92, h: 0.42 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 12 }, item: { shape: 'card', w: 0.085, h: 0.76 } },
   ] } },
   gofish: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'my-hand', rect: { x: 0.10, y: 0.50, w: 0.80, h: 0.34 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 14 }, item: { shape: 'card', w: 0.12, h: 0.85 } },
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'others', rect: { x: 0.04, y: 0.12, w: 0.40, h: 0.22 }, z: 2, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row', gap: 0.06 }, item: { shape: 'card', faceDown: true, w: 0.16, h: 0.85 } },
+    { id: 'my-hand', rect: { x: 0.04, y: 0.46, w: 0.92, h: 0.44 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 10 }, item: { shape: 'card', w: 0.095, h: 0.80 } },
   ] } },
   loveletter: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'table', rect: { x: 0.25, y: 0.14, w: 0.50, h: 0.22 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.14, h: 0.85 } },
-    { id: 'my-hand', rect: { x: 0.28, y: 0.52, w: 0.44, h: 0.30 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.14, h: 0.85 } },
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'table', rect: { x: 0.30, y: 0.14, w: 0.40, h: 0.32 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.20, h: 0.80 } },
+    { id: 'others', rect: { x: 0.30, y: 0.50, w: 0.40, h: 0.20 }, z: 2.5, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row' }, item: { shape: 'card', faceDown: true, w: 0.22, h: 0.85 } },
+    { id: 'my-hand', rect: { x: 0.24, y: 0.68, w: 0.52, h: 0.28 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.22, h: 0.85 } },
   ] } },
   doudizhu: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'bottom', rect: { x: 0.32, y: 0.10, w: 0.36, h: 0.18 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.20, h: 0.85 } },
-    { id: 'my-hand', rect: { x: 0.06, y: 0.56, w: 0.88, h: 0.34 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 10 }, item: { shape: 'card', w: 0.062, h: 0.85 } },
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'bottom', rect: { x: 0.32, y: 0.11, w: 0.36, h: 0.24 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.20, h: 0.80 } },
+    { id: 'my-hand', rect: { x: 0.03, y: 0.42, w: 0.94, h: 0.52 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 7 }, item: { shape: 'card', w: 0.062, h: 0.74 } },
   ] } },
   holdem: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'community', rect: { x: 0.25, y: 0.16, w: 0.50, h: 0.20 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.12 }, item: { shape: 'card', w: 0.16, h: 0.85 } },
-    { id: 'my-hole', rect: { x: 0.40, y: 0.48, w: 0.20, h: 0.24 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.42, h: 0.9 } },
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'community', rect: { x: 0.22, y: 0.14, w: 0.56, h: 0.30 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.10 }, item: { shape: 'card', w: 0.16, h: 0.80 } },
+    { id: 'others', rect: { x: 0.06, y: 0.48, w: 0.30, h: 0.18 }, z: 2.5, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row', gap: 0.08 }, item: { shape: 'card', faceDown: true, w: 0.30, h: 0.80 } },
+    { id: 'my-hole', rect: { x: 0.40, y: 0.62, w: 0.30, h: 0.30 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.42, h: 0.88 } },
   ] } },
   werewolf: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.12 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'seats', rect: { x: 0.03, y: 0.10, w: 0.94, h: 0.14 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
   ] } },
   autochess: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.06 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'board', rect: { x: 0.10, y: 0.12, w: 0.80, h: 0.44 }, z: 2, source: { kind: 'allSeats', zone: '战场' }, layout: { type: 'grid', cols: 7, sortBy: [{ field: 'pos' }] }, item: { shape: 'card', w: 0.13, h: 0.46 } },
-    { id: 'shop', rect: { x: 0.20, y: 0.66, w: 0.60, h: 0.28 }, z: 3, source: { kind: 'table' }, layout: { type: 'row', gap: 0.10 }, item: { shape: 'card', w: 0.17, h: 0.85 } },
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'board', rect: { x: 0.06, y: 0.11, w: 0.88, h: 0.42 }, z: 2, source: { kind: 'allSeats', zone: '战场' }, layout: { type: 'grid', cols: 7, sortBy: [{ field: 'pos' }] }, item: { shape: 'card', w: 0.13, h: 0.46 } },
+    { id: 'shop', rect: { x: 0.14, y: 0.58, w: 0.72, h: 0.36 }, z: 3, source: { kind: 'table' }, layout: { type: 'row', gap: 0.08 }, item: { shape: 'card', w: 0.17, h: 0.82 } },
   ] } },
   hearthstone: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.005, w: 0.96, h: 0.05 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'enemy-hand', rect: { x: 0.30, y: 0.06, w: 0.40, h: 0.07 }, z: 2, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row' }, item: { shape: 'card', faceDown: true, w: 0.08, h: 0.85 } },
-    { id: 'enemy-board', rect: { x: 0.18, y: 0.15, w: 0.64, h: 0.17 }, z: 2, source: { kind: 'seat', seat: 'other', zone: '随从' }, layout: { type: 'row', gap: 0.10 }, item: { shape: 'card', w: 0.12, h: 0.85 } },
-    { id: 'my-board', rect: { x: 0.18, y: 0.42, w: 0.64, h: 0.17 }, z: 2, source: { kind: 'seat', seat: 'self', zone: '随从' }, layout: { type: 'row', gap: 0.10 }, item: { shape: 'card', w: 0.12, h: 0.85 } },
-    { id: 'my-hero', rect: { x: 0.44, y: 0.62, w: 0.12, h: 0.14 }, z: 3, source: { kind: 'seat', seat: 'self', zone: '英雄' }, item: { shape: 'circle', w: 0.8, h: 0.85 } },
-    { id: 'enemy-hero', rect: { x: 0.44, y: 0.08, w: 0.12, h: 0.14 }, z: 3, source: { kind: 'seat', seat: 'other', zone: '英雄' }, item: { shape: 'circle', w: 0.8, h: 0.85 } },
-    { id: 'my-deck', rect: { x: 0.88, y: 0.62, w: 0.09, h: 0.14 }, z: 3, source: { kind: 'seat', seat: 'self', zone: '牌库' }, layout: { type: 'stack', overlap: 0.6 }, item: { shape: 'card', faceDown: true, w: 0.7, h: 0.85 } },
-    { id: 'my-hand', rect: { x: 0.20, y: 0.78, w: 0.60, h: 0.19 }, z: 4, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 14 }, item: { shape: 'card', w: 0.11, h: 0.85 } },
+    { id: 'seats', rect: { x: 0.02, y: 0.008, w: 0.96, h: 0.055 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'enemy-hand', rect: { x: 0.28, y: 0.075, w: 0.44, h: 0.11 }, z: 2, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row' }, item: { shape: 'card', faceDown: true, w: 0.075, h: 0.85 } },
+    { id: 'enemy-board', rect: { x: 0.14, y: 0.19, w: 0.72, h: 0.17 }, z: 2, source: { kind: 'seat', seat: 'other', zone: '随从' }, layout: { type: 'row', gap: 0.08 }, item: { shape: 'card', w: 0.12, h: 0.85 } },
+    { id: 'my-board', rect: { x: 0.14, y: 0.42, w: 0.72, h: 0.17 }, z: 2, source: { kind: 'seat', seat: 'self', zone: '随从' }, layout: { type: 'row', gap: 0.08 }, item: { shape: 'card', w: 0.12, h: 0.85 } },
+    { id: 'my-hero', rect: { x: 0.44, y: 0.62, w: 0.11, h: 0.13 }, z: 3, source: { kind: 'seat', seat: 'self', zone: '英雄' }, item: { shape: 'circle', w: 0.8, h: 0.85 } },
+    { id: 'enemy-hero', rect: { x: 0.44, y: 0.085, w: 0.11, h: 0.13 }, z: 3, source: { kind: 'seat', seat: 'other', zone: '英雄' }, item: { shape: 'circle', w: 0.8, h: 0.85 } },
+    { id: 'my-deck', rect: { x: 0.88, y: 0.62, w: 0.09, h: 0.13 }, z: 3, source: { kind: 'seat', seat: 'self', zone: '牌库' }, layout: { type: 'stack', overlap: 0.6 }, item: { shape: 'card', faceDown: true, w: 0.7, h: 0.85 } },
+    { id: 'my-hand', rect: { x: 0.16, y: 0.76, w: 0.68, h: 0.22 }, z: 4, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 12 }, item: { shape: 'card', w: 0.105, h: 0.86 } },
   ] } },
   sanguosha: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
-    { id: 'seats', rect: { x: 0.02, y: 0.01, w: 0.96, h: 0.08 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'my-equip', rect: { x: 0.72, y: 0.30, w: 0.26, h: 0.26 }, z: 2, source: { kind: 'seat', seat: 'self', zone: '装备' }, layout: { type: 'grid', cols: 2 }, item: { shape: 'card', w: 0.9, h: 0.48 } },
-    { id: 'my-hand', rect: { x: 0.08, y: 0.60, w: 0.84, h: 0.36 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 12 }, item: { shape: 'card', w: 0.09, h: 0.85 } },
+    { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.09 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'my-equip', rect: { x: 0.72, y: 0.20, w: 0.26, h: 0.32 }, z: 2, source: { kind: 'seat', seat: 'self', zone: '装备' }, layout: { type: 'grid', cols: 2 }, item: { shape: 'card', w: 0.9, h: 0.46 } },
+    { id: 'my-hand', rect: { x: 0.04, y: 0.52, w: 0.92, h: 0.44 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 10 }, item: { shape: 'card', w: 0.09, h: 0.80 } },
   ] } },
 };
 

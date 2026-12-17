@@ -24,6 +24,26 @@ Rules:
 
 ## [Unreleased]
 
+### Changed — PixiJS is the only renderer; square full-size boards; hand visibility rules
+- Pixi-only rendering: `renderer.ts` no longer draws game objects in DOM. It solves the layout, hands
+  the table to `pixi-draw.ts` (always on; `pixi.js` bundled in `games-ui.js`, no `?renderer=pixi` flag,
+  `renderer-pixi.js` removed), and keeps only a transparent hit layer (`.unit` boxes with data attrs)
+  for clicks/target picking plus the floating pill menu and dashed arrow. All visible drawing (boards,
+  grid lines, cells, pieces, cards with textures & rounded frames, seat plates) is on the Pixi canvas,
+  styled with the Chogan `--c-*` tokens (warm surfaces, wood chess squares, green legal-target dots/rings).
+- Canvas resized exactly to its stage box via ResizeObserver (no CSS stretching) so pieces are true
+  circles; every board is square in pixels at a 1600×900 design (chess/reversi/gomoku 675×675 per 8/15,
+  xiangqi 607×675 grid, connect4 787×675) and fills the window.
+- Hand visibility: in 3+ player games other players' hands are hidden completely and only the COUNT is
+  shown on their seat plate (`手牌 N`); only 2-player games show the opponent's hand as card backs.
+- Layouts refreshed for all 15 games (bigger boards, larger fans, proper table positions); doudizhu TS
+  cards get suits; card textures cached + async redrawn so faces appear on first render; card-back
+  stripes clipped; UNO/card labels auto-shrink to fit.
+- e2e updated for the Pixi-only model (canvas present & ready, hit boxes, textures served), all 8 e2e
+  suites PASS; 272 unit tests.
+
+## [Unreleased]
+
 ### Removed — shared-art panel and local .wasm pack loader from the shell
 - The two separate entry points ("共享客户端资源…" panel with download/clear, and "加载本地游戏包 (.wasm)"
   drop zone) are gone from the library page, together with the top-bar "全部更新" button. Games are

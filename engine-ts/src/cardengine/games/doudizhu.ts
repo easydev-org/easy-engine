@@ -15,7 +15,7 @@ interface Play { type: string; rank: number; len: number; size: number }
 function build(g: GameState) {
   const shoe = g.shared.shoe!;
   const copies: Record<string, number> = {}; for (const r of RANKS) copies[r] = 4; copies['小王'] = 1; copies['大王'] = 1;
-  for (const r of RANKS) for (let c = 0; c < copies[r]!; c++) { const id = g.counters.nextId++; g.entities.set(id, { id, def: `r${r}`, name: r, owner: 0, area: 'deck', stats: {}, tags: new Set(), data: { kind: 'ddz', rank: r, v: RANKVAL[r]! }, damage: 0 }); shoe.items.push(id); }
+  for (const r of RANKS) for (let c = 0; c < copies[r]!; c++) { const id = g.counters.nextId++; g.entities.set(id, { id, def: `r${r}`, name: r, owner: 0, area: 'deck', stats: {}, tags: new Set(), data: { kind: 'ddz', rank: r, suit: ['♠','♥','♣','♦'][c % 4]!, v: RANKVAL[r]! }, damage: 0 }); shoe.items.push(id); }
   shuffleIds(g, shoe.items);
   for (let i = 0; i < 3; i++) for (let k = 0; k < 17; k++) draw(g, i);
   // keep the 3 bottom cards in shared.bottom (revealed); awarded to the bid winner
