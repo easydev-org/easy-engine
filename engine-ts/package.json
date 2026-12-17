@@ -23,6 +23,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
+    "assemblyscript": "^0.28.21",
     "esbuild": "^0.28.0",
     "playwright": "^1.66.0",
     "typescript": "^5.9.0",

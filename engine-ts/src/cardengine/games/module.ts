@@ -61,6 +61,7 @@ export interface GameModule {
 const registry = new Map<string, GameModule>();
 export function registerGame(m: GameModule): void { registry.set(m.id, m); }
 export function getGame(id: string): GameModule | undefined { return registry.get(id); }
+export function unregisterGame(id: string): void { registry.delete(id); }
 export function listGames(): { id: string; title: string; minSeats: number; maxSeats: number }[] {
   return [...registry.values()].map((m) => ({ id: m.id, title: m.title, minSeats: m.minSeats, maxSeats: m.maxSeats }));
 }

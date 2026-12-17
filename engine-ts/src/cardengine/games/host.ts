@@ -1,0 +1,85 @@
+// EngineHost — the transport seam that makes LOCAL-FIRST and OFFICIAL-SERVER the same client.
+//
+// The UI only ever calls host.send(intent) and listens for host state. WHICH authority executes that
+// intent is swappable:
+//   · LocalHost  — runs the GameModule in-process (single-device, LAN host, or "local authority").
+//   · RemoteHost — sends the intent to an authoritative games-server over a WebSocket (official server
+//                  OR the LAN host's machine), receiving per-seat views.
+//
+// Both drive the SAME GameModule code, so behaviour is identical (the engine is deterministic: seed +
+// intent sequence). A client can start on LocalHost and "hand off" to RemoteHost (or vice-versa) by
+// switching implementations — the UI doesn't change.
+import type { GameState, PlayerId } from '../core.js';
+import { getGame, type GameModule, type GameView } from './module.js';
+import { serialize, deserialize } from '../persist.js';
+
+export interface HostHandlers {
+  onView: (view: GameView) => void;
+  onSeat?: (seat: PlayerId) => void;
+  onError?: (reason: string) => void;
+  onClose?: () => void;
+}
+
+export interface EngineHost {
+  send(msg: Record<string, unknown>): void;
+  readonly seat: PlayerId;
+  close(): void;
+}
+
+// ------------------------------------------------------------------ LOCAL authority (in-process)
+export interface LocalHostOpts { gameId: string; seed: number; seats: number; seat: PlayerId }
+export function createLocalHost(opts: LocalHostOpts, handlers: HostHandlers): EngineHost {
+  const mod: GameModule | undefined = getGame(opts.gameId);
+  if (!mod) throw new Error(`unknown game ${opts.gameId}`);
+  const g: GameState = mod.create(opts.seed >>> 0, opts.seats);
+  let closed = false;
+  const emit = () => { if (!closed) handlers.onView(mod.view(g, opts.seat)); };
+  handlers.onSeat?.(opts.seat);
+  emit();
+  return {
+    seat: opts.seat,
+    send(msg) {
+      if (closed) return;
+      // an intent is applied by the in-process authority exactly as the server would
+      const err = mod.intent(g, msg, opts.seat);
+      if (err) { handlers.onError?.(err); return; }
+      emit();
+    },
+    close() { closed = true; handlers.onClose?.(); },
+  };
+}
+
+// ------------------------------------------------------------------ REMOTE authority (WebSocket)
+export interface RemoteHostOpts { url: string; room: string; gameId?: string; seats?: number; join?: Record<string, unknown> }
+/** Minimal shape of the existing NetClient we need (structural typing — no hard import). */
+interface NetLike {
+  connect(): void; send(m: Record<string, unknown>): boolean; readonly open: boolean; close(): void;
+}
+export type NetFactory = (url: string, handlers: { onOpen?: () => void; onState?: (s: Record<string, unknown>) => void; onError?: (e: unknown) => void; onClose?: () => void }) => NetLike;
+
+export function createRemoteHost(opts: RemoteHostOpts, handlers: HostHandlers, makeNet: NetFactory): EngineHost {
+  let seat = -1;
+  const net = makeNet(opts.url, {
+    onOpen: () => net.send({ type: 'join', room: opts.room, ...(opts.gameId ? { game: opts.gameId } : {}), ...(opts.seats ? { seats: opts.seats } : {}), ...(opts.join ?? {}) }),
+    onState: (s) => {
+      const st = s as { type?: string; seat?: number; reason?: string; seats?: unknown[] };
+      if (st.type === 'joined') { if (typeof st.seat === 'number') { seat = st.seat; handlers.onSeat?.(seat); } return; }
+      if (st.type === 'error') { handlers.onError?.(String(st.reason ?? 'error')); return; }
+      if (st.type === 'state' && st.seats) handlers.onView(s as unknown as GameView);
+    },
+    onError: (e) => handlers.onError?.(String((e as { reason?: string })?.reason ?? e)),
+    onClose: () => handlers.onClose?.(),
+  });
+  net.connect();
+  return {
+    get seat() { return seat; },
+    send(msg) { net.send({ type: 'intent', msg }); },
+    close() { net.close(); },
+  };
+}
+
+// ------------------------------------------------------------------ local↔remote parity helpers
+/** Export a local authority's state as a serialized game (to seed a remote server / replay / save). */
+export function exportLocal(g: GameState): string { return serialize(g); }
+/** Import a serialized game into a fresh GameState (e.g. resume a local match elsewhere). */
+export function importLocal(json: string): GameState { return deserialize(json); }
