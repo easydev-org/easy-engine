@@ -24,7 +24,35 @@ main{padding:14px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
 .over{padding:10px;border-radius:8px;background:var(--panel-2);border:1px solid var(--border);color:var(--you);font-weight:600}
 aside{flex:0 0 240px}#log{font-size:12px;color:var(--muted);border:1px solid var(--border-2);border-radius:8px;padding:8px;background:var(--panel-2);max-height:50vh;overflow:auto}
 .muted,.waiting{color:var(--muted);font-size:12px}
-.zone{font-size:12px;color:var(--accent-2);margin-top:4px}</style></head>
+.zone{font-size:12px;color:var(--accent-2);margin-top:4px}
+
+/* ---- generic card-table renderer: cards, zones, seat layouts ---- */
+.card{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:52px;min-height:74px;padding:6px 8px;border-radius:8px;background:var(--card);border:1px solid var(--card-border);color:var(--fg);font:inherit;cursor:default}
+.card .corner{font-size:12px;font-weight:700;line-height:1}
+.card .cname{font-size:15px;font-weight:700;margin-top:2px}
+.card b{font-size:10px;color:var(--muted);font-weight:400}
+.card.selectable{cursor:pointer}.card.selectable:hover{border-color:var(--accent)}
+.card.sel{border-color:var(--warn);box-shadow:0 0 0 2px var(--warn) inset}
+.card.back{background:repeating-linear-gradient(45deg,var(--card),var(--card) 6px,var(--panel) 6px,var(--panel) 12px);border-color:var(--card-border);min-width:42px;min-height:60px}
+.zone{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.zone .zlabel{font-size:11px;color:var(--muted);margin-right:4px}
+.zone-fan{justify-content:center}.zone-row{flex-direction:row}.zone-stack>*{margin-left:-12px}.zone-stack>*:first-child{margin-left:0}
+.zone-grid{display:grid;grid-template-columns:repeat(7,minmax(52px,1fr));gap:6px}
+.zone-slot{flex-wrap:nowrap}
+.table-layout{display:flex;flex-direction:column;gap:12px}
+.table-layout .central{justify-content:center;min-height:40px;border:1px dashed var(--border-2);border-radius:10px;padding:8px;background:var(--panel-2)}
+.seats{display:flex;gap:10px;flex-wrap:wrap}
+.seats-line{flex-direction:row;align-items:stretch}
+.seats-line>.seat{flex:1 1 180px}
+.seats-ring{flex-direction:row;flex-wrap:wrap;justify-content:center}
+.seats-ring>.seat{flex:0 1 200px}
+.seats-duel>.seat{flex:1 1 220px}
+.seats-grid{display:grid;grid-template-columns:repeat(var(--seat-cols,2),minmax(180px,1fr));gap:10px}
+.seat.targetable{cursor:pointer}.seat.targetable:hover{border-color:var(--accent)}
+.seat.targeted{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}
+.seat .zone{margin-top:4px}
+.hand{margin-top:6px}
+</style></head>
 <body>
 <header><h1>10 卡牌游戏 · 联机</h1><span id="hud">连接中…</span></header>
 <main><div id="board"></div><aside><div id="log"></div>

@@ -88,6 +88,24 @@ shared `build.sh` compiles every game, runs a parity harness against the real TS
 → same view; rule-heart fuzz tests for doudizhu `classify` and holdem `evalHand`), and assembles
 `wasm-packs/` (10 packs + meta). `build.sh` is the single source of PASS evidence.
 
+
+## 5.1 Presentation layer (renderer)
+
+Rules (`create/view/intent`) stay separate from how a game is DRAWN. Two tiers share one contract:
+
+- **Layout DSL (`presentation.ts`)** — pure data on the view: seat layout (line/ring/duel/grid), zone layouts
+  (fan/row/grid/slot/stack with anchor/orderedBy/faceDown), and structured prompt actions (select cards, pick
+  a target, static payload). `GAME_LAYOUTS` holds one per game.
+- **Generic renderer (`renderer.ts`)** — draws any GameView from that DSL: cards as faces/backs, zones,
+  chips, and a PromptBar that collects card/seat selections and sends the intent. A simple prototype game
+  needs only rules + a layout object → a playable table, no frontend code.
+- **Custom renderer (tier 2)** — `registerRenderer(gameId, fn)` lets a polished game take over its own
+  screen (anything it likes), reading the same GameView + actions and sending the same intents. Games without
+  one fall back to the generic renderer; the choice is per game id.
+
+The wasm packs return the viewer's own hand and a structured prompt; the parity-only `x` diagnostic is
+stripped before a view is sent to a client.
+
 ## 6. CI (`.github/workflows/build.yml`)
 
 typecheck → build → unit tests (255) → Playwright e2e (app shell, multiplayer server, `.wasm` packs).

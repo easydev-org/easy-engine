@@ -249,7 +249,10 @@ export function gview(gid: i32, seat: i32): usize {
     for (let i = 0; i < G_.board[p].length; i++) { if (i) out += ','; const c = card(G_.board[p][i])!; out += '{"uid":' + c.id.toString() + ',"name":"' + c.name + ' ' + c.atk.toString() + '/' + hpOf(c).toString() + '","note":"' + (c.apCur > 0 ? 'A' : 'z') + '"}'; }
     out += ']}}';
   }
-  out += '],"table":[],"chips":["回合 ' + G_.turnNumber.toString() + '"],"turn":{"actor":' + G_.turnActive.toString() + ',"step":"main","round":' + G_.turnNumber.toString() + '},"prompt":null,"over":';
+  out += '],"table":[],"chips":["回合 ' + G_.turnNumber.toString() + '"],"turn":{"actor":' + G_.turnActive.toString() + ',"step":"main","round":' + G_.turnNumber.toString() + '},"prompt":';
+  if (G_.over == -2 && seat >= 0 && G_.turnActive == seat) out += '{"yours":true,"text":"出牌 / 攻击 / 结束回合","actions":[{"type":"play","label":"出牌","select":{"from":"hand","min":1,"max":1}},{"type":"end","label":"结束回合"}]}';
+  else out += 'null';
+  out += ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"done"}';
   out += ',"x":{"turnActive":' + G_.turnActive.toString() + ',"turnNumber":' + G_.turnNumber.toString() + ',"over":' + G_.over.toString() + ',"hp":[' + heroHp(0).toString() + ',' + heroHp(1).toString() + '],"mana":[[';
   out += G_.manaCur[0].toString() + ',' + G_.manaMax[0].toString() + '],[' + G_.manaCur[1].toString() + ',' + G_.manaMax[1].toString() + ']],"ap":[[';

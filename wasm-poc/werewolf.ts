@@ -141,7 +141,14 @@ export function gview(gid: i32, seat: i32): usize {
     if (s) out += ',';
     out += '{"seat":' + s.toString() + ',"name":"P' + (s + 1).toString() + '","alive":' + (G_.alive[s] ? 'true' : 'false') + ',"status":[' + (G_.alive[s] ? '' : '"阵亡"') + '],"handCount":0,"hand":[]}';
   }
-  out += '],"table":[],"chips":["' + phaseName + '","你的身份 ' + myRole + '"],"turn":{"actor":null,"step":"' + phaseName + '","round":' + (phase <= 1 ? '1' : '2') + '},"prompt":null,"over":';
+  out += '],"table":[],"chips":["' + phaseName + '","你的身份 ' + myRole + '"],"turn":{"actor":null,"step":"' + phaseName + '","round":' + (phase <= 1 ? '1' : '2') + '},"prompt":';
+  const canAct = G_.over == -2 && seat >= 0 && seat < G_.n && G_.alive[seat] && ((phase == 0 && isWolf(G_.role[seat])) || (phase == 1 && G_.role[seat] == 3) || (phase == 2 && G_.role[seat] == 4) || phase == 3);
+  if (canAct) {
+    const pt = phase == 2 ? '投出你要放逐的人' : '选择目标';
+    const at = phase == 0 ? 'kill' : phase == 1 ? 'check' : phase == 2 ? 'poison' : 'vote';
+    out += '{"yours":true,"text":"' + pt + '","actions":[{"type":"' + at + '","label":"选择目标","target":{"kind":"player"}}]}';
+  } else out += 'null';
+  out += ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"' + (G_.winText == 1 ? '村民阵营胜利' : '狼人阵营胜利') + '"}';
   out += ',"x":{"phase":' + G_.phase.toString() + ',"nightKill":' + G_.nightKill.toString() + ',"poison":' + G_.poison.toString() + ',"healPotion":' + G_.healPotion.toString() + ',"poisonPotion":' + G_.poisonPotion.toString() + ',"pendingHunter":' + G_.pendingHunter.toString() + ',"winText":' + G_.winText.toString() + ',"alive":[';
   for (let s = 0; s < G_.n; s++) { if (s) out += ','; out += (G_.alive[s] ? '1' : '0'); }

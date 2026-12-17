@@ -2,7 +2,7 @@
 // actions; compare turn/phase, HP, damage, alive, identities, hand contents, equipment, deck tops and over.
 import { readFileSync } from 'node:fs';
 import { getGame } from '/disks/easy-engine/engine-ts/dist/cardengine/games/module.js';
-import '/disks/easy-engine/engine-ts/dist/server/games-server.js';
+import '/disks/easy-engine/engine-ts/dist/cardengine/games/register-all.js';
 const bytes = readFileSync(process.argv[2] || '/disks/easy-engine/wasm-poc/sanguosha.wasm');
 // one wasm INSTANCE per game (matches how the host runs a game: a fresh module per room). AssemblyScript's
 // stub runtime has no GC, so long games accumulate strings; a per-game instance keeps each one bounded.

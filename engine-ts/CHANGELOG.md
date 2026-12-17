@@ -52,6 +52,27 @@ Rules:
   `NODE_ID` / `ROOM_TTL_MS` / `ROOM_EXPIRE_MS` / `LEASE_TTL_MS`. Room writes are persisted BEFORE the new
   state is broadcast (durable on failover).
 
+## [Unreleased]
+
+### Added — presentation layer (generic renderer + custom renderers)
+- `src/presentation.ts`: the layout DSL (seats: line/ring/duel/grid; zones: fan/row/grid/slot/stack + anchor,
+  orderedBy, faceDown) with built-in layouts for all 10 games (`GAME_LAYOUTS`), plus the structured
+  `ActionView` shape (select cards / pick a target / payload) and `isLayout`.
+- `GameView` gains optional `layout` and structured `prompt.actions` (select/target/payload), still
+  backward-compatible with the old `{type,label,needsTarget}` actions.
+- `src/renderer.ts`: generic card-table renderer — draws seats in the chosen layout, cards as faces
+  (rank/suit/note) or backs, zones in fan/row/grid/stack, chips, and a PromptBar driven by the structured
+  actions (select cards, click a seat/card target, send an intent). Per-root selection state persists across
+  re-renders. `registerRenderer(id, fn)` lets a polished game take over its own screen (tier 2) while other
+  games keep the generic renderer (tier 1) — same GameView + intents for both.
+- wasm `gview` now returns the viewer's own hand + a structured prompt/actions for uno, gofish, loveletter,
+  doudizhu, holdem, werewolf, autochess, hearthstone (sanguosha already had one); the parity-only `x`
+  diagnostic is stripped before a view reaches a client (wasm-module.sanitizeView).
+- games-ui rewritten to render via renderer.draw() (transport-agnostic raw intents; local/remote glue).
+- tests/e2e: new e2e/renderer.mjs (layout DSL applied, card faces, bidding buttons, select+play shrinks the
+  hand, seat target picking for gofish, custom renderer takeover + fallback per game); parity harnesses
+  register TS games via register-all (not the wasm-only server). Engine 255 pass; build.sh 17 PASS.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

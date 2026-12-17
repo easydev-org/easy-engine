@@ -26,6 +26,15 @@ function decFrom(mem: WebAssembly.Memory, ptr: number): string {
   return new TextDecoder().decode(new Uint8Array(mem.buffer, ptr + 4, len));
 }
 
+
+/** Strip parity-only diagnostic fields (e.g. `x` with hidden roles/decks) before a view reaches a client. */
+function sanitizeView(raw: Record<string, unknown>): GameView {
+  const v = { ...raw } as Record<string, unknown>;
+  delete v.x;
+  delete v._diag;
+  return v as unknown as GameView;
+}
+
 interface WasmHandle { wasm: { ex: WasmExports; mem: WebAssembly.Memory; gid: number }; replay: { seat: number; msg: Record<string, unknown> }[] }
 
 /** Build a GameModule that instantiates a FRESH wasm instance per match from a precompiled Module. */
@@ -43,7 +52,7 @@ export function wasmGameModule(compiled: WebAssembly.Module, meta: WasmMeta): Ga
     view(g: GameState, viewer: PlayerId | null): GameView {
       const h = (g as unknown as WasmHandle).wasm;
       const seat = viewer === null ? -1 : viewer;
-      return JSON.parse(decFrom(h.mem, h.ex.gview(h.gid, seat))) as GameView;
+      return sanitizeView(JSON.parse(decFrom(h.mem, h.ex.gview(h.gid, seat))) as Record<string, unknown>);
     },
     intent(g: GameState, msg: Record<string, unknown>, seat: PlayerId): string | undefined {
       const h = (g as unknown as WasmHandle).wasm;
@@ -75,7 +84,7 @@ export function singleInstanceModule(instance: WebAssembly.Instance, meta: WasmM
     },
     view(g: GameState, viewer: PlayerId | null): GameView {
       const h = (g as unknown as WasmHandle).wasm;
-      return JSON.parse(decFrom(h.mem, h.ex.gview(h.gid, viewer === null ? -1 : viewer))) as GameView;
+      return sanitizeView(JSON.parse(decFrom(h.mem, h.ex.gview(h.gid, viewer === null ? -1 : viewer))) as Record<string, unknown>);
     },
     intent(g: GameState, msg: Record<string, unknown>, seat: PlayerId): string | undefined {
       const h = (g as unknown as WasmHandle).wasm;
@@ -94,5 +103,5 @@ export async function verifyReplay(wasmBytes: BufferSource, seed: number, seats:
   const mem = ex.memory;
   const gid = ex.create(seed >>> 0, seats);
   for (const { seat, msg } of log) ex.intent(gid, seat, encInto(ex, mem, JSON.stringify(msg)));
-  return JSON.parse(decFrom(mem, ex.gview(gid, 0))) as GameView;
+  return sanitizeView(JSON.parse(decFrom(mem, ex.gview(gid, 0))) as Record<string, unknown>);
 }

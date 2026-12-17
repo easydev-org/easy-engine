@@ -1,0 +1,114 @@
+// Presentation layer — how a game is DRAWN, kept separate from how it is PLAYED.
+//
+// A game's logic (create/view/intent, usually a .wasm pack) only produces the abstract GameView. The
+// presentation data below tells the generic renderer how to lay that view out:
+//   · layout: seats shape (line/ring/duel/grid) + where each zone goes and how it flows (fan/row/grid/slot/stack)
+//   · actions: structured prompts (select cards / pick a target / plain button) so a generic PromptBar can
+//     build the intent without any per-game UI code.
+//
+// Two tiers of games share this one contract:
+//   1. SIMPLE PROTOTYPE — define a game + a layout object (this file / a pack's meta). The generic renderer
+//      draws a playable table automatically. No frontend code.
+//   2. POLISHED GAME — register a custom renderer for the game id (renderer.ts: registerRenderer). It can
+//      draw anything it likes, but still reads the SAME GameView + actions and sends the SAME intents.
+// Games without a custom renderer fall back to the generic renderer.
+
+export type SeatLayoutKind = 'line' | 'ring' | 'duel' | 'grid';
+export type ZoneLayoutKind = 'fan' | 'row' | 'grid' | 'slot' | 'stack';
+export type Anchor = 'top' | 'center' | 'bottom' | 'left' | 'right';
+
+export interface ZoneLayout {
+  /** where the zone's cards are placed relative to the table */
+  anchor?: Anchor;
+  layout?: ZoneLayoutKind;
+  /** grid columns (layout: 'grid') */
+  cols?: number;
+  /** cards sorted by this numeric field on the card (e.g. 'pos' for a positional board) */
+  orderedBy?: string;
+  /** hide the card faces (deck / opponent hand) */
+  faceDown?: boolean;
+}
+
+export interface LayoutView {
+  seats?: { layout?: SeatLayoutKind; cols?: number };
+  zones?: Record<string, ZoneLayout>;
+  /** 'table' zone falls back to view.table; 'hand' / per-seat zones map to SeatView.hand / SeatView.zones */
+}
+
+/** What a prompt action means, structurally, so a generic renderer can collect the right input. */
+export interface ActionView {
+  type: string;
+  label: string;
+  /** collect cards from a zone before sending (e.g. play 1..20 cards from your hand) */
+  select?: { from: 'hand' | 'table' | 'zone'; zone?: string; min?: number; max?: number };
+  /** pick one target (player seat, or a card/entity uid) */
+  target?: { kind: 'player' | 'card' | 'seat-or-card'; /** restrict for player targets */ seats?: number[] };
+  /** static payload merged into the intent (e.g. {value: 3} for a bid) */
+  payload?: Record<string, unknown>;
+}
+
+export interface Presentation {
+  layout?: LayoutView;
+}
+
+/** The built-in layouts for the 10 games (pure data — this is the "DSL" a prototype game supplies). */
+export const GAME_LAYOUTS: Record<string, LayoutView> = {
+  blackjack: {
+    seats: { layout: 'line' },
+    zones: { dealer: { anchor: 'top', layout: 'row' }, hand: { anchor: 'bottom', layout: 'fan' } },
+  },
+  uno: {
+    seats: { layout: 'ring' },
+    zones: { table: { anchor: 'center', layout: 'stack' }, hand: { anchor: 'bottom', layout: 'fan' } },
+  },
+  gofish: {
+    seats: { layout: 'ring' },
+    zones: { hand: { anchor: 'bottom', layout: 'fan' } },
+  },
+  loveletter: {
+    seats: { layout: 'duel' },
+    zones: { table: { anchor: 'center', layout: 'row' }, hand: { anchor: 'bottom', layout: 'fan' } },
+  },
+  doudizhu: {
+    seats: { layout: 'line' },
+    zones: { table: { anchor: 'center', layout: 'row' }, hand: { anchor: 'bottom', layout: 'fan' } },
+  },
+  holdem: {
+    seats: { layout: 'ring' },
+    zones: { table: { anchor: 'center', layout: 'row' }, hand: { anchor: 'bottom', layout: 'fan' } },
+  },
+  werewolf: {
+    seats: { layout: 'ring' },
+    zones: { hand: { anchor: 'bottom', layout: 'row' } },
+  },
+  autochess: {
+    seats: { layout: 'grid', cols: 2 },
+    zones: { '战场': { anchor: 'center', layout: 'grid', cols: 7, orderedBy: 'pos' } },
+  },
+  hearthstone: {
+    seats: { layout: 'duel' },
+    zones: { '随从': { anchor: 'center', layout: 'row' }, hand: { anchor: 'bottom', layout: 'fan' } },
+  },
+  sanguosha: {
+    seats: { layout: 'ring' },
+    zones: { hand: { anchor: 'bottom', layout: 'fan' } },
+  },
+};
+
+/** Look up a game's layout (falls back to a sensible default: line seats + bottom hand + center table). */
+export function layoutFor(gameId: string, fallback?: LayoutView): LayoutView {
+  return GAME_LAYOUTS[gameId] ?? fallback ?? { seats: { layout: 'line' }, zones: { hand: { anchor: 'bottom', layout: 'fan' }, table: { anchor: 'center', layout: 'row' } } };
+}
+
+/** Validate a layout object (used for layout supplied in a pack's meta / a custom renderer). */
+export function isLayout(v: unknown): v is LayoutView {
+  if (v === null || typeof v !== 'object') return false;
+  const l = v as LayoutView;
+  if (l.seats && l.seats.layout && !['line', 'ring', 'duel', 'grid'].includes(l.seats.layout)) return false;
+  if (l.zones && typeof l.zones === 'object') {
+    for (const z of Object.values(l.zones)) {
+      if (z.layout && !['fan', 'row', 'grid', 'slot', 'stack'].includes(z.layout)) return false;
+    }
+  }
+  return true;
+}

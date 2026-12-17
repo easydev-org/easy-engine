@@ -60,8 +60,16 @@ export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
 
 export function gview(gid: i32, seat: i32): usize {
   let out = '{"game":"gofish","title":"钓鱼","you":' + seat.toString() + ',"seats":[';
-  for (let s = 0; s < G_.n; s++) { if (s) out += ','; out += '{"seat":' + s.toString() + ',"name":"P' + (s + 1).toString() + '","alive":true,"status":["书 ' + books(s).toString() + '"],"handCount":' + G_.hands[s].length.toString() + ',"hand":[]}'; }
-  out += '],"table":[],"chips":["牌堆 ' + G_.deck.length.toString() + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"ask","round":1},"prompt":null,"over":';
+  for (let s = 0; s < G_.n; s++) {
+    if (s) out += ',';
+    out += '{"seat":' + s.toString() + ',"name":"P' + (s + 1).toString() + '","alive":true,"status":["书 ' + books(s).toString() + '"],"handCount":' + G_.hands[s].length.toString() + ',"hand":[';
+    if (s == seat) { for (let i = 0; i < G_.hands[s].length; i++) { const r = G_.hands[s][i]; if (i) out += ','; out += '{"uid":' + i.toString() + ',"name":"' + NAMES[r] + '","kind":"card","rank":"' + NAMES[r] + '"}'; } }
+    out += ']}';
+  }
+  out += '],"table":[],"chips":["牌堆 ' + G_.deck.length.toString() + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"ask","round":1},"prompt":';
+  if (G_.over == -2 && G_.actor == seat) out += '{"yours":true,"text":"选择要问的牌与对象","actions":[{"type":"ask","label":"问牌","select":{"from":"hand","min":1,"max":1},"target":{"kind":"player"}}]}';
+  else out += 'null';
+  out += ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"done"}';
   out += '}';
   return putStr(out);

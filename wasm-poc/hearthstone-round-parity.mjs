@@ -3,7 +3,7 @@
 // weapons and over every step.
 import { readFileSync } from 'node:fs';
 import { getGame } from '/disks/easy-engine/engine-ts/dist/cardengine/games/module.js';
-import '/disks/easy-engine/engine-ts/dist/server/games-server.js';
+import '/disks/easy-engine/engine-ts/dist/cardengine/games/register-all.js';
 import { stat } from '/disks/easy-engine/engine-ts/dist/cardengine/resolution.js';
 const bytes = readFileSync(process.argv[2] || '/disks/easy-engine/wasm-poc/hearthstone.wasm');
 const { instance } = await WebAssembly.instantiate(bytes, { env: { abort: () => { throw new Error('abort'); } } });

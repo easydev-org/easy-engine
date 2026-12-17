@@ -1,71 +1,35 @@
 // Generic multiplayer client for ALL games. One page: pick a game, join a room, play over WebSocket.
-// Renders the generic GameView (seats/table/chips/prompt) — identical for every game module.
+// Rendering goes through the presentation layer (renderer.ts): the generic card-table renderer draws any
+// game from its layout DSL + structured actions; a polished game can register a custom renderer.
 import { NetClient } from './net.js';
 import { loadWasmGame } from './cardengine/games/host.js';
+import { draw, registerRenderer } from './renderer.js';
+import type { GameView } from './cardengine/games/module.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const board = $('board');
 const hud = $('hud');
 const logEl = $('log');
 function log(m: string) { const d = document.createElement('div'); d.textContent = m; logEl.appendChild(d); while (logEl.childElementCount > 30) logEl.removeChild(logEl.firstChild!); }
-const escapeHtml = (s: string) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-let view: any; let net: NetClient | undefined; let spectating = false; let gameId = 'blackjack';
-let selected = new Set<number>();
+let view: GameView | undefined; let net: NetClient | undefined; let spectating = false; let gameId = 'blackjack';
+// The renderer emits a raw intent message; this glue wraps it for whichever authority is active:
+// remote (NetClient expects {type:'intent', msg}) or local .wasm host (host.send expects the message itself).
+const sendIntent = (msg: Record<string, unknown>) => {
+  if (net) { net.send({ type: 'intent', msg }); return; }
+  const g = (window as any).__game;
+  if (g && typeof g.send === 'function') g.send(msg);
+};
 const tokenKey = () => `easy-engine:game-seat:${gameId}:${new URLSearchParams(location.search).get('room') || 'lobby'}`;
 
 function render() {
   if (!view) { board.innerHTML = '<div class="waiting">连接中…</div>'; return; }
   const v = view;
-  hud.textContent = `${v.title} · 回合 ${v.turn.round} · ${v.turn.step}${v.spectator ? ' · 观战' : ''}`;
-  board.innerHTML = '';
-  for (const s of v.seats) {
-    const el = document.createElement('div');
-    el.className = 'seat' + (s.alive ? '' : ' dead') + (s.seat === v.you ? ' you' : '') + (v.turn.actor === s.seat ? ' active' : '');
-    el.innerHTML = `<div class="r"><span class="nm">${escapeHtml(s.name)}</span><span class="st">${s.status.map(escapeHtml).join(' · ')}</span></div>
-      <div class="hand">${s.hand.map((c: any) => `<button class="card ${selected.has(c.uid) ? 'sel' : ''}" data-uid="${c.uid}" title="${escapeHtml(c.suit || '')}">${escapeHtml(c.name)}${c.note ? `<b>${escapeHtml(c.note)}</b>` : ''}</button>`).join('')}</div>
-      ${s.zones ? Object.entries(s.zones).map(([z, cards]: any) => `<div class="zone">${escapeHtml(z)}: ${cards.map((c: any) => escapeHtml(c.name)).join(' ')}</div>`).join('') : ''}
-      ${s.handCount > s.hand.length ? `<div class="muted">手牌 ${s.handCount}</div>` : ''}`;
-    board.appendChild(el);
-  }
-  if (v.table?.length) {
-    const t = document.createElement('div'); t.className = 'table';
-    t.innerHTML = `<b>中央</b> ${v.table.map((c: any) => `<span class="tc">${escapeHtml(c.name)}${c.note ? `(${escapeHtml(c.note)})` : ''}</span>`).join(' ')}`;
-    board.appendChild(t);
-  }
-  const chips = document.createElement('div'); chips.className = 'chips'; chips.textContent = (v.chips || []).join('  ·  '); board.appendChild(chips);
-  if (v.prompt) {
-    const p = document.createElement('div'); p.className = 'prompt' + (v.prompt.yours ? ' yours' : '');
-    p.innerHTML = `<span>${escapeHtml(v.prompt.text)}</span>`;
-    if (v.prompt.yours) {
-      for (const a of v.prompt.actions) {
-        const b = document.createElement('button'); b.textContent = a.label;
-        b.onclick = () => act(a.type);
-        p.appendChild(b);
-      }
-      // generic: a "出牌"/"play" button if hand cards are selectable
-      if (v.seats[v.you]?.hand.length) {
-        const b = document.createElement('button'); b.textContent = '出选中牌'; b.onclick = () => act('play');
-        p.appendChild(b);
-      }
-    }
-    board.appendChild(p);
-  }
-  if (v.over) { const o = document.createElement('div'); o.className = 'over'; o.textContent = v.over.text; board.appendChild(o); }
-}
-
-function act(type: string) {
-  if (!net) return;
-  const msg: any = { type };
-  if (type === 'play') msg.uids = [...selected];
-  if (type === 'ask') { msg.rank = (document.getElementById('rank') as HTMLInputElement)?.value; msg.target = Number((document.getElementById('target') as HTMLInputElement)?.value); }
-  if (type === 'kill' || type === 'check' || type === 'vote') msg.target = Number((document.getElementById('target') as HTMLInputElement)?.value ?? [...selected][0]);
-  net.send({ type: 'intent', msg });
-  selected.clear();
+  hud.textContent = `${v.title} · 回合 ${v.turn.round} · ${v.turn.step}${(v as { spectator?: boolean }).spectator ? ' · 观战' : ''}`;
+  draw(board, v, sendIntent);
 }
 
 async function start() {
   const params = new URLSearchParams(location.search);
-  // LOCAL WASM PACK: ?pack=<url-to-game.wasm>&seat=0&seats=2 runs the authority in-process.
   const packUrl = params.get('pack');
   if (packUrl) {
     const seat = Number(params.get('seat') || 0);
@@ -76,7 +40,7 @@ async function start() {
       onError: (e) => log('错误: ' + e),
       onClose: () => log('关闭'),
     });
-    (window as any).__game = { get view() { return view; }, get local() { return true; }, send: (m: any) => host.send(m) };
+    (window as any).__game = { get view() { return view; }, get local() { return true; }, send: (m: any) => host.send(m), registerRenderer };
     log('本地 wasm 包已加载: ' + packUrl);
     return;
   }
@@ -98,5 +62,7 @@ async function start() {
   }, undefined, { autoReconnect: true, jitter: 0.3 });
   net.connect();
   (window as any).__game = { get view() { return view; }, get spectating() { return spectating; }, send: (m: any) => net!.send(m) };
+  // expose renderer registration so a page can plug in a polished game renderer
+  (window as any).__game.registerRenderer = registerRenderer;
 }
 start();

@@ -79,8 +79,16 @@ function endRound(): void {
 
 export function gview(gid: i32, seat: i32): usize {
   let out = '{"game":"loveletter","title":"情书","you":' + seat.toString() + ',"seats":[';
-  for (let p = 0; p < 2; p++) { if (p) out += ','; out += '{"seat":' + p.toString() + ',"name":"P' + (p + 1).toString() + '","alive":' + (alive(p) ? 'true' : 'false') + ',"status":["剩 ' + G_.hands[p].length.toString() + ' 张"]' + (G_.prot[p] ? ',"x":1' : '') + ',"handCount":' + G_.hands[p].length.toString() + ',"hand":[]}'; }
-  out += '],"table":[],"chips":["牌堆 ' + G_.deck.length.toString() + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"play","round":1},"prompt":null,"over":';
+  for (let p = 0; p < 2; p++) {
+    if (p) out += ',';
+    out += '{"seat":' + p.toString() + ',"name":"P' + (p + 1).toString() + '","alive":' + (alive(p) ? 'true' : 'false') + ',"status":["剩 ' + G_.hands[p].length.toString() + ' 张"' + (G_.prot[p] ? ',"🛡侍女保护"' : '') + '],"handCount":' + G_.hands[p].length.toString() + ',"hand":[';
+    if (p == seat) { for (let i = 0; i < G_.hands[p].length; i++) { const v = G_.hands[p][i]; if (i) out += ','; out += '{"uid":' + i.toString() + ',"name":"' + NAMES[v] + '","kind":"card","rank":"' + v.toString() + '"}'; } }
+    out += ']}';
+  }
+  out += '],"table":[],"chips":["牌堆 ' + G_.deck.length.toString() + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"play","round":1},"prompt":';
+  if (G_.over == -2 && seat >= 0 && G_.actor == seat) out += '{"yours":true,"text":"打出一张牌","actions":[{"type":"play","label":"出牌","select":{"from":"hand","min":1,"max":1},"target":{"kind":"player"}}]}';
+  else out += 'null';
+  out += ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"done"}';
   out += '}';
   return putStr(out);

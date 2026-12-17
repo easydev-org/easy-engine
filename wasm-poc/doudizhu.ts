@@ -252,7 +252,12 @@ export function gview(gid: i32, seat: i32): usize {
   }
   out += '],"table":[';
   for (let i = 0; i < G_.bottom.length; i++) { if (i) out += ','; out += '{"uid":' + G_.bottom[i].toString() + ',"name":"' + rankName(G_.bottom[i]) + '"}'; }
-  out += '],"chips":["' + (bidding ? '叫地主' : '出牌') + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"' + (bidding ? '叫地主' : '出牌') + '","round":1},"prompt":null,"over":';
+  out += '],"chips":["' + (bidding ? '叫地主' : '出牌') + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"' + (bidding ? '叫地主' : '出牌') + '","round":1},"prompt":';
+  if (G_.over == -2 && seat >= 0 && G_.actor == seat) {
+    if (bidding) out += '{"yours":true,"text":"叫地主（0=不叫，1-3 分）","actions":[{"type":"bid","label":"不叫","payload":{"value":0}},{"type":"bid","label":"1 分","payload":{"value":1}},{"type":"bid","label":"2 分","payload":{"value":2}},{"type":"bid","label":"3 分","payload":{"value":3}}]}';
+    else out += '{"yours":true,"text":"出牌或过","actions":[{"type":"play","label":"出牌","select":{"from":"hand","min":1,"max":20}},{"type":"pass","label":"过"}]}';
+  } else out += 'null';
+  out += ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + G_.over.toString() + ',"text":"score ' + G_.score.toString() + '"}';
   // internal state for parity (compare against TS g.vars)
   out += ',"x":{"phase":' + G_.phase.toString() + ',"landlord":' + G_.landlord.toString() + ',"highBid":' + G_.highBid.toString() + ',"passCount":' + G_.passCount.toString() + ',"lastRank":' + G_.lastRank.toString() + ',"hasLast":' + G_.hasLast.toString() + ',"multiplier":' + G_.multiplier.toString() + ',"base":' + G_.base.toString() + ',"score":' + G_.score.toString() + ',"plays0":' + G_.plays0.toString() + ',"plays1":' + G_.plays1.toString() + ',"plays2":' + G_.plays2.toString() + '}';

@@ -6,6 +6,7 @@
 // a status line, an optional prompt (whose turn / what's allowed), and game-over. Every game expresses
 // itself in these terms, so a single renderer + a single authoritative server serve all games.
 import type { GameState, PlayerId } from '../core.js';
+import type { LayoutView, ActionView } from '../../presentation.js';
 
 export interface CardView {
   uid: number;
@@ -37,8 +38,11 @@ export interface GameView {
   /** free-form central status chips (deck count, pot, phase, …) */
   chips: string[];
   turn: { actor: number | null; step: string; round: number };
-  /** an open decision for `you`: what to click */
-  prompt?: { yours: boolean; text: string; actions: { type: string; label: string; needsTarget?: boolean }[] } | null;
+  /** an open decision for `you`: what to click. `actions` may be structured (ActionView) so a generic
+   *  renderer can collect cards/targets; the simple {type,label,needsTarget} shape is still accepted. */
+  prompt?: { yours: boolean; text: string; actions: (ActionView | { type: string; label: string; needsTarget?: boolean })[] } | null;
+  /** presentation: how to lay out seats/zones (see presentation.ts). Optional — default layout if absent. */
+  layout?: LayoutView;
   over?: { winner: number | 'draw'; text: string } | null;
   message?: string;
 }

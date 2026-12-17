@@ -203,7 +203,7 @@ export function gview(gid: i32, seat: i32): usize {
   }
   out += '],"table":[';
   for (let i = 0; i < G_.board.length; i++) { if (i) out += ','; const id = G_.board[i]; out += '{"uid":' + id.toString() + ',"rank":"' + rankNameOf(id) + '"}'; }
-  out += '],"chips":["街 ' + G_.streetN.toString() + '","底池 ' + G_.pot.toString() + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"' + G_.streetN.toString() + '","round":' + (G_.streetN + 1).toString() + '},"prompt":null,"over":';
+  out += '],"chips":["街 ' + G_.streetN.toString() + '","底池 ' + G_.pot.toString() + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"' + G_.streetN.toString() + '","round":' + (G_.streetN + 1).toString() + '},"prompt":' + (G_.over == -2 && seat >= 0 && G_.actor == seat && G_.fold[seat] == 0 ? '{"yours":true,"text":"跟注 / 加注 / 弃牌","actions":[{"type":"fold","label":"弃牌"},{"type":"call","label":"跟注"},{"type":"raise","label":"加注"}]}' : 'null') + ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"done"}';
   out += ',"x":{"pot":' + G_.pot.toString() + ',"street":' + G_.streetN.toString() + ',"currentBet":' + G_.currentBet.toString() + ',"chips":[';
   for (let s = 0; s < G_.n; s++) { if (s) out += ','; out += G_.chips[s].toString(); }
