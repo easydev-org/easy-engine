@@ -18,8 +18,13 @@ cp -r dist/. "$DEMO"/
 rm -f "$DEMO"/*.d.ts
 find "$DEMO" -name "*.d.ts" -delete 2>/dev/null || true
 cp node_modules/pixi.js/dist/pixi.mjs "$DEMO/pixi.mjs"
-cp index.html player.html editor.html ui-demo.html net-demo.html sanguosha.html replay-viewer.html games.html "$DEMO"/
+cp index.html player.html editor.html ui-demo.html net-demo.html sanguosha.html replay-viewer.html games.html shell.html "$DEMO"/
 cp sample-replay.json "$DEMO"/ 2>/dev/null || true
+# game catalogue for the app shell (10 built-in games)
+printf '%s' '[{"id":"blackjack","title":"Blackjack","minSeats":1,"maxSeats":4},{"id":"uno","title":"UNO","minSeats":2,"maxSeats":6},{"id":"gofish","title":"Go Fish","minSeats":2,"maxSeats":4},{"id":"loveletter","title":"Love Letter","minSeats":2,"maxSeats":2},{"id":"doudizhu","title":"斗地主","minSeats":3,"maxSeats":3},{"id":"holdem","title":"Texas Hold\u0027em","minSeats":2,"maxSeats":6},{"id":"werewolf","title":"狼人杀","minSeats":6,"maxSeats":6},{"id":"autochess","title":"自走棋","minSeats":2,"maxSeats":4},{"id":"hearthstone","title":"炉石传说","minSeats":2,"maxSeats":2},{"id":"sanguosha","title":"三国杀","minSeats":4,"maxSeats":4}]' > "$DEMO"/games.json
+# theme packs (built-in demo themes as downloadable json)
+mkdir -p "$DEMO"/themes
+printf '%s' '{"id":"light-paper","title":"Light (paper)","vars":{"--bg":"#f6f1e7","--fg":"#2a2622","--muted":"#7a7168","--panel":"#fffaf1","--panel-2":"#efe7d8","--border":"#d8ccb6","--border-2":"#e4d9c6","--accent":"#b5651d","--accent-2":"#8a5a2b","--you":"#2f7d32","--warn":"#c0451c","--card":"#fffdf7","--card-border":"#cbbfa8"}}' > "$DEMO"/themes/light-paper.theme.json
 mkdir -p "$DEMO"/packs
 # ship the assembled playable packs (built by wasm-poc/build.sh) with their meta; fall back to raw *.wasm
 if [ -d "$ROOT/wasm-poc/wasm-packs" ]; then cp "$ROOT/wasm-poc/wasm-packs/"* "$DEMO"/packs/ 2>/dev/null || true; fi

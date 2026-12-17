@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#0b0f14"/>
+<title>easy-engine · 游戏壳</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--fg:#e6edf3;--muted:#8b98a8;--panel:#111823;--panel-2:#0d1117;--border:#26303c;--border-2:#1c2530;--accent:#1f6feb;--accent-2:#9ec5ff;--you:#7ee787;--warn:#f0883e;--card:#18222e;--card-border:#33414f}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 system-ui,"PingFang SC",sans-serif;-webkit-text-size-adjust:100%}
+header{padding:12px 16px;border-bottom:1px solid var(--border-2);display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);z-index:5}
+h1{font-size:16px;margin:0;letter-spacing:.3px}
+.spacer{flex:1}
+select,button,input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.ghost{background:transparent}
+main{padding:16px;max-width:1100px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.game{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;cursor:pointer;transition:border-color .12s,transform .12s}
+.game:hover{border-color:var(--accent);transform:translateY(-1px)}
+.game .t{font-weight:600;font-size:15px}
+.game .s{color:var(--muted);font-size:12px;margin-top:4px}
+.game .badge{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;background:var(--panel-2);border:1px solid var(--border-2);color:var(--accent-2);margin-top:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.card-panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;margin-top:16px}
+.card-panel h2{font-size:14px;margin:0 0 10px}
+.muted{color:var(--muted);font-size:12px}
+#qr{background:#fff;border-radius:8px;display:inline-block;line-height:0;padding:6px}
+#qr svg{width:180px;height:180px}
+.pill{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted)}
+.hidden{display:none!important}
+.drop{border:1.5px dashed var(--border);border-radius:10px;padding:14px;text-align:center;color:var(--muted);cursor:pointer}
+.drop.over{border-color:var(--accent);color:var(--accent-2)}
+a{color:var(--accent-2)}
+code{background:var(--panel-2);padding:1px 5px;border-radius:4px}
+</style></head>
+<body>
+<header>
+  <h1>🎴 easy-engine 游戏壳</h1>
+  <span class="pill" id="mode">本地</span>
+  <span class="spacer"></span>
+  <label class="muted">主题
+    <select id="theme"></select>
+  </label>
+</header>
+
+<main>
+  <div class="row">
+    <strong>选择一个游戏</strong>
+    <span class="muted">全部 10 款都可以作为单个 <code>.wasm</code> 包下载游玩，或走 TS 内置模块。</span>
+  </div>
+  <div id="games" class="grid"></div>
+
+  <div class="card-panel">
+    <h2>加入 / 托管</h2>
+    <div class="row">
+      <input id="server" placeholder="服务器 ws://host:port（留空=本地）" style="flex:1 1 260px"/>
+      <input id="room" placeholder="房间" value="lobby" style="width:120px"/>
+      <button id="join" class="primary">加入在线房间</button>
+    </div>
+    <div class="row">
+      <button id="host" class="ghost">在本机托管（局域网）</button>
+      <span class="muted" id="hostinfo"></span>
+    </div>
+    <div class="row hidden" id="lanrow">
+      <span class="muted">扫码加入（mDNS 被禁用时用二维码/手输 IP）：</span>
+      <div id="qr"></div>
+      <div>
+        <div class="muted">地址：<code id="lanaddr"></code></div>
+        <div class="muted">手输 IP:端口 → 加入</div>
+        <div class="row"><input id="manual" placeholder="192.168.1.5:8096" style="width:180px"/><button id="manualbtn">用此地址加入</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card-panel">
+    <h2>加载游戏包（.wasm）</h2>
+    <div id="drop" class="drop">把 <code>.wasm</code> 游戏包拖到这里，或点此选择文件</div>
+    <input id="file" type="file" accept=".wasm" class="hidden"/>
+    <div class="muted" style="margin-top:8px">下载一个新游戏包即可玩：包是纯逻辑，和内置游戏走同一套服务器与渲染器。</div>
+  </div>
+</main>
+
+<script type="module" src="./app-shell.js"></script>
+</body></html>

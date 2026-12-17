@@ -23,29 +23,33 @@ import '../cardengine/games/hearthstone.js';
 import '../cardengine/games/sanguosha.js';
 import '../cardengine/games/doudizhu.js';
 import '../cardengine/games/gofish.js';
+import { encodeView, decodeIntent, frameKind, FRAME_INTENT } from '../net-codec.js';
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
 const rooms = new Map();
-function snap(r, seat) {
+// sockets that negotiated binary frames (client sends {type:'binary'} at join)
+const binaryClients = new WeakSet();
+function frameFor(r, seat, sock) {
     const view = r.game.view(r.g, seat);
+    if (binaryClients.has(sock)) {
+        try {
+            return encodeView({ type: 'state', seq: r.seq, ...view });
+        }
+        catch { /* fall back to JSON */ }
+    }
     return JSON.stringify({ type: 'state', seq: r.seq, ...view });
 }
+function send(sock, data) { try {
+    sock.send(data);
+}
+catch { /* */ } }
 function broadcast(r) {
     for (let s = 0; s < r.seats.length; s++) {
         const sock = r.seats[s];
-        if (sock) {
-            try {
-                sock.send(snap(r, s));
-            }
-            catch { /* */ }
-        }
+        if (sock)
+            send(sock, frameFor(r, s, sock));
     }
-    const spec = snap(r, null);
-    for (const w of r.spectators) {
-        try {
-            w.send(spec);
-        }
-        catch { /* */ }
-    }
+    for (const w of r.spectators)
+        send(w, frameFor(r, null, w));
 }
 export function createGamesServer(port = Number(process.env.PORT) || 8096) {
     // load any downloadable .wasm game packs from GAMES_PACK_DIR (default ./wasm-packs) in the background
@@ -71,14 +75,29 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096) {
         sock.on('pong', () => { sock.isAlive = true; });
         sock.on('message', (buf) => {
             let msg;
-            try {
-                msg = JSON.parse(buf.toString());
+            const raw = Buffer.isBuffer(buf) ? new Uint8Array(buf) : new Uint8Array(buf);
+            if (frameKind(raw) === FRAME_INTENT) {
+                // a binary intent frame: decode and treat as { type:'intent', msg }
+                try {
+                    msg = { type: 'intent', msg: decodeIntent(raw) };
+                }
+                catch {
+                    sock.send(JSON.stringify({ type: 'error', reason: 'bad binary' }));
+                    return;
+                }
             }
-            catch {
-                sock.send(JSON.stringify({ type: 'error', reason: 'bad json' }));
-                return;
+            else {
+                try {
+                    msg = JSON.parse(Buffer.from(raw).toString());
+                }
+                catch {
+                    sock.send(JSON.stringify({ type: 'error', reason: 'bad json' }));
+                    return;
+                }
             }
             if (msg.type === 'join' || msg.type === 'spectate') {
+                if (msg.binary === true)
+                    binaryClients.add(sock);
                 const name = String(msg.room || 'default').slice(0, 32);
                 let r = rooms.get(name);
                 if (!r) {
@@ -97,10 +116,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096) {
                     room = r;
                     r.spectators.add(sock);
                     sock.send(JSON.stringify({ type: 'joined', room: name, spectator: true, game: r.game.id }));
-                    try {
-                        sock.send(snap(r, null));
-                    }
-                    catch { /* */ }
+                    send(sock, frameFor(r, null, sock));
                     return;
                 }
                 // reconnect by token
@@ -114,10 +130,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096) {
                             r.reserved[i] = undefined;
                             room = r;
                             sock.send(JSON.stringify({ type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token: msg.token, seq: r.seq, reconnected: true }));
-                            try {
-                                sock.send(snap(r, seat));
-                            }
-                            catch { /* */ }
+                            send(sock, frameFor(r, seat, sock));
                             broadcast(r);
                             return;
                         }
@@ -141,10 +154,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096) {
                 r.seats[seat] = sock;
                 room = r;
                 sock.send(JSON.stringify({ type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token, seq: r.seq }));
-                try {
-                    sock.send(snap(r, seat));
-                }
-                catch { /* */ }
+                send(sock, frameFor(r, seat, sock));
                 broadcast(r);
                 return;
             }

@@ -1,3 +1,7 @@
+// Minimal server-authoritative network client. The engine is frontend-only; the server owns the rules.
+// This connects over WebSocket, sends moves, and applies authoritative JSON state into a callback (which
+// games wire into World.data / UI). No DOM assumption beyond WebSocket (present in browsers + Node 22).
+import { encodeIntent, decodeView, frameKind, FRAME_VIEW } from './net-codec.js';
 export class NetClient {
     sock;
     url;
@@ -48,12 +52,36 @@ export class NetClient {
         sock.onmessage = (e) => {
             this.sawFrameSinceArm = true;
             let msg;
-            try {
-                msg = JSON.parse(String(e.data));
+            const data = e.data;
+            if (data instanceof Uint8Array || data instanceof ArrayBuffer) {
+                const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+                if (frameKind(bytes) === FRAME_VIEW) {
+                    try {
+                        msg = decodeView(bytes);
+                    }
+                    catch (err) {
+                        this.handlers.onError?.(err);
+                        return;
+                    }
+                }
+                else {
+                    try {
+                        msg = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(bytes));
+                    }
+                    catch {
+                        this.handlers.onError?.(new Error('malformed frame'));
+                        return;
+                    }
+                }
             }
-            catch {
-                this.handlers.onError?.(new Error('malformed frame'));
-                return;
+            else {
+                try {
+                    msg = JSON.parse(String(data));
+                }
+                catch {
+                    this.handlers.onError?.(new Error('malformed frame'));
+                    return;
+                }
             }
             this.handleMessage(msg);
         };
@@ -131,6 +159,16 @@ export class NetClient {
     send(move) {
         if (!this.sock || !this._open)
             return false;
+        // binary negotiated + this is a plain intent → send a compact binary intent frame
+        if (this.opts.binary && move && move.type === 'intent' && move.msg) {
+            this.sock.send(encodeIntent(move.msg));
+            return true;
+        }
+        // when joining/spectating with binary negotiated, advertise it so the server replies in binary
+        if (this.opts.binary && (move?.type === 'join' || move?.type === 'spectate')) {
+            this.sock.send(JSON.stringify({ ...move, binary: true }));
+            return true;
+        }
         this.sock.send(JSON.stringify(move));
         return true;
     }
