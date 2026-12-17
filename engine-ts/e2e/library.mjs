@@ -1,74 +1,110 @@
-// E2E: the game library (home screen) — shows open games, installed vs latest versions, download/install,
-// incremental update (only changed files fetched), and offline re-open from Cache Storage.
+// E2E: game library + downloads + rooms + sessions.
+//  · clicking "download" installs only CLIENT ART (wasm logic packs are a separate download)
+//  · online play is enabled with art only; local play requires the logic pack
+//  · clicking a game opens the lobby (create/join a room)
+//  · top-bar sessions: several identities, each gets its own seat in the SAME room (friend battle / self-sim)
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', '..', 'examples');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.map': 'application/json' };
-let requests = {};
 const serve = (dir) => new Promise((resolve) => {
   const server = http.createServer((req, res) => {
     const url = decodeURIComponent((req.url || '/').split('?')[0]);
-    requests[url] = (requests[url] || 0) + 1;
     let file = path.join(dir, url); if (url.endsWith('/')) file = path.join(file, 'index.html');
     fs.readFile(file, (e, d) => { if (e) { res.writeHead(404); res.end('nf'); return; } res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }); res.end(d); });
   });
   server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
 });
+async function spawnServer(script, env = {}, readyText = 'server on', attempts = 12) {
+  for (let i = 0; i < attempts; i++) {
+    const port = 20000 + Math.floor(Math.random() * 40000);
+    const srv = spawn(process.execPath, [script], { cwd: path.resolve(__dirname, '..'), env: { ...process.env, ...env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = ''; srv.stderr.on('data', (d) => { err += d.toString(); });
+    const up = await new Promise((res) => { srv.stdout.on('data', (d) => { if (d.toString().includes(readyText)) res(true); }); srv.on('exit', () => res(false)); setTimeout(() => res(false), 4000); });
+    if (up) return { srv, port, up: true };
+    try { srv.kill(); } catch { /* */ }
+    if (!/EADDRINUSE/.test(err)) return { srv, port, up: false };
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  return { srv: null, port: 0, up: false };
+}
 let failures = 0; const ok = (c, m) => { if (c) console.log('  ok  ', m); else { console.error('  FAIL', m); failures++; } };
 
 const { port, server } = await serve(ROOT);
 const browser = await chromium.launch();
 try {
   const base = `http://127.0.0.1:${port}`;
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`${base}/ts-games/shell.html`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.querySelectorAll('.game').length >= 10, null, { timeout: 8000 });
 
   ok((await page.$$eval('.game', (e) => e.length)) === 10, 'home screen lists all 10 open games');
-  ok(/^v[0-9a-f]{8,}/.test(await page.$eval('#appver', (e) => e.textContent)), `app version shown (${await page.$eval('#appver', (e) => e.textContent)})`);
-  const first = await page.$eval('.game', (e) => e.textContent.replace(/\s+/g, ' '));
-  ok(/未安装/.test(first) && /→/.test(first), 'card shows installed vs latest versions (未安装 → latest)');
-  ok(/逻辑包/.test(first) && /客户端美术/.test(first), 'logic (wasm) and client art are shown as separate version tracks');
-  ok(await page.$eval('.game button.play', (e) => e.disabled), 'play is disabled until the game is installed');
+  const card0 = await page.$eval('.game', (e) => e.textContent.replace(/\s+/g, ' '));
+  ok(/客户端资源/.test(card0) && /逻辑包/.test(card0), 'card shows client art and logic pack as separate downloads');
+  ok(await page.$eval('.game button.play', (e) => e.disabled), 'play disabled until client art is downloaded');
 
-  // install one game: downloads packs/<id>.wasm + meta + art; cached in Cache Storage
-  requests = {};
-  await page.click('.game button.upd');
-  await page.waitForFunction(() => { const b = document.querySelector('.game button.play'); return b && !b.disabled; }, null, { timeout: 15000 });
-  const cached = await page.evaluate(async () => { const c = await caches.open('easy-engine-assets-v1'); return (await c.keys()).length; });
-  ok(cached > 0, `assets cached in Cache Storage (${cached} entries)`);
-  const card2 = await page.$eval('.game', (e) => e.textContent.replace(/\s+/g, ' '));
-  ok(/已就绪/.test(card2) && /开始游戏/.test(card2), 'after install the game is ready and playable');
-  ok(/x → x/.test(card2.replace(/\s+/g, '')) || /([0-9a-f]{8}) → \1/.test(card2), 'installed version equals latest version (no update pending)');
+  // 1) download ONLY client art
+  await page.click('#artUpdate');
+  await page.waitForFunction(() => /已是最新/.test(document.querySelector('#artUpdate').textContent), null, { timeout: 15000 });
+  const cached = await page.evaluate(async () => { const c = await caches.open('easy-engine-assets-v1'); return [...(await c.keys())].map((r) => new URL(r.url).pathname); });
+  ok(cached.some((p) => /\/cards\//.test(p)) && !cached.some((p) => /\/packs\/.*\.wasm/.test(p)), `downloading client art fetched only art (no wasm) (${cached.length} files)`);
+  ok(!(await page.$eval('.game button.play', (e) => e.disabled)), 'online play enabled by client art alone (no wasm needed)');
 
-  // incremental update: change one game's wasm in the manifest (simulate a new logic version) and reload.
-  // Only the changed file should be fetched; the unchanged art files must NOT be re-downloaded.
-  const mfPath = path.join(ROOT, 'ts-games', 'manifest.json');
-  const orig = fs.readFileSync(mfPath, 'utf8');
-  try {
-    const mf = JSON.parse(orig);
-    const g = mf.games[0];
-    g.logic.version = 'newlogic' + Date.now();
-    g.logic.files[0].sha256 = g.logic.files[0].sha256; // same file content (server still has old wasm)
-    g.version = g.logic.version + '.' + g.art.version.slice(0, 8);
-    // mark only the meta hash as "changed" (small file) to keep the test independent of wasm content
-    g.logic.files[1].sha256 = 'changed' + Date.now();
-    fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
-    await page.reload({ waitUntil: 'networkidle' });
-    await page.waitForFunction(() => document.querySelectorAll('.game').length >= 10, null, { timeout: 8000 });
-    const updated = await page.$eval('.game', (e) => e.textContent.replace(/\s+/g, ' '));
-    ok(/有更新/.test(updated) || /增量更新/.test(updated), 'a newer logic version shows "有更新"/"增量更新"');
-  } finally {
-    fs.writeFileSync(mfPath, orig);
+  // 2) logic pack is a SEPARATE download
+  const logicBefore = await page.evaluate(() => document.querySelector('.game button.logic').textContent);
+  ok(/下载逻辑包/.test(logicBefore), `logic pack has its own download button (${logicBefore})`);
+  await page.click('.game button.logic');
+  await page.waitForFunction(() => /逻辑包已装/.test(document.querySelector('.game button.logic').textContent), null, { timeout: 15000 });
+  const cached2 = await page.evaluate(async () => { const c = await caches.open('easy-engine-assets-v1'); return [...(await c.keys())].map((r) => new URL(r.url).pathname); });
+  ok(cached2.some((p) => /\/packs\/blackjack\.wasm/.test(p)), 'logic pack download fetched the wasm afterwards');
+
+  // 3) click a game -> lobby opens (create/join room)
+  await page.click('.game button.play');
+  await page.waitForSelector('#lobby:not(.hidden)', { timeout: 4000 });
+  const roomName = await page.$eval('#lobbyRoom', (e) => e.value);
+  ok(/room-/.test(roomName), `clicking a game opens the lobby with a new room name (${roomName})`);
+
+  // 4) sessions: create a second identity, both join the SAME room on the server, each gets its own seat
+  const launched = await spawnServer('dist/server/games-server.js', {}, 'games server on');
+  if (!launched.up) ok(false, 'games server failed to start');
+  else {
+    try {
+      await page.fill('#server', `ws://127.0.0.1:${launched.port}/`);
+      await page.dispatchEvent('#server', 'change');
+      await page.fill('#lobbyRoom', 'duo-room');
+      await page.click('#lobbyOnline');
+      await page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats, null, { timeout: 8000 });
+      const p1 = await page.evaluate(() => ({ you: window.__game.view.you, session: window.__game.session.name, room: new URLSearchParams(location.search).get('room') }));
+      ok(p1.you === 0, `first session seated at seat 0 (${p1.session}, room ${p1.room})`);
+
+      // create a NEW session in the game page's top bar and reconnect -> same room, another seat
+      await page.evaluate(() => { window.prompt = () => '朋友A'; });
+      await page.click('#sessionbar button');
+      await page.waitForFunction(() => window.__game.view.you === 1, null, { timeout: 8000 });
+      const p2 = await page.evaluate(() => ({ you: window.__game.view.you, session: window.__game.session.name, seats: window.__game.view.seats.length }));
+      ok(p2.you === 1 && p2.session === '朋友A', `second session joined the SAME room at seat 1 (${p2.session})`);
+
+      // switch back to the first session -> seat 0 again (per-session seat tokens)
+      const sels = await page.$$eval('#sessionbar select option', (o) => o.map((x) => ({ v: x.value, t: x.textContent })));
+      const first = sels.find((s) => s.t !== '朋友A');
+      await page.selectOption('#sessionbar select', first.v);
+      await page.waitForFunction(() => window.__game.view.you === 0, null, { timeout: 8000 });
+      const back = await page.evaluate(() => ({ you: window.__game.view.you, session: window.__game.session.name }));
+      ok(back.you === 0 && back.session !== '朋友A', `switching session re-seats that identity at its own seat (${back.session})`);
+
+      // two identities in the same room are both visible as seats
+      const seatCount = await page.evaluate(() => window.__game.view.seats.length);
+      ok(seatCount >= 2, `same browser holds 2 seats in one room (seats=${seatCount})`);
+    } finally { launched.srv && launched.srv.kill(); }
   }
-
   ok(errors.length === 0, `no page errors (${errors.length})`);
   await page.close();
 } finally {

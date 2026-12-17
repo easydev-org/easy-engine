@@ -1,11 +1,19 @@
 // THE APP SHELL / GAME LIBRARY — the home screen.
-// Shows the open games with: installed version vs latest version (logic pack + client art separately),
-// install / incremental-update / uninstall (assets.ts: content-addressed manifest + Cache Storage), play
-// (local-first .wasm or remote server), LAN hosting with a QR fallback, a .wasm pack loader, and themes.
+//
+// Asset rules:
+//   · clicking "下载" on a game installs only the shared CLIENT ART (+ the art bundle panel downloads art).
+//   · the LOGIC PACK (.wasm) is a SEPARATE download, per game — needed only for local/offline play, replays,
+//     or hosting a local authoritative server. Online play needs only the client art.
+//   · each game card shows: art version (installed→latest) and logic version (已装→最新), size, progress.
+//
+// Play flow: click a game -> pick/create a ROOM -> join (online, via a server) or play locally (needs wasm).
+// Sessions: a top-bar session switcher lets one browser hold several identities (each with its own seat
+// tokens), so you can seat several players in the same room or in different rooms (friend battles / self-sim).
 import { BUILTIN_THEMES, applyTheme, parseTheme, type Theme } from './theme.js';
 import { joinQRSvg, guestPageUrl, parseManualEntry, lanAddresses } from './lan-discovery.js';
-import { fetchManifest, statusFor, installGame, installArt, uninstallGame, loadState, type AssetManifest } from './assets.js';
+import { fetchManifest, statusFor, installArt, installLogic, uninstallLogic, uninstallArt, loadState, type AssetManifest } from './assets.js';
 import type { GameManifest } from './assets.js';
+import { loadSessions, createSession, renameSession, selectSession, deleteSession, activeSession, type Session } from './session.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmtBytes = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
@@ -26,7 +34,7 @@ const BUILTIN_GAMES = [
 const themes: Theme[] = [...BUILTIN_THEMES];
 let theme: Theme = themes[0]!;
 let manifest: AssetManifest | undefined;
-const cardEls = new Map<string, HTMLElement>();
+let pendingGame: { id: string; title: string; minSeats: number; maxSeats: number } | undefined;
 
 function initThemes() {
   const sel = $('theme') as HTMLSelectElement;
@@ -38,130 +46,169 @@ function initThemes() {
 }
 
 function params() { return new URLSearchParams(location.search); }
+function serverUrl(): string { return ($('server') as HTMLInputElement).value.trim(); }
 
-/** Navigate to the generic games page for a game (local-first .wasm pack, or a server). */
-function playGame(g: { id: string; minSeats: number }) {
-  const server = ($('server') as HTMLInputElement).value.trim();
-  const room = ($('room') as HTMLInputElement).value || 'lobby';
-  const u = new URL('./games.html', location.href);
-  u.searchParams.set('pack', `./packs/${g.id}.wasm`);
-  u.searchParams.set('seat', '0');
-  u.searchParams.set('seats', String(g.minSeats));
-  u.searchParams.set('theme', theme.id);
-  if (server) { u.searchParams.delete('pack'); u.searchParams.set('game', g.id); u.searchParams.set('room', room); u.searchParams.set('server', server); }
-  location.href = u.toString();
+// ---------- sessions (top bar) ----------
+function renderSessions() {
+  const st = loadSessions();
+  const sel = $('session') as HTMLSelectElement;
+  sel.innerHTML = '';
+  for (const s of st.list) { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); }
+  sel.value = st.active;
+  sel.onchange = () => { selectSession(sel.value); renderSessions(); if (pendingGame) renderLobby(); };
+  ($('sessionNew') as HTMLButtonElement).onclick = () => {
+    const name = (prompt('新角色名字（例如 朋友1 / 玩家2）', `玩家${st.list.length + 1}`) || '').trim();
+    if (!name) return;
+    createSession(name);
+    renderSessions();
+  };
+  ($('sessionRename') as HTMLButtonElement).onclick = () => {
+    const a = activeSession(); const name = prompt('重命名角色', a.name); if (name) { renameSession(a.id, name.trim()); renderSessions(); }
+  };
+  ($('sessionDel') as HTMLButtonElement).onclick = () => {
+    if (st.list.length <= 1) return;
+    const a = activeSession(); if (confirm(`删除角色 ${a.name}？`)) { deleteSession(a.id); renderSessions(); }
+  };
 }
 
+// ---------- game library ----------
 function renderArtCard() {
   const st = loadState();
-  const installed = st.artVersion ? `${st.artVersion}` : '未安装';
-  const latest = manifest?.art?.version ?? '-';
-  $('artInstalled').textContent = installed;
-  $('artLatest').textContent = latest;
+  $('artInstalled').textContent = st.artVersion ?? '未安装';
+  $('artLatest').textContent = manifest?.art?.version ?? '-';
   $('artInfo').textContent = manifest?.art ? `${manifest.art.files.length} 个文件 · ${fmtBytes(manifest.art.files.reduce((a, f) => a + f.bytes, 0))}` : '';
   const btn = $('artUpdate') as HTMLButtonElement;
   const upToDate = !!manifest?.art && st.artVersion === manifest.art.version;
-  btn.textContent = upToDate ? '已是最新' : (st.artVersion ? '增量更新美术资源' : '下载美术资源');
+  btn.textContent = upToDate ? '已是最新' : (st.artVersion ? '增量更新客户端资源' : '下载客户端资源');
   btn.disabled = !manifest?.art || upToDate;
 }
 
 function renderGames() {
-  const wrap = $('games'); wrap.innerHTML = ''; cardEls.clear();
+  const wrap = $('games'); wrap.innerHTML = '';
   const statuses = manifest ? statusFor(manifest) : [];
   const games = (manifest?.games ?? BUILTIN_GAMES).map((g) => statuses.find((s) => s.game.id === g.id)?.game ?? ({ ...g, version: '', logic: { version: '', files: [] }, art: { version: '', files: [] } } as GameManifest));
   for (const g of games) {
     const st = statuses.find((s) => s.game.id === g.id);
-    const installed = st?.installed;
-    const el = document.createElement('div');
-    el.className = 'game';
-    const logicInstalled = installed?.logicVersion ?? '未安装';
-    const artInstalled = installed?.artVersion ?? '未安装';
-    const anyUpdate = st?.anyUpdate ?? true;
-    const ready = !!installed && !anyUpdate;
-    const badge = ready ? '<span class="badge ready">已就绪</span>' : (installed ? '<span class="badge update">有更新</span>' : '<span class="badge">未安装</span>');
+    const el = document.createElement('div'); el.className = 'game';
+    const artOk = st?.artInstalled ?? false;
+    const logicRec = st?.logic;
+    const logicOk = !!logicRec && !st?.logicUpdate;
+    const badge = st?.canPlayLocal ? '<span class="badge ready">本地可玩</span>' : st?.canPlayOnline ? '<span class="badge ready">可联机</span>' : '<span class="badge">未下载</span>';
     el.innerHTML = `
       <div class="t"><span>${g.title}</span>${badge}</div>
       <div class="s">${g.minSeats}–${g.maxSeats} 人 · <code>${g.id}</code></div>
-      <div class="vline"><span class="k">逻辑包 (wasm)</span><span class="ver">${installed ? logicInstalled.slice(0, 8) : '未安装'} → ${g.logic.version ? g.logic.version.slice(0, 8) : '-'}</span></div>
-      <div class="vline"><span class="k">客户端美术</span><span class="ver">${installed ? artInstalled.slice(0, 8) : '未安装'} → ${g.art.version ? g.art.version.slice(0, 8) : '-'}</span></div>
-      <div class="vline"><span class="k">大小</span><span class="ver">${fmtBytes(g.logic.files.reduce((a, f) => a + f.bytes, 0) + g.art.files.reduce((a, f) => a + f.bytes, 0))}</span></div>
+      <div class="vline"><span class="k">客户端资源</span><span class="ver">${artOk ? '已装' : '未装'}${st?.artUpdate && artOk ? ' → 有更新' : ''}</span></div>
+      <div class="vline"><span class="k">逻辑包 (wasm)</span><span class="ver">${logicRec ? logicRec.version.slice(0, 8) : '未装'}${logicRec && st?.logicUpdate ? ' → ' + g.logic.version.slice(0, 8) : ''}</span></div>
+      <div class="vline"><span class="k">大小</span><span class="ver">${fmtBytes(st?.logicBytes ?? 0)}</span></div>
       <div class="bar"><i class="pbar"></i></div>
       <div class="muted pmsg" style="min-height:16px"></div>
       <div class="row" style="margin:0">
-        <button class="play small" ${!ready ? 'disabled' : ''}>${ready ? '开始游戏' : '需先安装/更新'}</button>
-        <button class="upd small primary" ${!manifest || !anyUpdate ? 'disabled' : ''}>${installed ? (anyUpdate ? '增量更新' : '已是最新') : '下载安装'}</button>
-        <button class="un small ghost" ${!installed ? 'disabled' : ''}>卸载</button>
+        <button class="play small" ${!artOk ? 'disabled' : ''}>${artOk ? '开始游戏' : '需先下载客户端资源'}</button>
+        <button class="logic small primary" ${!manifest || !st ? 'disabled' : ''}>${logicOk ? '逻辑包已装' : logicRec ? '更新逻辑包' : '下载逻辑包 (本地/回放)'}</button>
+        <button class="un small ghost" ${!logicRec ? 'disabled' : ''}>卸载逻辑包</button>
       </div>`;
-    cardEls.set(g.id, el);
     const pbar = el.querySelector('.pbar') as HTMLElement;
     const pmsg = el.querySelector('.pmsg') as HTMLElement;
     const playBtn = el.querySelector('button.play') as HTMLButtonElement;
-    const updBtn = el.querySelector('button.upd') as HTMLButtonElement;
+    const logicBtn = el.querySelector('button.logic') as HTMLButtonElement;
     const unBtn = el.querySelector('button.un') as HTMLButtonElement;
-    playBtn.onclick = () => playGame(g);
-    unBtn.onclick = async () => { await uninstallGame(g.id); renderGames(); renderArtCard(); };
-    updBtn.onclick = async () => {
-      if (!manifest) return;
-      updBtn.disabled = true;
+    playBtn.onclick = () => openLobby({ id: g.id, title: g.title, minSeats: g.minSeats, maxSeats: g.maxSeats });
+    unBtn.onclick = async () => { await uninstallLogic(g.id); renderGames(); };
+    logicBtn.onclick = async () => {
+      if (!manifest) return; logicBtn.disabled = true;
       try {
-        await installGame(g, (p) => {
-          const pct = p.total ? Math.round((p.bytes / p.total) * 100) : 0;
-          pbar.style.width = pct + '%';
-          pmsg.textContent = `下载中 ${p.filesDone}/${p.filesTotal} · ${pct}%`;
-        });
-        pmsg.textContent = '安装完成';
-        renderGames(); renderArtCard();
-      } catch (e) { pmsg.textContent = '失败: ' + String(e); updBtn.disabled = false; }
+        await installLogic(g, (p) => { const pct = p.total ? Math.round((p.bytes / p.total) * 100) : 0; pbar.style.width = pct + '%'; pmsg.textContent = `逻辑包下载中 ${p.filesDone}/${p.filesTotal} · ${pct}%`; });
+        pmsg.textContent = '逻辑包已安装'; renderGames();
+      } catch (e) { pmsg.textContent = '失败: ' + String(e); logicBtn.disabled = false; }
     };
     wrap.appendChild(el);
   }
 }
 
-async function initManifest() {
-  try {
-    manifest = await fetchManifest();
-    $('appver').textContent = 'v' + manifest.app.version;
-  } catch { manifest = undefined; }
-  renderGames();
-  renderArtCard();
+// ---------- lobby: pick/create a room for a game, then join ----------
+function openLobby(g: { id: string; title: string; minSeats: number; maxSeats: number }) {
+  pendingGame = g;
+  const panel = $('lobby') as HTMLElement;
+  panel.classList.remove('hidden');
+  $('lobbyTitle').textContent = `房间 · ${g.title}`;
+  renderLobby();
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-async function initArtButton() {
+function renderLobby() {
+  if (!pendingGame) return;
+  const g = pendingGame;
+  const srv = serverUrl();
+  const ses = activeSession();
+  $('lobbyWho').textContent = `当前角色：${ses.name}`;
+  const roomInp = $('lobbyRoom') as HTMLInputElement;
+  if (!roomInp.value) roomInp.value = 'room-' + Math.random().toString(36).slice(2, 6);
+  // join online as the active session (keeps its own seat token per session+room)
+  ($('lobbyOnline') as HTMLButtonElement).onclick = () => {
+    const room = roomInp.value.trim() || 'lobby';
+    const server = srv || `ws://${location.hostname}:8096/`;
+    const u = new URL('./games.html', location.href);
+    u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('game', g.id);
+    u.searchParams.set('seats', String(g.maxSeats)); u.searchParams.set('theme', theme.id);
+    u.searchParams.set('session', ses.id);
+    location.href = u.toString();
+  };
+  ($('lobbyLocal') as HTMLButtonElement).onclick = () => {
+    // local play needs the game's logic pack (wasm)
+    const st = manifest ? statusFor(manifest).find((x) => x.game.id === g.id) : undefined;
+    if (!st?.canPlayLocal) { $('lobbyMsg').textContent = '本地/单机需要先下载该游戏的逻辑包 (.wasm)。请点游戏卡片上的“下载逻辑包”。'; return; }
+    const room = roomInp.value.trim() || 'lobby';
+    const u = new URL('./games.html', location.href);
+    u.searchParams.set('pack', `./packs/${g.id}.wasm`); u.searchParams.set('seat', '0'); u.searchParams.set('seats', String(g.maxSeats));
+    u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id); u.searchParams.set('room', room);
+    location.href = u.toString();
+  };
+  ($('lobbySpectate') as HTMLButtonElement).onclick = () => {
+    const room = roomInp.value.trim() || 'lobby';
+    const server = srv || `ws://${location.hostname}:8096/`;
+    const u = new URL('./games.html', location.href);
+    u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('spectate', '1'); u.searchParams.set('theme', theme.id);
+    location.href = u.toString();
+  };
+  ($('lobbyClose') as HTMLButtonElement).onclick = () => { pendingGame = undefined; $('lobby').classList.add('hidden'); };
+}
+
+async function initManifest() {
+  try { manifest = await fetchManifest(); $('appver').textContent = 'v' + manifest.app.version; } catch { manifest = undefined; }
+  renderGames(); renderArtCard();
+}
+
+function initButtons() {
   ($('artUpdate') as HTMLButtonElement).onclick = async () => {
     if (!manifest?.art) return;
-    const btn = $('artUpdate') as HTMLButtonElement; btn.disabled = true;
-    const bar = $('artBar');
+    const btn = $('artUpdate') as HTMLButtonElement; btn.disabled = true; const bar = $('artBar');
     try {
       await installArt(manifest.art, (p) => { const pct = p.total ? Math.round((p.bytes / p.total) * 100) : 0; bar.style.width = pct + '%'; $('artInfo').textContent = `下载中 ${p.filesDone}/${p.filesTotal} · ${pct}%`; });
-      $('artInfo').textContent = '美术资源已更新';
-      renderArtCard(); renderGames();
+      $('artInfo').textContent = '客户端资源已更新'; renderArtCard(); renderGames();
     } catch (e) { $('artInfo').textContent = '失败: ' + String(e); btn.disabled = false; }
   };
+  ($('artUninstall') as HTMLButtonElement).onclick = async () => { await uninstallArt(); renderArtCard(); renderGames(); };
   ($('updateAll') as HTMLButtonElement).onclick = async () => {
     if (!manifest) return;
-    for (const g of manifest.games) { try { await installGame(g); } catch (e) { console.warn('update failed', g.id, e); } }
+    if (manifest.art) await installArt(manifest.art);
+    for (const g of manifest.games) { try { await installLogic(g); } catch (e) { console.warn('update failed', g.id, e); } }
     renderGames(); renderArtCard();
   };
 }
 
 async function initJoinHost() {
-  ($('server') as HTMLInputElement).onchange = (ev) => {
-    const v = (ev.target as HTMLInputElement).value.trim();
-    $('mode').textContent = v ? '联机' : '本地';
-  };
+  ($('server') as HTMLInputElement).onchange = (ev) => { $('mode').textContent = (ev.target as HTMLInputElement).value.trim() ? '联机' : '本地'; if (pendingGame) renderLobby(); };
   ($('join') as HTMLButtonElement).onclick = () => {
-    const server = ($('server') as HTMLInputElement).value.trim() || `ws://${location.hostname}:8096/`;
+    const server = serverUrl() || `ws://${location.hostname}:8096/`;
     const room = ($('room') as HTMLInputElement).value || 'lobby';
+    const ses = activeSession();
     const u = new URL('./games.html', location.href);
-    u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('theme', theme.id);
+    u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id);
     location.href = u.toString();
   };
   ($('host') as HTMLButtonElement).onclick = async () => {
-    const addr = lanAddresses();
-    const hostIp = addr[0] || location.hostname;
-    const port = 8096;
-    $('lanrow').classList.remove('hidden');
-    $('lanaddr').textContent = `${hostIp}:${port}`;
+    const addr = lanAddresses(); const hostIp = addr[0] || location.hostname; const port = 8096;
+    $('lanrow').classList.remove('hidden'); $('lanaddr').textContent = `${hostIp}:${port}`;
     $('qr').innerHTML = await joinQRSvg(hostIp, port, { room: ($('room') as HTMLInputElement).value || 'lobby' });
     $('hostinfo').textContent = `本机地址 ${hostIp}:${port} · 用 lan-host 启动服务器后，其他设备扫码即可加入`;
     ($('manualbtn') as HTMLButtonElement).onclick = () => {
@@ -173,48 +220,40 @@ async function initJoinHost() {
 
 function initPackLoader() {
   const drop = $('drop'); const file = $('file') as HTMLInputElement;
-  const pick = () => file.click();
-  drop.onclick = pick;
+  drop.onclick = () => file.click();
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer?.files?.[0]; if (f) loadPackFile(f); };
   file.onchange = () => { const f = file.files?.[0]; if (f) loadPackFile(f); };
 }
 
-/** Load a dropped .wasm pack locally: open the generic games page in local-first mode (?pack=<blobURL>). */
 async function loadPackFile(f: File) {
-  const buf = await f.arrayBuffer();
-  const blob = new Blob([buf], { type: 'application/wasm' });
-  const url = URL.createObjectURL(blob);
+  const buf = await f.arrayBuffer(); const blob = new Blob([buf], { type: 'application/wasm' }); const url = URL.createObjectURL(blob);
   const u = new URL('./games.html', location.href);
-  u.searchParams.set('pack', url);
-  u.searchParams.set('seat', '0');
-  const seats = Number((prompt('几人游戏？(seats)', '2') || '2'));
-  u.searchParams.set('seats', String(seats));
-  u.searchParams.set('theme', theme.id);
+  u.searchParams.set('pack', url); u.searchParams.set('seat', '0');
+  u.searchParams.set('seats', String(Number(prompt('几人游戏？(seats)', '2') || '2'))); u.searchParams.set('theme', theme.id);
   location.href = u.toString();
 }
 
-/** Optionally load a theme pack from a URL (?theme-pack=<url> → ./themes/<id>.theme.json). */
 async function loadExternalTheme(url: string) {
   try { const res = await fetch(url); const t = parseTheme(await res.text()); themes.push(t); initThemes(); const sel = $('theme') as HTMLSelectElement; sel.value = t.id; theme = t; applyTheme(t); }
   catch (e) { console.warn('theme pack load failed', e); }
 }
 
 function registerServiceWorker() {
-  // offline support: cache shell + installed packs/cards (see sw.js). Best-effort; HTTPS/localhost only.
   try { if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js').catch(() => { /* */ }); } catch { /* */ }
 }
 
 function boot() {
   registerServiceWorker();
   initThemes();
+  renderSessions();
   void initManifest();
-  void initArtButton();
+  initButtons();
   initJoinHost();
   initPackLoader();
   const tp = params().get('theme-pack');
   if (tp) void loadExternalTheme(tp);
 }
 boot();
-export { playGame, loadPackFile, guestPageUrl };
+export { guestPageUrl, loadPackFile };

@@ -120,6 +120,20 @@ Rules:
 - tests/e2e: e2e/targeting (legal target set + arrow + fire + werewolf only legal seats), e2e/chain
   (synthetic 2-step chain: auto-enter, pick intent, step 2 undo -> {type:'undo'}).
 
+## [Unreleased]
+
+### Added — game library downloads split (art vs logic), room lobby, multi-session play
+- Downloads split by purpose: clicking a game's "下载" installs only the shared CLIENT ART (cards/themes);
+  the game LOGIC PACK (.wasm) is a separate per-game download (needed only for local/offline play, replays,
+  or hosting a local server). Online play works with art only. `assets.ts` now has installArt / installLogic
+  (incremental per file), uninstallArt / uninstallLogic, and statusFor() -> canPlayOnline / canPlayLocal.
+- Clicking a game opens a LOBBY: create/join a room (auto room name), online / local / spectate, then join.
+- Sessions (`src/session.ts` + top-bar switcher on shell & games pages): one browser can keep several
+  identities, each with its own seat token per server+room, so several seats in the same room or different
+  rooms (friend battles / self-simulation). Switch/create session re-joins as that identity.
+- e2e/library rewritten: art-only download (no wasm), logic pack separate download, lobby on click,
+  two sessions in the same room get seats 0 and 1, switching session re-seats its own seat.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

@@ -6,7 +6,7 @@
 :root{color-scheme:dark;--bg:#0b0f14;--fg:#e6edf3;--muted:#8b98a8;--panel:#111823;--panel-2:#0d1117;--border:#26303c;--border-2:#1c2530;--accent:#1f6feb;--accent-2:#9ec5ff;--you:#7ee787;--warn:#f0883e;--card:#18222e;--card-border:#33414f}
 *{box-sizing:border-box}html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 system-ui,"PingFang SC",sans-serif;-webkit-text-size-adjust:100%}
-header{padding:12px 16px;border-bottom:1px solid var(--border-2);display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);z-index:5}
+header{padding:12px 16px;border-bottom:1px solid var(--border-2);display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);z-index:5}
 h1{font-size:16px;margin:0;letter-spacing:.3px}
 .spacer{flex:1}
 select,button,input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:7px 10px}
@@ -16,15 +16,14 @@ button.ghost{background:transparent}
 button:disabled{opacity:.5;cursor:default}
 main{padding:16px;max-width:1100px;margin:0 auto}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .game{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
 .game .t{font-weight:600;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .game .s{color:var(--muted);font-size:12px}
 .game .ver{font-size:11px;color:var(--muted);font-family:ui-monospace,monospace}
 .badge{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;background:var(--panel-2);border:1px solid var(--border-2);color:var(--accent-2)}
-.badge.update{color:#fff;background:#7a3c00;border-color:var(--warn)}
 .badge.ready{color:var(--you);border-color:var(--you)}
-button.play{width:100%;background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.play{flex:1 1 120px;background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 button.play:disabled{background:var(--panel-2);border-color:var(--border);color:var(--muted)}
 button.small{font-size:12px;padding:4px 8px}
 .vline{display:flex;justify-content:space-between;gap:8px;font-size:12px}
@@ -41,7 +40,8 @@ button.small{font-size:12px;padding:4px 8px}
 code{background:var(--panel-2);padding:1px 5px;border-radius:4px}
 #qr{background:#fff;border-radius:8px;display:inline-block;line-height:0;padding:6px}
 #qr svg{width:180px;height:180px}
-.progress{display:flex;flex-direction:column;gap:4px}
+.sessionbar{display:flex;gap:6px;align-items:center}
+.sessionbar select{padding:4px 8px}
 </style></head>
 <body>
 <header>
@@ -49,6 +49,13 @@ code{background:var(--panel-2);padding:1px 5px;border-radius:4px}
   <span class="pill" id="mode">本地</span>
   <span class="pill" id="appver">v-</span>
   <span class="spacer"></span>
+  <span class="sessionbar" title="一个浏览器可以有多个角色，各自占座；用于好友对战/自己模拟">
+    <span class="muted">角色</span>
+    <select id="session"></select>
+    <button id="sessionNew" class="small">＋新角色</button>
+    <button id="sessionRename" class="small ghost">改名</button>
+    <button id="sessionDel" class="small ghost">删除</button>
+  </span>
   <button id="updateAll" class="small ghost">全部更新</button>
   <label class="muted">主题
     <select id="theme"></select>
@@ -58,16 +65,33 @@ code{background:var(--panel-2);padding:1px 5px;border-radius:4px}
 <main>
   <div class="row">
     <strong>已开放的游戏</strong>
-    <span class="muted">每个游戏 = 逻辑包（wasm，规则）+ 客户端美术（贴图/皮肤）。两者版本独立、可分别增量更新。</span>
+    <span class="muted">点击「下载」只下载客户端资源（贴图/皮肤）。逻辑包 (.wasm) 单独下载，用于本地/离线/回放/自建服务器。</span>
   </div>
   <div id="games" class="grid"></div>
 
+  <div class="card-panel hidden" id="lobby">
+    <div class="row" style="margin-top:0">
+      <h2 id="lobbyTitle" style="margin:0">房间</h2>
+      <span class="spacer"></span>
+      <span class="muted" id="lobbyWho"></span>
+      <button id="lobbyClose" class="small ghost">关闭</button>
+    </div>
+    <div class="row">
+      <label class="muted">房间名 <input id="lobbyRoom" placeholder="room-xxxx" style="width:160px"/></label>
+      <button id="lobbyOnline" class="primary">创建房间并加入（联机）</button>
+      <button id="lobbyLocal" class="ghost">本地单机（需逻辑包）</button>
+      <button id="lobbySpectate" class="ghost">观战</button>
+    </div>
+    <div class="muted" id="lobbyMsg">用同一个房间名可让其他角色/设备加入；切换顶栏角色后再次点同一游戏即可让同一浏览器里的另一个角色入座。</div>
+  </div>
+
   <div class="card-panel">
-    <h2>客户端美术资源（所有游戏共用）</h2>
+    <h2>客户端资源（所有游戏共用：贴图 / 主题）</h2>
     <div class="vline"><span class="k">当前</span><span class="ver" id="artInstalled">未安装</span></div>
     <div class="vline"><span class="k">最新</span><span class="ver" id="artLatest">-</span></div>
     <div class="row" style="margin:8px 0 0">
-      <button id="artUpdate" class="small primary">安装/更新美术资源</button>
+      <button id="artUpdate" class="small primary">下载客户端资源</button>
+      <button id="artUninstall" class="small ghost">清除</button>
       <span class="muted" id="artInfo"></span>
     </div>
     <div class="bar" style="margin-top:6px"><i id="artBar"></i></div>
@@ -76,7 +100,7 @@ code{background:var(--panel-2);padding:1px 5px;border-radius:4px}
   <div class="card-panel">
     <h2>加入 / 托管</h2>
     <div class="row">
-      <input id="server" placeholder="服务器 ws://host:port（留空=本地）" style="flex:1 1 260px"/>
+      <input id="server" placeholder="服务器 ws://host:port（留空=本机/局域网）" style="flex:1 1 260px"/>
       <input id="room" placeholder="房间" value="lobby" style="width:120px"/>
       <button id="join" class="primary">加入在线房间</button>
     </div>
@@ -99,7 +123,7 @@ code{background:var(--panel-2);padding:1px 5px;border-radius:4px}
     <h2>加载游戏包（.wasm）</h2>
     <div id="drop" class="drop">把 <code>.wasm</code> 游戏包拖到这里，或点此选择文件</div>
     <input id="file" type="file" accept=".wasm" class="hidden"/>
-    <div class="muted" style="margin-top:8px">下载一个新游戏包即可玩：包是纯逻辑，和内置游戏走同一套服务器与渲染器。</div>
+    <div class="muted" style="margin-top:8px">本地/离线游玩、回放或自建本地服务器都需要逻辑包 (.wasm)。</div>
   </div>
 </main>
 

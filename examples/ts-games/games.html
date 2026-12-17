@@ -62,9 +62,12 @@ aside{flex:0 0 240px}#log{font-size:12px;color:var(--muted);border:1px solid var
 .unit.selectable{outline:2px dashed #58a6ff;outline-offset:-2px;cursor:pointer}
 .unit.selectable:hover{outline:2px solid #58a6ff}
 .unit.sel{outline:2px solid var(--warn);outline-offset:-2px;box-shadow:0 0 12px rgba(240,136,62,.6)}
+
+.sessionbar{display:flex;gap:6px;align-items:center;margin-left:auto}
+.sessionbar select,.sessionbar button{font-size:12px;padding:3px 6px}
 </style></head>
 <body>
-<header><h1>10 卡牌游戏 · 联机</h1><span id="hud">连接中…</span></header>
+<header><h1>10 卡牌游戏 · 联机</h1><span id="hud">连接中…</span><span id="sessionbar" class="sessionbar"></span></header>
 <main><div id="board"></div><aside><div id="log"></div>
 <div class="muted" style="margin-top:8px">?game=&lt;id&gt;&amp;room=&lt;id&gt;&amp;server=ws://… <br>?spectate=1 观战</div></aside></main>
 <script type="module">import("./theme.js").then((m)=>{const p=new URLSearchParams(location.search);const id=p.get("theme");const t=m.BUILTIN_THEMES.find(x=>x.id===id)||m.BUILTIN_THEMES[0];m.applyTheme(t);}).catch(()=>{});</script>
