@@ -1,6 +1,7 @@
 // Minimal server-authoritative network client. The engine is frontend-only; the server owns the rules.
 // This connects over WebSocket, sends moves, and applies authoritative JSON state into a callback (which
 // games wire into World.data / UI). No DOM assumption beyond WebSocket (present in browsers + Node 22).
+import { encodeIntent, decodeView, frameKind, FRAME_VIEW } from './net-codec.js';
 export type NetState = Record<string, unknown>;
 export interface NetHandlers {
   /** authoritative state pushed by the server ({type:'state', ...}) */
@@ -13,7 +14,7 @@ export interface NetHandlers {
 
 export type WebSocketLike = {
   readyState: number;
-  send(data: string): void;
+  send(data: string | Uint8Array): void;
   close(): void;
   onopen: ((e: unknown) => void) | null;
   onclose: ((e: unknown) => void) | null;
@@ -41,6 +42,8 @@ export interface NetOptions {
   rng?: () => number;
   /** if set, close+reconnect when no frame arrives for this many ms (dead-link watchdog; 0/undefined=off) */
   stallTimeoutMs?: number;
+  /** negotiate BINARY frames with the server (send intents + receive views as compact binary, P2). */
+  binary?: boolean;
 }
 
 export class NetClient {
@@ -88,7 +91,14 @@ export class NetClient {
     sock.onmessage = (e) => {
       this.sawFrameSinceArm = true;
       let msg: unknown;
-      try { msg = JSON.parse(String(e.data)); } catch { this.handlers.onError?.(new Error('malformed frame')); return; }
+      const data = e.data;
+      if (data instanceof Uint8Array || data instanceof ArrayBuffer) {
+        const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+        if (frameKind(bytes) === FRAME_VIEW) { try { msg = decodeView(bytes); } catch (err) { this.handlers.onError?.(err); return; } }
+        else { try { msg = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(bytes)); } catch { this.handlers.onError?.(new Error('malformed frame')); return; } }
+      } else {
+        try { msg = JSON.parse(String(data)); } catch { this.handlers.onError?.(new Error('malformed frame')); return; }
+      }
       this.handleMessage(msg);
     };
   }
@@ -152,6 +162,10 @@ export class NetClient {
   /** Send a move to the server (e.g. {type:'play', card:'Fireball'}). Returns false if not open. */
   send(move: NetState): boolean {
     if (!this.sock || !this._open) return false;
+    // binary negotiated + this is a plain intent → send a compact binary intent frame
+    if (this.opts.binary && move && move.type === 'intent' && move.msg) { this.sock.send(encodeIntent(move.msg as Record<string, unknown>)); return true; }
+    // when joining/spectating with binary negotiated, advertise it so the server replies in binary
+    if (this.opts.binary && (move?.type === 'join' || move?.type === 'spectate')) { this.sock.send(JSON.stringify({ ...move, binary: true })); return true; }
     this.sock.send(JSON.stringify(move));
     return true;
   }

@@ -26,6 +26,7 @@ import '../cardengine/games/sanguosha.js';
 import '../cardengine/games/doudizhu.js';
 import '../cardengine/games/gofish.js';
 import type { GameState, PlayerId } from '../cardengine/core.js';
+import { encodeView, decodeIntent, frameKind, FRAME_INTENT } from '../net-codec.js';
 
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
 
@@ -41,15 +42,18 @@ interface Room {
   maxSeats: number;
 }
 const rooms = new Map<string, Room>();
+// sockets that negotiated binary frames (client sends {type:'binary'} at join)
+const binaryClients = new WeakSet<WebSocket>();
 
-function snap(r: Room, seat: PlayerId | null) {
+function frameFor(r: Room, seat: PlayerId | null, sock: WebSocket) {
   const view = r.game.view(r.g, seat);
+  if (binaryClients.has(sock)) { try { return encodeView({ type: 'state', seq: r.seq, ...view }); } catch { /* fall back to JSON */ } }
   return JSON.stringify({ type: 'state', seq: r.seq, ...view });
 }
+function send(sock: WebSocket, data: string | Uint8Array) { try { sock.send(data as never); } catch { /* */ } }
 function broadcast(r: Room) {
-  for (let s = 0; s < r.seats.length; s++) { const sock = r.seats[s]; if (sock) { try { sock.send(snap(r, s)); } catch { /* */ } } }
-  const spec = snap(r, null);
-  for (const w of r.spectators) { try { w.send(spec); } catch { /* */ } }
+  for (let s = 0; s < r.seats.length; s++) { const sock = r.seats[s]; if (sock) send(sock, frameFor(r, s, sock)); }
+  for (const w of r.spectators) send(w, frameFor(r, null, w));
 }
 
 export function createGamesServer(port = Number(process.env.PORT) || 8096) {
@@ -70,9 +74,16 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096) {
 
     sock.on('message', (buf) => {
       let msg: Record<string, unknown>;
-      try { msg = JSON.parse(buf.toString()); } catch { sock.send(JSON.stringify({ type: 'error', reason: 'bad json' })); return; }
+      const raw: Uint8Array = Buffer.isBuffer(buf) ? new Uint8Array(buf) : new Uint8Array(buf as ArrayBuffer);
+      if (frameKind(raw) === FRAME_INTENT) {
+        // a binary intent frame: decode and treat as { type:'intent', msg }
+        try { msg = { type: 'intent', msg: decodeIntent(raw) }; } catch { sock.send(JSON.stringify({ type: 'error', reason: 'bad binary' })); return; }
+      } else {
+        try { msg = JSON.parse(Buffer.from(raw).toString()); } catch { sock.send(JSON.stringify({ type: 'error', reason: 'bad json' })); return; }
+      }
 
       if (msg.type === 'join' || msg.type === 'spectate') {
+        if (msg.binary === true) binaryClients.add(sock);
         const name = String(msg.room || 'default').slice(0, 32);
         let r = rooms.get(name);
         if (!r) {
@@ -83,16 +94,16 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096) {
           r = { name, game: mod, g: mod.create((Number(msg.seed) || 1) >>> 0, wantSeats), seats: new Array(wantSeats).fill(undefined), tokens: new Array(wantSeats).fill(undefined), tokenUntil: new Array(wantSeats).fill(0), reserved: new Array(wantSeats).fill(undefined), spectators: new Set(), seq: 0, lastActive: Date.now(), maxSeats: wantSeats };
           rooms.set(name, r);
         }
-        if (msg.type === 'spectate') { spectating = true; room = r; r.spectators.add(sock); sock.send(JSON.stringify({ type: 'joined', room: name, spectator: true, game: r.game.id })); try { sock.send(snap(r, null)); } catch { /* */ } return; }
+        if (msg.type === 'spectate') { spectating = true; room = r; r.spectators.add(sock); sock.send(JSON.stringify({ type: 'joined', room: name, spectator: true, game: r.game.id })); send(sock, frameFor(r, null, sock)); return; }
         // reconnect by token
-        if (msg.token) { for (let i = 0; i < r.seats.length; i++) { if ((r.reserved[i]?.token === msg.token || r.tokens[i] === msg.token) && r.seats[i] === undefined) { seat = i; r.seats[i] = sock; r.tokens[i] = String(msg.token); r.tokenUntil[i] = Date.now() + 3600_000; r.reserved[i] = undefined as never; room = r; sock.send(JSON.stringify({ type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token: msg.token, seq: r.seq, reconnected: true })); try { sock.send(snap(r, seat)); } catch { /* */ } broadcast(r); return; } } }
+        if (msg.token) { for (let i = 0; i < r.seats.length; i++) { if ((r.reserved[i]?.token === msg.token || r.tokens[i] === msg.token) && r.seats[i] === undefined) { seat = i; r.seats[i] = sock; r.tokens[i] = String(msg.token); r.tokenUntil[i] = Date.now() + 3600_000; r.reserved[i] = undefined as never; room = r; sock.send(JSON.stringify({ type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token: msg.token, seq: r.seq, reconnected: true })); send(sock, frameFor(r, seat, sock)); broadcast(r); return; } } }
         // free seat
         let free = -1; for (let i = 0; i < r.seats.length; i++) if (r.seats[i] === undefined && r.reserved[i] === undefined) { free = i; break; }
         if (free < 0) { sock.send(JSON.stringify({ type: 'error', reason: 'room full' })); return; }
         seat = free; const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
         r.tokens[seat] = token; r.tokenUntil[seat] = Date.now() + 3600_000; r.seats[seat] = sock; room = r;
         sock.send(JSON.stringify({ type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token, seq: r.seq }));
-        try { sock.send(snap(r, seat)); } catch { /* */ }
+        send(sock, frameFor(r, seat, sock));
         broadcast(r); return;
       }
       if (!room) { sock.send(JSON.stringify({ type: 'error', reason: 'join first' })); return; }
