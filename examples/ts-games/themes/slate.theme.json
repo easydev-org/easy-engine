@@ -1,0 +1,15 @@
+{
+  "id": "slate",
+  "title": "石板 Slate",
+  "vars": {
+    "--c-bg": "#F2F5F8",
+    "--c-bg-tint": "#E6ECF2",
+    "--c-surface": "#FFFFFF",
+    "--c-surface-2": "#F0F3F7",
+    "--c-surface-3": "#E3E9F0",
+    "--c-line": "#D3DCE6",
+    "--c-text": "#1E2630",
+    "--c-text-dim": "#566273",
+    "--c-text-faint": "#7D8896"
+  }
+}

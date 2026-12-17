@@ -1,0 +1,15 @@
+{
+  "id": "forest",
+  "title": "森林 Forest",
+  "vars": {
+    "--c-bg": "#F1F5EE",
+    "--c-bg-tint": "#E4ECDF",
+    "--c-surface": "#FFFFFF",
+    "--c-surface-2": "#EEF3EA",
+    "--c-surface-3": "#E1EADB",
+    "--c-line": "#CFDCC8",
+    "--c-text": "#1F2A1F",
+    "--c-text-dim": "#556654",
+    "--c-text-faint": "#7A8A78"
+  }
+}

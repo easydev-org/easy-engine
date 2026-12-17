@@ -42,9 +42,12 @@ try {
     ok(errors.length === 0, `shell: no console errors (${errors.length})`);
     await page.goto(`${base}/ts-games/shell.html`, { waitUntil: 'networkidle' });
     await page.waitForSelector('.game');
-    await Promise.all([page.waitForNavigation({ timeout: 5000 }), page.click('.game')]);
+    // tile -> lobby modal -> create/join the room -> game page
+    await page.click('.game button.play');
+    await page.waitForSelector('#lobby:not(.hidden)', { timeout: 4000 });
+    await Promise.all([page.waitForNavigation({ timeout: 5000 }), page.click('#lobbyOnline')]);
     const nav = page.url();
-    ok(/games\.html\?.*game=blackjack/.test(nav), `clicking a game opens games.html?game=... (${nav})`);
+    ok(/games\.html\?.*game=blackjack/.test(nav), `clicking a game opens the lobby then games.html?game=... (${nav})`);
     await page.close();
   }
   {

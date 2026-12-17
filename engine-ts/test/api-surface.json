@@ -12,6 +12,7 @@
     "GAME_TABLE_LAYOUTS",
     "LIGHT_THEME",
     "NetClient",
+    "PALETTE_THEMES",
     "PgRoomStore",
     "RateLimiter",
     "SqliteRoomStore",

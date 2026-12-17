@@ -1,10 +1,10 @@
-// CLIENT ASSET MANAGER — two independently versioned asset kinds, tracked separately:
+// CLIENT ASSET MANAGER — two asset kinds, versioned independently but downloaded through ONE entry:
 //
 //   · CLIENT ART  (all games share it)  cards/*.png + themes/*.json — needed to RENDER any game.
-//     Downloading a game from the library only installs this. Online play needs NOTHING else.
-//   · LOGIC PACK  (one per game)        packs/<id>.wasm + .meta.json — the game rules.
-//     Only needed for LOCAL play, offline, replays, or running a local authoritative server. Downloaded
-//     separately per game.
+//     Downloaded once on the first game click (incremental afterwards).
+//   · LOGIC PACK  (one per game)        packs/<id>.wasm + .meta.json — the game rules (only 10–36 KB each).
+//     Downloaded together with the client art when a game is clicked; kept cached for local/offline play,
+//     replays, or hosting a local authoritative server.
 //
 // A manifest (manifest.json) lists the latest app/art version and, per game, the logic-pack version, with
 // {path, sha256, bytes} per file. The manager compares the installed hash index to the manifest and only

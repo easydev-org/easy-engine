@@ -1,15 +1,16 @@
-// Generic multiplayer client for ALL games. One page: pick a game, join a room, play over WebSocket.
-// Rendering goes through the presentation layer (renderer.ts): the generic card-table renderer draws any
-// game from its layout DSL + structured actions; a polished game can register a custom renderer.
+// Generic multiplayer client for ALL games — styled after Chogan: a slim game bar (back, icon, title,
+// status, session switcher, log toggle), a play area that sizes the board to the window, and a side column
+// with the public room roster and the log on wide screens. Rendering goes through the presentation layer
+// (renderer.ts); a polished game can register a custom renderer.
 //
-// Sessions: ?session=<id> selects a local identity (see session.ts) with its own seat token per
-// server+room — so one browser can hold several seats (same room or different rooms). The top bar lets you
-// switch identity; switching re-joins the room as that identity.
+// Sessions: ?session=<id> selects a local identity with its own seat token per server+room; the bar's
+// session switcher re-joins the room as that identity.
 import { NetClient } from './net.js';
 import { loadWasmGame } from './cardengine/games/host.js';
 import { draw, registerRenderer } from './renderer.js';
 import type { GameView } from './cardengine/games/module.js';
 import { loadSessions, createSession, selectSession, activeSession, getToken, setToken } from './session.js';
+import { metaFor, iconSvg } from './game-meta.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const board = $('board');
@@ -21,32 +22,41 @@ let roomInfo: { room: string; game: string; seats: number; members: { seat: numb
 let sessionId = '';
 let serverUrl = '';
 let roomName = '';
-// The renderer emits a raw intent message; this glue wraps it for whichever authority is active:
-// remote (NetClient expects {type:'intent', msg}) or local .wasm host (host.send expects the message itself).
 const sendIntent = (msg: Record<string, unknown>) => {
   if (net) { net.send({ type: 'intent', msg }); return; }
   const g = (window as any).__game;
   if (g && typeof g.send === 'function') g.send(msg);
 };
 
+function setGameChrome() {
+  const m = metaFor(gameId, { title: view?.title });
+  const icon = $('gameIcon'); if (icon) icon.innerHTML = iconSvg(m.icon);
+  const title = $('gameTitle'); if (title) title.textContent = m.title || view?.title || gameId;
+  document.body.style.setProperty('--game', m.color);
+  document.body.style.setProperty('--game-soft', m.soft);
+  document.title = (m.title || gameId) + ' · easy-engine';
+}
+
 function render() {
   if (!view) { board.innerHTML = '<div class="waiting">连接中…</div>'; return; }
+  setGameChrome();
   // show the room members' display names on the seat plates (the wasm view only knows P1/P2/P3…)
   const v = roomInfo ? { ...view, seats: view.seats.map((s) => { const m = roomInfo!.members.find((x) => x.seat === s.seat); return m?.joined ? { ...s, name: m.name } : s; }) } : view;
-  hud.textContent = `${v.title} · ${v.seats.length} 人局 · 回合 ${v.turn.round} · ${v.turn.step}${(v as { spectator?: boolean }).spectator ? ' · 观战' : ''}`;
+  hud.textContent = `${v.seats.length} 人局 · 回合 ${v.turn.round} · ${v.turn.step}${(v as { spectator?: boolean }).spectator ? ' · 观战' : ''}`;
+  document.body.classList.toggle('is-over', !!v.over);
   draw(board, v, sendIntent);
 }
 
 function registerSW() { try { if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js').catch(() => { /* */ }); } catch { /* */ } }
 
-/** Top-bar session switcher on the game page: switching re-joins the room as that identity. */
+/** Top-bar session switcher: switching re-joins the room as that identity. */
 function renderSessionBar() {
   const bar = document.getElementById('sessionbar');
   if (!bar) return;
   const st = loadSessions();
   const cur = activeSession();
   bar.innerHTML = '';
-  const sel = document.createElement('select');
+  const sel = document.createElement('select'); sel.className = 'sel'; sel.title = '当前角色';
   for (const s of st.list) { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); }
   sel.value = cur.id;
   sel.onchange = () => {
@@ -54,7 +64,7 @@ function renderSessionBar() {
     if (serverUrl && roomName && net) { reconnectAsSession(); renderSessionBar(); }
   };
   bar.appendChild(sel);
-  const add = document.createElement('button'); add.textContent = '＋新角色'; add.className = 'small';
+  const add = document.createElement('button'); add.textContent = '＋新角色'; add.className = 'btn btn--sm';
   add.onclick = () => {
     const name = (prompt('新角色名字（例如 朋友1 / 玩家2）', `玩家${st.list.length + 1}`) || '').trim();
     if (!name) return;
@@ -63,8 +73,6 @@ function renderSessionBar() {
     renderSessionBar();
   };
   bar.appendChild(add);
-  const who = document.createElement('span'); who.className = 'muted'; who.textContent = '当前：' + cur.name;
-  bar.appendChild(who);
 }
 
 function reconnectAsSession() {
@@ -105,14 +113,22 @@ function renderMembers() {
   }
 }
 
+function initLogToggle() {
+  const btn = document.getElementById('toggleLog');
+  const logBox = logEl.closest('.panel') as HTMLElement | null;
+  if (btn && logBox) btn.onclick = () => { logBox.classList.toggle('hidden'); };
+}
+
 async function start() {
   registerSW();
+  initLogToggle();
   const params = new URLSearchParams(location.search);
-  // session from URL (or the active one); keep the session list/active in sync
   const sessions = loadSessions();
   const pSess = params.get('session');
   if (pSess && sessions.list.some((s) => s.id === pSess)) selectSession(pSess);
   sessionId = activeSession().id;
+  gameId = params.get('game') || (params.get('pack') ? String(params.get('pack')).replace(/^.*\/([^/]+)\.wasm.*$/, '$1') : 'blackjack');
+  setGameChrome();
   renderSessionBar();
 
   const packUrl = params.get('pack');
@@ -131,7 +147,6 @@ async function start() {
   }
   serverUrl = params.get('server') || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`;
   roomName = params.get('room') || 'lobby';
-  gameId = params.get('game') || 'blackjack';
   spectating = params.get('spectate') === '1';
   const saved = getToken(sessionId, serverUrl, roomName);
   net = new NetClient(serverUrl, {

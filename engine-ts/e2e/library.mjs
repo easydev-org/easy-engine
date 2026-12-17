@@ -48,30 +48,30 @@ try {
 
   ok((await page.$$eval('.game', (e) => e.length)) === 15, 'home screen lists all 15 open games');
   const card0 = await page.$eval('.game', (e) => e.textContent.replace(/\s+/g, ' '));
-  ok(/客户端资源/.test(card0) && /逻辑包/.test(card0), 'card shows client art and logic pack as separate downloads');
-  ok(!(await page.$eval('.game button.play', (e) => e.disabled)) && /下载客户端资源并开始/.test(await page.$eval('.game button.play', (e) => e.textContent)), 'clicking play offers to download client art and start (not a dead disabled button)');
+  ok(/下载并开始/.test(card0) && !/下载逻辑包/.test(card0), 'each game has ONE entry point (no separate logic download button)');
+  ok(/\d+(\.\d+)? KB/.test(card0), 'tile shows the tiny wasm size (KB)');
+  ok(!(await page.$eval('.game button.play', (e) => e.disabled)), 'play is clickable before anything is cached');
 
-  // 1) clicking a game's play button downloads ONLY the shared client art, then opens the lobby
+  // 1) one click downloads BOTH the shared client art AND that game's wasm, then opens the lobby
   const cached0 = await page.evaluate(async () => { const c = await caches.open('easy-engine-assets-v1'); return (await c.keys()).length; });
-  ok(cached0 === 0, 'no art cached yet before first click');
+  ok(cached0 === 0, 'nothing cached before the first click');
   await page.locator('.game button.play').first().click();
-  await page.waitForSelector('#lobby:not(.hidden)', { timeout: 20000 });
-  await page.waitForFunction(() => /已是最新/.test(document.querySelector('#artUpdate').textContent), null, { timeout: 15000 });
+  await page.waitForSelector('#lobby:not(.hidden)', { timeout: 25000 });
   const cached = await page.evaluate(async () => { const c = await caches.open('easy-engine-assets-v1'); return [...(await c.keys())].map((r) => new URL(r.url).pathname); });
-  ok(cached.some((p) => /\/cards\//.test(p)) && !cached.some((p) => /\/packs\/.*\.wasm/.test(p)), `downloading client art fetched only art (no wasm) (${cached.length} files)`);
-  ok(!(await page.$eval('.game button.play', (e) => e.disabled)) && /开始游戏/.test(await page.$eval('.game button.play', (e) => e.textContent)), 'play becomes 开始游戏 after art is installed (online play needs no wasm)');
+  ok(cached.some((p) => /\/cards\//.test(p)) && cached.some((p) => /\/packs\/blackjack\.wasm/.test(p)), `one click fetched shared art + the game's wasm (${cached.length} files)`);
+  ok(!cached.some((p) => /\/packs\/(?!blackjack\.)/.test(p)), 'other games wasm packs are NOT downloaded (lazy per game)');
+  ok(!(await page.$eval('.game button.play', (e) => e.disabled)) && /开始游戏/.test(await page.$eval('.game button.play', (e) => e.textContent)), 'tile becomes 开始游戏 after the game is downloaded');
+  // the second game only needs its own tiny wasm (art is already installed)
+  const before2 = cached.length;
+  await page.click('#lobbyClose');
+  await page.locator('.game button.play').nth(1).click();
+  await page.waitForSelector('#lobby:not(.hidden)', { timeout: 15000 });
+  const cached2 = await page.evaluate(async () => { const c = await caches.open('easy-engine-assets-v1'); return [...(await c.keys())].map((r) => new URL(r.url).pathname); });
+  ok(cached2.some((p) => /\/packs\/uno\.wasm/.test(p)) && cached2.filter((p) => /\/cards\//.test(p)).length === cached.filter((p) => /\/cards\//.test(p)).length, `second game reused cached art and fetched only its wasm (${before2} -> ${cached2.length} files)`);
   await page.click('#lobbyClose');
 
-  // 2) logic pack is a SEPARATE download
-  const logicBefore = await page.evaluate(() => document.querySelector('.game button.logic').textContent);
-  ok(/下载逻辑包/.test(logicBefore), `logic pack has its own download button (${logicBefore})`);
-  await page.click('.game button.logic');
-  await page.waitForFunction(() => /逻辑包已装/.test(document.querySelector('.game button.logic').textContent), null, { timeout: 15000 });
-  const cached2 = await page.evaluate(async () => { const c = await caches.open('easy-engine-assets-v1'); return [...(await c.keys())].map((r) => new URL(r.url).pathname); });
-  ok(cached2.some((p) => /\/packs\/blackjack\.wasm/.test(p)), 'logic pack download fetched the wasm afterwards');
-
-  // 3) click a game -> lobby opens (create/join room)
-  await page.click('.game button.play');
+  // 2) click a game -> lobby opens (create/join room)
+  await page.locator('.game button.play').first().click();
   await page.waitForSelector('#lobby:not(.hidden)', { timeout: 4000 });
   const roomName = await page.$eval('#lobbyRoom', (e) => e.value);
   ok(/room-/.test(roomName), `clicking a game opens the lobby with a new room name (${roomName})`);

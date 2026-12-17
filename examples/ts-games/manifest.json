@@ -1,9 +1,9 @@
 {
   "app": {
-    "version": "aa80a796246ee575"
+    "version": "fd90c0a4e5023552"
   },
   "art": {
-    "version": "e92ee22a454a433f",
+    "version": "177e7002d4d65808",
     "files": [
       {
         "path": "cards/10_of_clubs.png",
@@ -286,9 +286,24 @@
         "bytes": 12401
       },
       {
+        "path": "themes/forest.theme.json",
+        "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+        "bytes": 331
+      },
+      {
         "path": "themes/light-paper.theme.json",
-        "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-        "bytes": 319
+        "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+        "bytes": 1202
+      },
+      {
+        "path": "themes/rose.theme.json",
+        "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+        "bytes": 327
+      },
+      {
+        "path": "themes/slate.theme.json",
+        "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+        "bytes": 329
       }
     ]
   },
@@ -298,7 +313,7 @@
       "title": "Blackjack",
       "minSeats": 1,
       "maxSeats": 4,
-      "version": "78d4454d03eedb63.e92ee22a",
+      "version": "78d4454d03eedb63.177e7002",
       "logic": {
         "version": "78d4454d03eedb63",
         "files": [
@@ -315,7 +330,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -598,9 +613,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -610,7 +640,7 @@
       "title": "UNO",
       "minSeats": 2,
       "maxSeats": 6,
-      "version": "97eea53b3589a776.e92ee22a",
+      "version": "97eea53b3589a776.177e7002",
       "logic": {
         "version": "97eea53b3589a776",
         "files": [
@@ -627,7 +657,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -910,9 +940,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -922,7 +967,7 @@
       "title": "Go Fish",
       "minSeats": 2,
       "maxSeats": 4,
-      "version": "16a0b084e024668a.e92ee22a",
+      "version": "16a0b084e024668a.177e7002",
       "logic": {
         "version": "16a0b084e024668a",
         "files": [
@@ -939,7 +984,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -1222,9 +1267,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -1234,7 +1294,7 @@
       "title": "Love Letter",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "feb54d22fb6bd29c.e92ee22a",
+      "version": "feb54d22fb6bd29c.177e7002",
       "logic": {
         "version": "feb54d22fb6bd29c",
         "files": [
@@ -1251,7 +1311,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -1534,9 +1594,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -1546,7 +1621,7 @@
       "title": "斗地主",
       "minSeats": 3,
       "maxSeats": 3,
-      "version": "a13c5831d5dbc85c.e92ee22a",
+      "version": "a13c5831d5dbc85c.177e7002",
       "logic": {
         "version": "a13c5831d5dbc85c",
         "files": [
@@ -1563,7 +1638,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -1846,9 +1921,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -1858,7 +1948,7 @@
       "title": "Texas Hold'em",
       "minSeats": 2,
       "maxSeats": 6,
-      "version": "477360a424290f9d.e92ee22a",
+      "version": "477360a424290f9d.177e7002",
       "logic": {
         "version": "477360a424290f9d",
         "files": [
@@ -1875,7 +1965,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -2158,9 +2248,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -2170,7 +2275,7 @@
       "title": "狼人杀",
       "minSeats": 6,
       "maxSeats": 6,
-      "version": "4d876303cd07df64.e92ee22a",
+      "version": "4d876303cd07df64.177e7002",
       "logic": {
         "version": "4d876303cd07df64",
         "files": [
@@ -2187,7 +2292,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -2470,9 +2575,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -2482,7 +2602,7 @@
       "title": "自走棋",
       "minSeats": 2,
       "maxSeats": 4,
-      "version": "3c587ffc9a18c731.e92ee22a",
+      "version": "3c587ffc9a18c731.177e7002",
       "logic": {
         "version": "3c587ffc9a18c731",
         "files": [
@@ -2499,7 +2619,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -2782,9 +2902,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -2794,7 +2929,7 @@
       "title": "炉石传说",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "8a9d921397fbb9c0.e92ee22a",
+      "version": "8a9d921397fbb9c0.177e7002",
       "logic": {
         "version": "8a9d921397fbb9c0",
         "files": [
@@ -2811,7 +2946,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -3094,9 +3229,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -3106,7 +3256,7 @@
       "title": "三国杀",
       "minSeats": 4,
       "maxSeats": 4,
-      "version": "fc7e9858606b6bf8.e92ee22a",
+      "version": "fc7e9858606b6bf8.177e7002",
       "logic": {
         "version": "fc7e9858606b6bf8",
         "files": [
@@ -3123,7 +3273,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -3406,9 +3556,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -3418,7 +3583,7 @@
       "title": "五子棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "202a8faaded4b52f.e92ee22a",
+      "version": "202a8faaded4b52f.177e7002",
       "logic": {
         "version": "202a8faaded4b52f",
         "files": [
@@ -3435,7 +3600,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -3718,9 +3883,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -3730,7 +3910,7 @@
       "title": "黑白棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "3371381f2b542ec1.e92ee22a",
+      "version": "3371381f2b542ec1.177e7002",
       "logic": {
         "version": "3371381f2b542ec1",
         "files": [
@@ -3747,7 +3927,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -4030,9 +4210,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -4042,7 +4237,7 @@
       "title": "四子棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "5d1961df27b329fe.e92ee22a",
+      "version": "5d1961df27b329fe.177e7002",
       "logic": {
         "version": "5d1961df27b329fe",
         "files": [
@@ -4059,7 +4254,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -4342,9 +4537,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -4354,7 +4564,7 @@
       "title": "中国象棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "41f7dc759467b438.e92ee22a",
+      "version": "41f7dc759467b438.177e7002",
       "logic": {
         "version": "41f7dc759467b438",
         "files": [
@@ -4371,7 +4581,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -4654,9 +4864,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }
@@ -4666,7 +4891,7 @@
       "title": "国际象棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "8307cbfa2de518d4.e92ee22a",
+      "version": "8307cbfa2de518d4.177e7002",
       "logic": {
         "version": "8307cbfa2de518d4",
         "files": [
@@ -4683,7 +4908,7 @@
         ]
       },
       "art": {
-        "version": "e92ee22a454a433f",
+        "version": "177e7002d4d65808",
         "files": [
           {
             "path": "cards/10_of_clubs.png",
@@ -4966,9 +5191,24 @@
             "bytes": 12401
           },
           {
+            "path": "themes/forest.theme.json",
+            "sha256": "8ec031b3605d3ef03f94ce2062a104fb107123aeee19b8b27c8426e17157025f",
+            "bytes": 331
+          },
+          {
             "path": "themes/light-paper.theme.json",
-            "sha256": "e47831b282dd4dd80341251b8619312f67112fb3fd9b001f193886947870cb36",
-            "bytes": 319
+            "sha256": "1048646bc9e26593015cf23c37aac06ed5ad7579ce2ade0dd8de76b2e6585b29",
+            "bytes": 1202
+          },
+          {
+            "path": "themes/rose.theme.json",
+            "sha256": "f800f298d2c48ab89a363bbae48cf516461b801d7a8cf78da3c4e61b508663e4",
+            "bytes": 327
+          },
+          {
+            "path": "themes/slate.theme.json",
+            "sha256": "8656ac3d48de793505375e1757ef19df91861ff2860bc1f8b9dcf1937d0cc504",
+            "bytes": 329
           }
         ]
       }

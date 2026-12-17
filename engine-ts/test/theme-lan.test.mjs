@@ -19,7 +19,8 @@ test('P3: applyTheme sets every CSS custom property (node-safe with a fake root)
   applyTheme(LIGHT_THEME, fakeRoot);
   assert.equal(set.get('--bg'), LIGHT_THEME.vars['--bg']);
   for (const k of Object.keys(LIGHT_THEME.vars)) assert.ok(set.has(k), k);
-  assert.equal(DEFAULT_THEME.id, 'default-dark');
+  assert.equal(DEFAULT_THEME.id, 'default-light');
+  assert.equal(DEFAULT_THEME.vars['--c-bg'], '#FBF6EF');
 });
 
 test('P3: LAN discovery fallback builds join URLs / QRs and parses manual IP entry', async () => {

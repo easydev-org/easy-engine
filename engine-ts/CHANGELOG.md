@@ -24,6 +24,31 @@ Rules:
 
 ## [Unreleased]
 
+### Changed — Chogan-style redesign + one-click download (art + wasm together)
+- Design system: replaced the dark navy theme with a Chogan-inspired warm pastel token set (`--c-*`),
+  soft surface cards, pill buttons, large radii, warm shadows, light by default with automatic dark via
+  `prefers-color-scheme` and a manual toggle (☐◐ in the shell); extra palettes (`PALETTE_THEMES`: slate,
+  forest, rose) in `theme.ts`; `DEFAULT_THEME` is now `default-light` with the `--c-*` tokens.
+  `light-paper` remains as a downloadable pack; build-demos emits all extra themes as `.theme.json`.
+- Library (`shell.html` / `app-shell.ts`): hero + search field + category chips (全部/棋类/卡牌), square
+  icon tiles (Chogan `.ch-games--grid` style) with per-game accent colours and inline SVG icons
+  (`src/game-meta.ts`, 15 games), status badge on the icon, room lobby moved into a rounded modal with the
+  game icon + accent, online/LAN/public rooms in an always-visible panel, local pack loader in a details panel.
+- Game page (`games.html` / `games-ui.ts`): Chogan-style game bar (back to library, game icon, title,
+  status pill, session switcher, log toggle), play area that sizes the stage to the window, board cells
+  with green dot/ring legal-target hints and fixed wood chess squares, themed pieces (red/black/white
+  glyphs), soft plates, floating pill action menu, right side column with public room roster + collapsible
+  log + tips; responsive (side column hidden on narrow screens).
+- ONE download entry per game: wasm packs are only 9.7–36 KB (15 packs = 236 KB; shared art ≈ 1.5 MB), so
+  the separate "logic pack" button was removed. Clicking a game (icon or 下载并开始) downloads missing
+  shared client art (once, incremental) AND that game's wasm together, with combined progress, then opens
+  the lobby. Tile shows the wasm size. `assets.ts` API unchanged (installArt + installLogic).
+- e2e: `library` now asserts one entry, combined download (art + that game's wasm only), second game
+  reuses cached art; `shell` follows the tile → lobby → game flow. 272 unit tests; all e2e PASS
+  (smoke, shell, library, renderer, targeting, chain, gomoku, board-games).
+
+## [Unreleased]
+
 ### Added — 4 more board games on the generic engine: Reversi, Connect Four, Xiangqi, Chess
 All four are rule-complete TS modules + `.wasm` logic packs with per-step parity vs the TS oracle
 (total 15 games, 15 wasm packs). They use the slot/cell primitives from the Gomoku change:

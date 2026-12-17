@@ -1,150 +1,275 @@
 <!doctype html>
 <html lang="zh"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<meta name="theme-color" content="#0b0f14"/>
+<meta name="theme-color" content="#FBF6EF"/>
 <title>easy-engine · 游戏库</title>
-<style>
-:root{color-scheme:dark;--bg:#0b0f14;--fg:#e6edf3;--muted:#8b98a8;--panel:#111823;--panel-2:#0d1117;--border:#26303c;--border-2:#1c2530;--accent:#1f6feb;--accent-2:#9ec5ff;--you:#7ee787;--warn:#f0883e;--card:#18222e;--card-border:#33414f}
-*{box-sizing:border-box}html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 system-ui,"PingFang SC",sans-serif;-webkit-text-size-adjust:100%}
-header{padding:12px 16px;border-bottom:1px solid var(--border-2);display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:var(--bg);z-index:5}
-h1{font-size:16px;margin:0;letter-spacing:.3px}
-.spacer{flex:1}
-select,button,input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:7px 10px}
-button{cursor:pointer}button:hover{border-color:var(--accent)}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button.ghost{background:transparent}
-button:disabled{opacity:.5;cursor:default}
-main{padding:16px;max-width:1100px;margin:0 auto}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
-.game{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
-.game .t{font-weight:600;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.game .s{color:var(--muted);font-size:12px}
-.game .ver{font-size:11px;color:var(--muted);font-family:ui-monospace,monospace}
-.badge{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;background:var(--panel-2);border:1px solid var(--border-2);color:var(--accent-2)}
-.badge.ready{color:var(--you);border-color:var(--you)}
-button.play{flex:1 1 120px;background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
-button.play:disabled{background:var(--panel-2);border-color:var(--border);color:var(--muted)}
-button.small{font-size:12px;padding:4px 8px}
-.vline{display:flex;justify-content:space-between;gap:8px;font-size:12px}
-.vline .k{color:var(--muted)}
-.bar{height:6px;border-radius:4px;background:var(--panel-2);overflow:hidden}
-.bar>i{display:block;height:100%;background:var(--accent);width:0%}
-.card-panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;margin-top:16px}
-.card-panel h2{font-size:14px;margin:0 0 10px}
-.muted{color:var(--muted);font-size:12px}
-.pill{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted)}
-.hidden{display:none!important}
-.drop{border:1.5px dashed var(--border);border-radius:10px;padding:14px;text-align:center;color:var(--muted);cursor:pointer}
-.drop.over{border-color:var(--accent);color:var(--accent-2)}
-code{background:var(--panel-2);padding:1px 5px;border-radius:4px}
-#qr{background:#fff;border-radius:8px;display:inline-block;line-height:0;padding:6px}
-#qr svg{width:180px;height:180px}
-.sessionbar{display:flex;gap:6px;align-items:center}
-.sessionbar select{padding:4px 8px}
+<style>/* easy-engine design system — follow Chogan (warm pastel paper, soft cards, pill controls, rounded
+   tiles with per-game accents). Every page uses these tokens; components use them, never raw colours. */
+:root{
+  color-scheme:light;
+  --c-bg:#FBF6EF;--c-bg-tint:#F4EADD;--c-surface:#FFFFFF;--c-surface-2:#F7F1E8;--c-surface-3:#EFE6D9;
+  --c-line:#E7DACA;--c-text:#2C2620;--c-text-dim:#766A5D;--c-text-faint:#958878;
+  --c-accent:#E07A5F;--c-accent-soft:#FBE7DF;--c-accent-ink:#FFFFFF;
+  --c-good:#5C9A6B;--c-good-soft:#E1F0E4;--c-warn:#C8912F;--c-warn-soft:#F8EDD6;--c-bad:#C8574B;--c-bad-soft:#FAE3E0;--c-gold:#D9A441;
+  --r-xs:8px;--r-sm:12px;--r-md:18px;--r-lg:24px;--r-xl:32px;--r-pill:999px;
+  --s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-5:24px;--s-6:32px;--s-7:48px;
+  --sh-1:0 1px 2px rgba(78,58,38,.06),0 2px 6px rgba(78,58,38,.05);
+  --sh-2:0 2px 6px rgba(78,58,38,.07),0 8px 20px rgba(78,58,38,.07);
+  --sh-3:0 6px 14px rgba(78,58,38,.09),0 18px 40px rgba(78,58,38,.10);
+  --sh-rest:0 1px 2px rgba(60,40,20,.20),0 4px 10px rgba(60,40,20,.16);
+  --sh-lift:0 1px 2px rgba(60,40,20,.22),0 3px 8px rgba(60,40,20,.16);
+  --sh-groove:inset 0 1px 3px rgba(60,40,20,.16);
+  --f:system-ui,-apple-system,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  --fs-xs:12px;--fs-sm:14px;--fs-md:16px;--fs-lg:19px;--fs-xl:24px;--fs-2xl:32px;
+  --t-fast:120ms;--t-mid:220ms;--ease:cubic-bezier(.2,.8,.3,1);
+}
+/* dark theme: follows the system unless the user chose light; data-theme overrides */
+@media (prefers-color-scheme:dark){
+:root:not([data-theme="light"]){
+    color-scheme:dark !important;
+--c-bg:#15120E !important;
+--c-bg-tint:#1D1913 !important;
+--c-surface:#211C16 !important;
+--c-surface-2:#2A241C !important;
+--c-surface-3:#342C22 !important;
+--c-line:#3A3128 !important;
+--c-text:#F4EEE4 !important;
+--c-text-dim:#A99C8B !important;
+--c-text-faint:#7C7162 !important;
+--c-accent:#E8917A !important;
+--c-accent-soft:#3A2620 !important;
+--c-accent-ink:#201410 !important;
+--c-good:#7ABE8A !important;
+--c-good-soft:#24301F !important;
+--c-warn:#DFB45E !important;
+--c-warn-soft:#33291A !important;
+--c-bad:#E0796C !important;
+--c-bad-soft:#362020 !important;
+--c-gold:#D9A441 !important;
+--sh-1:0 1px 2px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.25) !important;
+--sh-2:0 2px 6px rgba(0,0,0,.35),0 8px 20px rgba(0,0,0,.3) !important;
+--sh-3:0 6px 14px rgba(0,0,0,.4),0 18px 40px rgba(0,0,0,.38) !important;
+--sh-rest:0 1px 2px rgba(0,0,0,.55),0 4px 10px rgba(0,0,0,.45) !important;
+--sh-lift:0 1px 2px rgba(0,0,0,.5),0 3px 8px rgba(0,0,0,.4) !important;
+--sh-groove:inset 0 1px 4px rgba(0,0,0,.55) !important;
+  }
+}
 
+html[data-theme="dark"]{color-scheme:dark !important;--c-bg:#15120E !important;--c-bg-tint:#1D1913 !important;--c-surface:#211C16 !important;--c-surface-2:#2A241C !important;--c-surface-3:#342C22 !important;--c-line:#3A3128 !important;--c-text:#F4EEE4 !important;--c-text-dim:#A99C8B !important;--c-text-faint:#7C7162 !important;--c-accent:#E8917A !important;--c-accent-soft:#3A2620 !important;--c-accent-ink:#201410 !important;--c-good:#7ABE8A !important;--c-good-soft:#24301F !important;--c-warn:#DFB45E !important;--c-warn-soft:#33291A !important;--c-bad:#E0796C !important;--c-bad-soft:#362020 !important;--c-gold:#D9A441 !important;--sh-1:0 1px 2px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.25) !important;--sh-2:0 2px 6px rgba(0,0,0,.35),0 8px 20px rgba(0,0,0,.3) !important;--sh-3:0 6px 14px rgba(0,0,0,.4),0 18px 40px rgba(0,0,0,.38) !important;--sh-rest:0 1px 2px rgba(0,0,0,.55),0 4px 10px rgba(0,0,0,.45) !important;--sh-lift:0 1px 2px rgba(0,0,0,.5),0 3px 8px rgba(0,0,0,.4) !important;--sh-groove:inset 0 1px 4px rgba(0,0,0,.55) !important}
+
+/* aliases for any component still reading the old token names */
+:root{--bg:var(--c-bg);--fg:var(--c-text);--muted:var(--c-text-dim);--panel:var(--c-surface);--panel-2:var(--c-surface-2);--border:var(--c-line);--border-2:var(--c-line);--accent:var(--c-accent);--accent-2:var(--c-accent);--you:var(--c-good);--warn:var(--c-warn);--card:var(--c-surface);--card-border:var(--c-line)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{background:var(--c-bg);color:var(--c-text);font:15px/1.6 var(--f);-webkit-text-size-adjust:100%;
+  background-image:radial-gradient(color-mix(in srgb,var(--c-text) 5%,transparent) 1.2px,transparent 1.7px);background-size:18px 18px}
+h1,h2,h3{margin:0;font-weight:800;line-height:1.3;letter-spacing:-.01em}
+a{color:var(--c-accent);text-decoration:none}
+button,select,input{font:inherit;color:var(--c-text)}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--c-accent);outline-offset:2px;border-radius:var(--r-xs)}
+.muted{color:var(--c-text-dim);font-size:13px}
+.hidden{display:none!important}
+.spacer{flex:1}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--c-bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--c-line)}
+.top__in{max-width:1200px;margin:0 auto;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;margin-right:6px}
+.brand__logo{width:38px;height:38px;border-radius:12px;background:var(--c-accent);color:var(--c-accent-ink);display:grid;place-items:center;font-size:20px;box-shadow:var(--sh-rest)}
+.brand h1{font-size:20px}
+.brand small{display:block;font-size:11px;color:var(--c-text-dim);font-weight:600;line-height:1.1}
+.pill{font-size:12px;font-weight:700;padding:3px 10px;border-radius:var(--r-pill);background:var(--c-surface-2);color:var(--c-text-dim);border:1px solid var(--c-line);box-shadow:var(--sh-1)}
+.sel,.inp{min-height:40px;padding:0 14px;border-radius:var(--r-pill);border:1px solid var(--c-line);background:var(--c-surface);box-shadow:var(--sh-1)}
+.sel{padding-right:28px}
+.btn{min-height:40px;padding:0 18px;border-radius:var(--r-pill);border:0;background:var(--c-surface-2);color:var(--c-text);font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
+.btn:hover{box-shadow:var(--sh-2)}
+.btn:active{transform:scale(.96)}
+.btn:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none}
+.btn--primary{background:var(--c-accent);color:var(--c-accent-ink);box-shadow:var(--sh-2)}
+.btn--soft{background:var(--c-accent-soft);color:var(--c-accent)}
+.btn--ghost{background:transparent;color:var(--c-text-dim)}
+.btn--danger{background:var(--c-bad-soft);color:var(--c-bad)}
+.btn--sm{min-height:32px;padding:0 12px;font-size:13px}
+.btn--icon{width:40px;padding:0;border-radius:12px}
+.sessionbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sessionbar .sel{min-height:36px;font-size:13px}
+
+main{max-width:1200px;margin:0 auto;padding:18px 16px 48px}
+/* hero / search / filters */
+.hero{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+.hero h2{font-size:26px}
+.hero p{margin:0;color:var(--c-text-dim);font-size:14px}
+.search{display:flex;align-items:center;gap:10px;background:var(--c-surface);border:1px solid var(--c-line);border-radius:var(--r-pill);padding:0 14px;box-shadow:var(--sh-1);max-width:560px}
+.search:focus-within{border-color:var(--c-accent)}
+.search input{flex:1;min-width:0;border:0;background:none;outline:none;min-height:46px;font-size:15px;color:var(--c-text)}
+.search input::placeholder{color:var(--c-text-dim)}
+.seg{display:inline-flex;background:var(--c-surface-2);border-radius:var(--r-pill);padding:4px;gap:2px;box-shadow:var(--sh-groove);flex-wrap:wrap}
+.seg button{border:0;background:none;font:inherit;font-size:13px;font-weight:700;color:var(--c-text-dim);padding:7px 16px;min-height:36px;border-radius:var(--r-pill);cursor:pointer}
+.seg button[aria-selected="true"]{background:var(--c-surface);color:var(--c-accent);box-shadow:var(--sh-lift)}
+
+/* game grid: Chogan-style square icon tiles with per-game accents */
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
+@media (min-width:620px){.grid{grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:22px 16px}}
+@media (max-width:560px){.top__in{padding:10px 12px;gap:6px}.brand h1{font-size:17px}.brand small{display:none}.spacer{display:none}.sessionbar{width:100%;order:5}.main{padding:14px 12px 40px}}
+.game{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:0;background:none;border:0;cursor:pointer;min-width:0}
+.game__icon{width:100%;aspect-ratio:1;border-radius:24%;background:var(--game-soft,var(--c-surface-2));display:grid;place-items:center;box-shadow:var(--sh-rest);transition:box-shadow .15s ease,transform var(--t-fast) var(--ease);overflow:hidden;position:relative}
+.game__icon svg{width:100%;height:100%;display:block;transition:transform var(--t-mid) var(--ease)}
+@media (hover:hover){.game:hover .game__icon svg{transform:scale(1.04)}}
+@media (hover:hover){.game:hover .game__icon{box-shadow:var(--sh-3);transform:translateY(-2px)}}
+.game:active .game__icon{transform:scale(.97);box-shadow:var(--sh-1)}
+.game__name{font-weight:800;font-size:15px;line-height:1.25;color:var(--c-text)}
+.game__sub{font-size:11px;color:var(--c-text-dim);line-height:1.3}
+.badge{position:absolute;top:6px;inset-inline-start:6px;font-size:10px;font-weight:800;padding:1px 7px;border-radius:var(--r-pill);background:var(--c-surface);color:var(--c-text-dim);box-shadow:var(--sh-1);line-height:1.6}
+.badge.ready{color:var(--c-good);background:var(--c-good-soft)}
+.badge.local{color:var(--c-accent);background:var(--c-accent-soft)}
+.game__actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+.game__actions .btn{min-height:28px;padding:0 10px;font-size:12px;font-weight:700}
+.game .bar{width:86%;height:5px;border-radius:4px;background:var(--c-surface-3);overflow:hidden}
+.game .bar>i{display:block;height:100%;width:0%;background:var(--game,var(--c-accent));transition:width .2s}
+.game .pmsg{min-height:14px;font-size:11px}
+.empty{color:var(--c-text-dim);text-align:center;padding:32px 0}
+
+/* panels */
+.panel{background:var(--c-surface);border-radius:var(--r-lg);box-shadow:var(--sh-2);padding:18px;margin-top:18px}
+.panel h2{font-size:17px;margin-bottom:10px}
+.panel h3{font-size:14px;margin-bottom:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.vline{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:3px 0}
+.vline .k{color:var(--c-text-dim)}
+.vline .ver{font-family:ui-monospace,monospace;font-size:12px;color:var(--c-text-dim)}
+code{background:var(--c-surface-2);padding:1px 6px;border-radius:6px;font-size:12px}
+#qr{background:#fff;border-radius:var(--r-sm);display:inline-block;line-height:0;padding:8px;box-shadow:var(--sh-1)}
+#qr svg{width:170px;height:170px}
+.drop{border:2px dashed var(--c-line);border-radius:var(--r-md);padding:18px;text-align:center;color:var(--c-text-dim);cursor:pointer;transition:border-color var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+.drop:hover,.drop.over{border-color:var(--c-accent);background:var(--c-accent-soft);color:var(--c-accent)}
 .rooms{display:flex;flex-direction:column;gap:8px}
-.room{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--panel-2)}
-.room .rt{font-weight:600}
-.room .rm{font-size:12px;color:var(--muted)}
+.room{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--c-line);border-radius:var(--r-md);padding:10px 12px;background:var(--c-surface-2)}
+.room .rt{font-weight:800}
+.room .rm{font-size:12px;color:var(--c-text-dim)}
 .room .mem{display:flex;gap:4px;flex-wrap:wrap}
-.room .mem span{font-size:11px;padding:1px 6px;border-radius:999px;border:1px solid var(--border)}
-.room .mem span.on{border-color:var(--you);color:var(--you)}
-.room .mem span.off{opacity:.5}
+.room .mem span{font-size:11px;font-weight:700;padding:1px 8px;border-radius:var(--r-pill);background:var(--c-surface);border:1px solid var(--c-line)}
+.room .mem span.on{color:var(--c-good);border-color:var(--c-good)}
+.room .mem span.off{opacity:.55}
+details.panel>summary{cursor:pointer;font-weight:800;font-size:17px;list-style:none;display:flex;align-items:center;gap:8px}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary::after{content:'▾';margin-left:auto;color:var(--c-text-dim);transition:transform var(--t-fast) var(--ease)}
+details.panel[open]>summary::after{transform:rotate(180deg)}
+
+/* lobby modal */
+.scrim{position:fixed;inset:0;z-index:40;background:rgba(30,22,14,.38);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{width:100%;max-width:460px;background:var(--c-surface);border-radius:var(--r-xl);box-shadow:var(--sh-3);padding:22px;animation:pop .24s cubic-bezier(.34,1.56,.64,1)}
+@keyframes pop{from{transform:scale(.94);opacity:0}to{transform:scale(1);opacity:1}}
+.modal__head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.modal__icon{width:52px;height:52px;border-radius:16px;background:var(--game-soft,var(--c-surface-2));flex:none;overflow:hidden;box-shadow:var(--sh-1)}
+.modal__icon svg{width:100%;height:100%;display:block}
+.modal h2{font-size:20px}
+.modal .field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--c-text-dim);font-weight:700;margin:8px 0}
+.modal .field .inp{min-height:44px;font-size:15px}
+.modal__actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.modal__actions .btn{flex:1 1 auto}
+#lobbyMsg{margin-top:12px;background:var(--c-surface-2);border-radius:var(--r-sm);padding:10px 12px}
 </style></head>
 <body>
-<header>
-  <h1>🎴 easy-engine 游戏库</h1>
+<header class="top"><div class="top__in">
+  <div class="brand"><div class="brand__logo"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="12" height="15" rx="2.5"/><path d="M17 7v11a2.5 2.5 0 0 1-2.5 2.5H8"/><circle cx="9" cy="12.5" r="1.6" fill="currentColor" stroke="none"/></svg></div><div><h1>easy-engine</h1><small>小游戏库 · 回合制引擎</small></div></div>
   <span class="pill" id="mode">本地</span>
   <span class="pill" id="appver">v-</span>
   <span class="spacer"></span>
   <span class="sessionbar" title="一个浏览器可以有多个角色，各自占座；用于好友对战/自己模拟">
     <span class="muted">角色</span>
-    <select id="session"></select>
-    <button id="sessionNew" class="small">＋新角色</button>
-    <button id="sessionRename" class="small ghost">改名</button>
-    <button id="sessionDel" class="small ghost">删除</button>
+    <select id="session" class="sel"></select>
+    <button id="sessionNew" class="btn btn--sm">＋新角色</button>
+    <button id="sessionRename" class="btn btn--sm btn--ghost">改名</button>
+    <button id="sessionDel" class="btn btn--sm btn--ghost">删除</button>
   </span>
-  <button id="updateAll" class="small ghost">全部更新</button>
-  <label class="muted">主题
-    <select id="theme"></select>
-  </label>
-</header>
+  <button id="updateAll" class="btn btn--sm btn--ghost">全部更新</button>
+  <label class="muted">主题 <select id="theme" class="sel"></select></label>
+  <button id="themeDark" class="btn btn--icon" title="切换深色 / 浅色" aria-label="切换深色 / 浅色">◐</button>
+</div></header>
 
 <main>
-  <div class="row">
-    <strong>已开放的游戏</strong>
-    <span class="muted">点击「下载」只下载客户端资源（贴图/皮肤）。逻辑包 (.wasm) 单独下载，用于本地/离线/回放/自建服务器。</span>
-  </div>
+  <section class="hero">
+    <div><h2>选一款游戏，马上开始</h2><p>15 款回合制小游戏：5 款棋类 + 10 款卡牌。点一下即下载并开局（含共享贴图 + 该游戏 wasm）。</p></div>
+    <div class="search">
+      <span aria-hidden="true" style="display:flex"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span>
+      <input id="search" type="search" placeholder="按名称搜索游戏…" aria-label="搜索游戏" autocomplete="off"/>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <div class="seg" id="cats" role="tablist"></div>
+      <span class="muted" id="gamesInfo"></span>
+    </div>
+  </section>
+
   <div id="games" class="grid"></div>
 
-  <div class="card-panel hidden" id="lobby">
-    <div class="row" style="margin-top:0">
-      <h2 id="lobbyTitle" style="margin:0">房间</h2>
-      <span class="spacer"></span>
-      <span class="muted" id="lobbyWho"></span>
-      <button id="lobbyClose" class="small ghost">关闭</button>
-    </div>
-    <div class="row">
-      <label class="muted">房间名 <input id="lobbyRoom" placeholder="room-xxxx" style="width:160px"/></label>
-      <label class="muted">人数 <select id="lobbySeats"></select></label>
-      <button id="lobbyOnline" class="primary">创建房间并加入（联机）</button>
-      <button id="lobbyLocal" class="ghost">本地单机（需逻辑包）</button>
-      <button id="lobbySpectate" class="ghost">观战</button>
-    </div>
-    <div class="muted" id="lobbyMsg">用同一个房间名可让其他角色/设备加入；切换顶栏角色后再次点同一游戏即可让同一浏览器里的另一个角色入座。</div>
-  </div>
-
-  <div class="card-panel">
-    <h2>客户端资源（所有游戏共用：贴图 / 主题）</h2>
+  <section class="panel" id="artPanel">
+    <h2>共享客户端资源（所有游戏共用：卡面贴图 / 主题 · 约 1.5 MB）</h2>
     <div class="vline"><span class="k">当前</span><span class="ver" id="artInstalled">未安装</span></div>
     <div class="vline"><span class="k">最新</span><span class="ver" id="artLatest">-</span></div>
-    <div class="row" style="margin:8px 0 0">
-      <button id="artUpdate" class="small primary">下载客户端资源</button>
-      <button id="artUninstall" class="small ghost">清除</button>
+    <div class="bar" style="height:6px;border-radius:4px;background:var(--c-surface-3);overflow:hidden;margin-top:8px"><i id="artBar" style="display:block;height:100%;width:0%;background:var(--c-accent);transition:width .2s"></i></div>
+    <div class="row" style="margin-bottom:0">
+      <button id="artUpdate" class="btn btn--sm btn--primary">下载客户端资源</button>
+      <button id="artUninstall" class="btn btn--sm btn--ghost">清除</button>
       <span class="muted" id="artInfo"></span>
     </div>
-    <div class="bar" style="margin-top:6px"><i id="artBar"></i></div>
-  </div>
+    <p class="muted" style="margin:8px 0 0">每个游戏的逻辑包 (.wasm) 只有 10–36 KB；点游戏图标会一次下载共享贴图（只下一次，之后增量更新）和该游戏 wasm，然后打开房间大厅。</p>
+  </section>
 
-  <div class="card-panel">
-    <h2>公共房间</h2>
-    <div class="row" style="margin-top:0">
-      <button id="roomsRefresh" class="small">刷新房间列表</button>
-      <span class="muted" id="roomsInfo">填入服务器地址后点刷新</span>
-    </div>
-    <div id="rooms" class="rooms"></div>
-  </div>
-
-  <div class="card-panel">
-    <h2>加入 / 托管</h2>
+  <section class="panel" id="onlinePanel">
+    <h2>联机 · 公共房间 · 局域网托管</h2>
     <div class="row">
-      <input id="server" placeholder="服务器 ws://host:port（留空=本机/局域网）" style="flex:1 1 260px"/>
-      <input id="room" placeholder="房间" value="lobby" style="width:120px"/>
-      <button id="join" class="primary">加入在线房间</button>
+      <input id="server" class="inp" placeholder="服务器 ws://host:port（留空=当前站点/局域网）" style="flex:1 1 260px"/>
+      <input id="room" class="inp" placeholder="房间" value="lobby" style="width:130px"/>
+      <button id="join" class="btn btn--primary">加入在线房间</button>
     </div>
     <div class="row">
-      <button id="host" class="ghost">在本机托管（局域网）</button>
+      <button id="host" class="btn">在本机托管（局域网）</button>
       <span class="muted" id="hostinfo"></span>
     </div>
     <div class="row hidden" id="lanrow">
-      <span class="muted">扫码加入（mDNS 被禁用时用二维码/手输 IP）：</span>
       <div id="qr"></div>
       <div>
         <div class="muted">地址：<code id="lanaddr"></code></div>
-        <div class="muted">手输 IP:端口 → 加入</div>
-        <div class="row"><input id="manual" placeholder="192.168.1.5:8096" style="width:180px"/><button id="manualbtn">用此地址加入</button></div>
+        <div class="muted" style="margin:6px 0">手输 IP:端口 → 加入</div>
+        <div class="row" style="margin:0"><input id="manual" class="inp" placeholder="192.168.1.5:8096" style="width:180px"/><button id="manualbtn" class="btn btn--sm">用此地址加入</button></div>
       </div>
     </div>
-  </div>
+    <h3 style="margin-top:18px">公共房间</h3>
+    <div class="row" style="margin-top:0">
+      <button id="roomsRefresh" class="btn btn--sm">刷新房间列表</button>
+      <span class="muted" id="roomsInfo">填入服务器地址后点刷新</span>
+    </div>
+    <div id="rooms" class="rooms"></div>
+  </section>
 
-  <div class="card-panel">
-    <h2>加载游戏包（.wasm）</h2>
-    <div id="drop" class="drop">把 <code>.wasm</code> 游戏包拖到这里，或点此选择文件</div>
+  <details class="panel" id="packPanel">
+    <summary>加载本地游戏包（.wasm）</summary>
+    <div id="drop" class="drop" style="margin-top:12px">把 <code>.wasm</code> 游戏包拖到这里，或点此选择文件</div>
     <input id="file" type="file" accept=".wasm" class="hidden"/>
-    <div class="muted" style="margin-top:8px">本地/离线游玩、回放或自建本地服务器都需要逻辑包 (.wasm)。</div>
-  </div>
+    <p class="muted" style="margin:8px 0 0">本地/离线游玩、回放或自建本地服务器都需要逻辑包 (.wasm)。</p>
+  </details>
 </main>
+
+<div id="lobby" class="scrim hidden" role="dialog" aria-modal="true" aria-labelledby="lobbyTitle">
+  <div class="modal" style="--game:var(--c-accent);--game-soft:var(--c-accent-soft)">
+    <div class="modal__head">
+      <div class="modal__icon" id="lobbyIcon"></div>
+      <div><h2 id="lobbyTitle">房间</h2><div class="muted" id="lobbyWho"></div></div>
+      <span class="spacer"></span>
+      <button id="lobbyClose" class="btn btn--icon btn--ghost" aria-label="关闭">✕</button>
+    </div>
+    <div class="row" style="margin:4px 0 8px">
+      <label class="field" style="flex:1 1 180px;margin:0">房间名 <input id="lobbyRoom" class="inp" placeholder="room-xxxx"/></label>
+      <label class="field" style="flex:0 0 100px;margin:0">人数 <select id="lobbySeats" class="inp"></select></label>
+    </div>
+    <div class="modal__actions">
+      <button id="lobbyOnline" class="btn btn--primary">创建房间并加入（联机）</button>
+      <button id="lobbyLocal" class="btn btn--soft">本地单机（需逻辑包）</button>
+      <button id="lobbySpectate" class="btn btn--ghost">观战</button>
+    </div>
+    <div class="muted" id="lobbyMsg">用同一个房间名可让其他角色/设备加入；切换顶栏角色后再次点同一游戏即可让同一浏览器里的另一个角色入座。</div>
+  </div>
+</div>
 
 <script type="module" src="./app-shell.js"></script>
 </body></html>
