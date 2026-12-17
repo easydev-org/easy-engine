@@ -94,6 +94,18 @@ Rules:
   e2e/renderer updated to the solver DOM; e2e/screenshots captures all 10 games -> docs/screenshots/*.png.
   Engine 261 pass; build.sh 17 PASS; smoke + renderer e2e PASS.
 
+## [Unreleased]
+
+### Added — card-face textures (real playing-card art) + UNO colour tint
+- `engine-ts/assets/cards/`: 54 playing-card PNGs + back (MIT, hayeah/playing-cards-assets) shipped with the
+  demo (build-demos copies them to examples/ts-games/cards).
+- renderer.ts: `cardImageFor(suit,rank,name)` maps a card to ./cards/<rank>_of_<suit>.png (face cards, jokers,
+  single-letter s/h/c/d and glyph suits); card backs use ./cards/back.png; non-standard cards fall back to the
+  text face; UNO red/yellow/green/blue cards are colour-tinted.
+- wasm gview now includes a suit for blackjack, doudizhu, holdem, gofish (holdem from cardS; others
+  deterministic) so the art maps; parity harnesses still PASS.
+- e2e/renderer asserts each hand card has a face texture + the image is reachable; screenshots refreshed.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

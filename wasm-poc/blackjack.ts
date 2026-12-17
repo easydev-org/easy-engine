@@ -28,6 +28,7 @@ function bjValue(ranks: i32[]): i32 {
   return total;
 }
 
+const SUITS: string[] = ['♠','♥','♣','♦'];
 class Hand { cards: i32[] = []; bet: i32 = 10; done: bool = false; doubled: bool = false; }
 class G { deck: i32[] = []; hands: Hand[] = []; dealer: i32[] = []; seat: i32 = 0; active: i32 = 0; phase: i32 = 0; chips: i32[] = []; winner: i32 = -2; }
 let G_ = new G();
@@ -119,7 +120,7 @@ export function gview(gid: i32, seat: i32): usize {
     const h = b.hands[i];
     const st = '"chips ' + b.chips[i].toString() + '","点数 ' + bjValue(h.cards).toString() + '"';
     out += '{"seat":' + i.toString() + ',"name":"P' + (i + 1).toString() + '","alive":true,"status":[' + st + '],"handCount":' + h.cards.length.toString() + ',"hand":[';
-    if (i == seat) { for (let k = 0; k < h.cards.length; k++) { if (k) out += ','; const r = h.cards[k]; out += '{"uid":' + k.toString() + ',"name":"' + rankLabel(r) + '","rank":"' + rankLabel(r) + '"}'; } }
+    if (i == seat) { for (let k = 0; k < h.cards.length; k++) { if (k) out += ','; const r = h.cards[k]; const su = SUITS[(i * 7 + k * 3) % 4]; out += '{"uid":' + k.toString() + ',"name":"' + rankLabel(r) + '","rank":"' + rankLabel(r) + '","suit":"' + su + '"}'; } }
     out += ']}';
   }
   out += '],"table":[';
@@ -127,7 +128,7 @@ export function gview(gid: i32, seat: i32): usize {
   for (let k = 0; k < b.dealer.length; k++) {
     if (k) out += ',';
     if (k == 1 && !reveal) out += '{"uid":' + (100 + k).toString() + ',"name":"?","faceDown":true}';
-    else out += '{"uid":' + (100 + k).toString() + ',"name":"' + rankLabel(b.dealer[k]) + '","rank":"' + rankLabel(b.dealer[k]) + '"}';
+    else out += '{"uid":' + (100 + k).toString() + ',"name":"' + rankLabel(b.dealer[k]) + '","rank":"' + rankLabel(b.dealer[k]) + '","suit":"' + SUITS[(k * 5 + 1) % 4] + '"}';
   }
   out += '],"chips":["phase ' + b.phase.toString() + '","dealer ' + bjValue(b.dealer).toString() + '"],';
   out += '"turn":{"actor":' + (b.phase == 0 ? b.active.toString() : 'null') + ',"step":"' + (b.phase == 0 ? "play" : b.phase == 1 ? "dealer" : "done") + '","round":1},';

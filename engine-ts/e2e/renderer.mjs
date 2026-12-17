@@ -40,14 +40,24 @@ try {
       cardsInHand: document.querySelectorAll('.unit.card.face[data-zone="hand"]').length,
       tableCards: document.querySelectorAll('.unit.card.face[data-zone="table"]').length,
       hasCorners: document.querySelectorAll('.unit.card.face[data-zone="hand"] .corner').length,
+      withArt: document.querySelectorAll('.unit.card.face.with-art[data-zone="hand"]').length,
+      artBg: [...document.querySelectorAll('.unit.card.face.with-art[data-zone="hand"]')].slice(0, 1).map((e) => e.style.backgroundImage)[0] || '',
       prompt: document.querySelector('.prompt')?.textContent || '',
       buttons: [...document.querySelectorAll('.prompt button')].map((b) => b.textContent),
     }));
     ok(layout.stage && layout.plates === 3, `layout solver: stage + 3 seat plates (${layout.plates})`);
     ok(layout.cardsInHand === 17, `your 17 cards rendered as card faces (${layout.cardsInHand})`);
     ok(layout.tableCards === 3, `3 bottom table cards rendered (${layout.tableCards})`);
-    ok(layout.hasCorners === 17, `each hand card shows a rank corner (${layout.hasCorners})`);
+    ok(layout.withArt === 17, `each hand card has a card-face texture (${layout.withArt}/17)`);
+    ok(/cards\/.*\.png/.test(layout.artBg), `card texture url is a real image (${layout.artBg})`);
     ok(layout.buttons.includes('3 分'), `bidding prompt actions rendered as buttons (${layout.buttons.join(',')})`);
+    const loaded = await page.evaluate(async () => {
+      const img = document.querySelector('.unit.card.face.with-art[data-zone="hand"]');
+      const url = (img?.style.backgroundImage || '').replace(/^url\(["']?|["']?\)$/g, '');
+      if (!url) return false;
+      const r = await fetch(url); return r.ok && (await r.blob()).size > 100;
+    });
+    ok(loaded, 'the card-face texture is reachable and non-empty');
     ok(errors.length === 0, `generic renderer: no console errors (${errors.length})`);
     // click "3 分" -> the bid is sent and the game enters the play phase, prompt changes to play/pass
     await page.evaluate(() => [...document.querySelectorAll('.prompt button')].find((b) => b.textContent === '3 分').click());

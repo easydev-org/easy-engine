@@ -13,6 +13,7 @@ let rngState: u32 = 0;
 function nextRng(): f64 { rngState = rngState + 0x6d2b79f5; let t = rngState; t = (t ^ (t >>> 15)) * (t | 1); t = t ^ (t + ((t ^ (t >>> 7)) * (t | 61))); return <f64>((t ^ (t >>> 14)) >>> 0) / 4294967296.0; }
 function randInt(n: i32): i32 { return <i32>Math.floor(nextRng() * <f64>n); }
 
+const DDZ_SUITS: string[] = ['♠','♥','♣','♦'];
 const RANKS: string[] = ['3','4','5','6','7','8','9','10','J','Q','K','A','2','小王','大王'];
 const VALS: i32[] = [3,4,5,6,7,8,9,10,11,12,13,14,15,16,17];
 
@@ -247,11 +248,11 @@ export function gview(gid: i32, seat: i32): usize {
     if (s) out += ',';
     const st = s == ll ? '地主' : (ll >= 0 ? '农民' : '叫分 -');
     out += '{"seat":' + s.toString() + ',"name":"P' + (s + 1).toString() + '","alive":true,"status":["' + st + '","剩 ' + handLen(s).toString() + '"],"handCount":' + handLen(s).toString() + ',"hand":[';
-    if (s == seat) { for (let i = 0; i < G_.hands[s].length; i++) { if (i) out += ','; const u = G_.hands[s][i]; out += '{"uid":' + u.toString() + ',"name":"' + rankName(u) + '","rank":"' + rankName(u) + '","v":' + valOf(u).toString() + '}'; } }
+    if (s == seat) { for (let i = 0; i < G_.hands[s].length; i++) { if (i) out += ','; const u = G_.hands[s][i]; out += '{"uid":' + u.toString() + ',"name":"' + rankName(u) + '","rank":"' + rankName(u) + '","suit":"' + DDZ_SUITS[u % 4] + '","v":' + valOf(u).toString() + '}'; } }
     out += ']}';
   }
   out += '],"table":[';
-  for (let i = 0; i < G_.bottom.length; i++) { if (i) out += ','; out += '{"uid":' + G_.bottom[i].toString() + ',"name":"' + rankName(G_.bottom[i]) + '"}'; }
+  for (let i = 0; i < G_.bottom.length; i++) { if (i) out += ','; out += '{"uid":' + G_.bottom[i].toString() + ',"name":"' + rankName(G_.bottom[i]) + '","suit":"' + DDZ_SUITS[G_.bottom[i] % 4] + '"}'; }
   out += '],"chips":["' + (bidding ? '叫地主' : '出牌') + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"' + (bidding ? '叫地主' : '出牌') + '","round":1},"prompt":';
   if (G_.over == -2 && seat >= 0 && G_.actor == seat) {
     if (bidding) out += '{"yours":true,"text":"叫地主（0=不叫，1-3 分）","actions":[{"type":"bid","label":"不叫","payload":{"value":0}},{"type":"bid","label":"1 分","payload":{"value":1}},{"type":"bid","label":"2 分","payload":{"value":2}},{"type":"bid","label":"3 分","payload":{"value":3}}]}';

@@ -12,6 +12,7 @@ let rngState: u32 = 0;
 function nextRng(): f64 { rngState = rngState + 0x6d2b79f5; let t = rngState; t = (t ^ (t >>> 15)) * (t | 1); t = t ^ (t + ((t ^ (t >>> 7)) * (t | 61))); return <f64>((t ^ (t >>> 14)) >>> 0) / 4294967296.0; }
 function randInt(n: i32): i32 { return <i32>Math.floor(nextRng() * <f64>n); }
 
+const GF_SUITS: string[] = ['♠','♥','♣','♦'];
 const NAMES = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
 class G { deck: i32[] = []; hands: i32[][] = []; actor: i32 = 0; over: i32 = -2; n: i32 = 0; }
 let G_ = new G();
@@ -63,7 +64,7 @@ export function gview(gid: i32, seat: i32): usize {
   for (let s = 0; s < G_.n; s++) {
     if (s) out += ',';
     out += '{"seat":' + s.toString() + ',"name":"P' + (s + 1).toString() + '","alive":true,"status":["书 ' + books(s).toString() + '"],"handCount":' + G_.hands[s].length.toString() + ',"hand":[';
-    if (s == seat) { for (let i = 0; i < G_.hands[s].length; i++) { const r = G_.hands[s][i]; if (i) out += ','; out += '{"uid":' + i.toString() + ',"name":"' + NAMES[r] + '","kind":"card","rank":"' + NAMES[r] + '"}'; } }
+    if (s == seat) { for (let i = 0; i < G_.hands[s].length; i++) { const r = G_.hands[s][i]; if (i) out += ','; out += '{"uid":' + i.toString() + ',"name":"' + NAMES[r] + '","kind":"card","rank":"' + NAMES[r] + '","suit":"' + GF_SUITS[(i * 3 + r) % 4] + '"}'; } }
     out += ']}';
   }
   out += '],"table":[],"chips":["牌堆 ' + G_.deck.length.toString() + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"ask","round":1},"prompt":';

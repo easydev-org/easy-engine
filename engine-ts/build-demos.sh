@@ -17,6 +17,8 @@ echo "[2/4] assemble demo dir"
 DEMO="$HERE/demo"
 rm -rf "$DEMO" && mkdir -p "$DEMO"
 cp games.html shell.html "$DEMO"/
+# card-face / card-back textures (data-driven by the renderer)
+mkdir -p "$DEMO"/cards && cp "$HERE"/assets/cards/*.png "$DEMO"/cards/ 2>/dev/null || true
 # game catalogue for the app shell (10 built-in games)
 printf '%s' '[{"id":"blackjack","title":"Blackjack","minSeats":1,"maxSeats":4},{"id":"uno","title":"UNO","minSeats":2,"maxSeats":6},{"id":"gofish","title":"Go Fish","minSeats":2,"maxSeats":4},{"id":"loveletter","title":"Love Letter","minSeats":2,"maxSeats":2},{"id":"doudizhu","title":"斗地主","minSeats":3,"maxSeats":3},{"id":"holdem","title":"Texas Hold\u0027em","minSeats":2,"maxSeats":6},{"id":"werewolf","title":"狼人杀","minSeats":6,"maxSeats":6},{"id":"autochess","title":"自走棋","minSeats":2,"maxSeats":4},{"id":"hearthstone","title":"炉石传说","minSeats":2,"maxSeats":2},{"id":"sanguosha","title":"三国杀","minSeats":4,"maxSeats":4}]' > "$DEMO"/games.json
 # theme packs (built-in demo themes as downloadable json)

@@ -198,11 +198,11 @@ export function gview(gid: i32, seat: i32): usize {
   for (let s = 0; s < G_.n; s++) {
     if (s) out += ',';
     out += '{"seat":' + s.toString() + ',"name":"P' + (s + 1).toString() + '","alive":' + (G_.fold[s] == 0 ? 'true' : 'false') + ',"status":["筹码 ' + G_.chips[s].toString() + '"],"handCount":' + G_.hands[s].length.toString() + ',"hand":[';
-    if (s == seat) { for (let i = 0; i < G_.hands[s].length; i++) { if (i) out += ','; const id = G_.hands[s][i]; out += '{"uid":' + id.toString() + ',"rank":"' + rankNameOf(id) + '","v":' + G_.cardV[id].toString() + '}'; } }
+    if (s == seat) { for (let i = 0; i < G_.hands[s].length; i++) { if (i) out += ','; const id = G_.hands[s][i]; out += '{"uid":' + id.toString() + ',"rank":"' + rankNameOf(id) + '","suit":"' + SUITN[G_.cardS[id]] + '","v":' + G_.cardV[id].toString() + '}'; } }
     out += ']}';
   }
   out += '],"table":[';
-  for (let i = 0; i < G_.board.length; i++) { if (i) out += ','; const id = G_.board[i]; out += '{"uid":' + id.toString() + ',"rank":"' + rankNameOf(id) + '"}'; }
+  for (let i = 0; i < G_.board.length; i++) { if (i) out += ','; const id = G_.board[i]; out += '{"uid":' + id.toString() + ',"rank":"' + rankNameOf(id) + '","suit":"' + SUITN[G_.cardS[id]] + '"}'; }
   out += '],"chips":["街 ' + G_.streetN.toString() + '","底池 ' + G_.pot.toString() + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"' + G_.streetN.toString() + '","round":' + (G_.streetN + 1).toString() + '},"prompt":' + (G_.over == -2 && seat >= 0 && G_.actor == seat && G_.fold[seat] == 0 ? '{"yours":true,"text":"跟注 / 加注 / 弃牌","actions":[{"type":"fold","label":"弃牌"},{"type":"call","label":"跟注"},{"type":"raise","label":"加注"}]}' : 'null') + ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"done"}';
   out += ',"x":{"pot":' + G_.pot.toString() + ',"street":' + G_.streetN.toString() + ',"currentBet":' + G_.currentBet.toString() + ',"chips":[';

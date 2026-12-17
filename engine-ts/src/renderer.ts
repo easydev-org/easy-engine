@@ -17,6 +17,46 @@ export function registerRenderer(gameId: string, r: Renderer): void { renderers.
 export function unregisterRenderer(gameId: string): void { renderers.delete(gameId); }
 export function getRenderer(gameId: string): Renderer | undefined { return renderers.get(gameId); }
 
+
+/** Map a card's suit+rank/name to a card-face image (./cards/<file>.png), or '' if none matches. */
+export function cardImageFor(card: { suit?: string; rank?: string; name?: string }): string {
+  const name = String(card.name ?? '');
+  const rank = String(card.rank ?? '');
+  const suit = String(card.suit ?? '').toLowerCase();
+  // jokers
+  if (/joker/i.test(name) || /joker/i.test(rank)) return /red|红/i.test(name + rank) ? './cards/red_joker.png' : './cards/black_joker.png';
+  if (/大王/.test(name)) return './cards/red_joker.png';
+  if (/小王/.test(name)) return './cards/black_joker.png';
+  // suit: accept ♠♥♣♦ or words spade/heart/club/diamond or color names red/yellow/green/blue (UNO: no standard face)
+  const su = String(card.suit ?? '');
+  const suitWord = /[♠]|spade|^s$/i.test(su) ? 'spades' : /[♥]|heart|^h$/i.test(su) ? 'hearts'
+    : /[♣]|club|^c$/i.test(su) ? 'clubs' : /[♦]|diamond|^d$/i.test(su) ? 'diamonds' : '';
+  if (!suitWord) return '';
+  let r = (rank || name).trim().toUpperCase();
+  // strip the suit glyph from a combined "A ♠" name
+  r = r.replace(/[♠♥♣♦]/g, '').trim();
+  const map: Record<string, string> = { 'A': 'ace', 'J': 'jack', 'Q': 'queen', 'K': 'king', '1': 'ace' };
+  const word = map[r] ?? (/^(2|3|4|5|6|7|8|9|10)$/.test(r) ? r : '');
+  if (!word) return '';
+  return `./cards/${word}_of_${suitWord}.png`;
+}
+
+/** Tint a face by a colour-name suit (UNO cards: red/yellow/green/blue) — returns null for real suits. */
+function colourTint(suit?: string): { bg: string; border: string; fg: string } | null {
+  const k = String(suit ?? '').toLowerCase();
+  const m: Record<string, { bg: string; border: string; fg: string }> = {
+    red: { bg: '#b3261e', border: '#e5534b', fg: '#fff' },
+    yellow: { bg: '#b08a00', border: '#e7c21a', fg: '#fff' },
+    green: { bg: '#1e7a34', border: '#4caf6c', fg: '#fff' },
+    blue: { bg: '#1b4dd8', border: '#5b8cff', fg: '#fff' },
+    wild: { bg: '#333', border: '#999', fg: '#fff' },
+  };
+  return m[k] ?? null;
+}
+
+// preload cache (browser) so the image is ready before first paint
+const imgCache = new Set<string>();
+
 const esc = (s: string) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 function suitColor(suit?: string): string {
   if (!suit) return '';
@@ -74,10 +114,19 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
       if (it.faceDown) { el.className = 'unit card back'; }
       else {
         const color = suitColor(it.suit);
-        const corner = it.suit ? `${esc(it.rank ?? it.name)} ${esc(it.suit)}` : esc(it.rank ?? it.name);
-        el.className = 'unit card face';
-        if (color) el.style.setProperty('--suit-color', color);
-        el.innerHTML = `<span class="corner"${color ? ` style="color:${color}"` : ''}>${corner}</span><span class="cname">${esc(it.name)}</span>${it.note ? `<b>${esc(it.note)}</b>` : ''}`;
+        const img = cardImageFor({ suit: it.suit, rank: it.rank, name: it.name });
+        if (img) {
+          el.className = 'unit card face with-art';
+          el.style.backgroundImage = `url("${img}")`;
+          el.innerHTML = it.note ? `<b class="note">${esc(it.note)}</b>` : '';
+        } else {
+          const corner = it.suit ? `${esc(it.rank ?? it.name)} ${esc(it.suit)}` : esc(it.rank ?? it.name);
+          el.className = 'unit card face';
+          const tint = colourTint(it.suit);
+          if (tint) { el.classList.add('tinted'); el.style.backgroundColor = tint.bg; el.style.borderColor = tint.border; el.style.color = tint.fg; }
+          if (color) el.style.setProperty('--suit-color', color);
+          el.innerHTML = `<span class="corner"${color ? ` style="color:${color}"` : ''}>${corner}</span><span class="cname">${esc(it.name)}</span>${it.note ? `<b>${esc(it.note)}</b>` : ''}`;
+        }
       }
     }
     const selectable = !!selectAction && it.kind === 'card' && it.uid >= 0;
