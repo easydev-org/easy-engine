@@ -15,6 +15,7 @@ import http from 'node:http';
 import { getGame, listGames, type GameModule } from '../cardengine/games/module.js';
 import { snapshot, restore, type SerializedGame } from '../cardengine/persist.js';
 import '../cardengine/games/blackjack.js'; // register built-in games
+import { registerWasmPacks } from '../cardengine/games/wasm-registry.js';
 import '../cardengine/games/uno.js';
 import '../cardengine/games/loveletter.js';
 import '../cardengine/games/holdem.js';
@@ -52,6 +53,9 @@ function broadcast(r: Room) {
 }
 
 export function createGamesServer(port = Number(process.env.PORT) || 8096) {
+  // load any downloadable .wasm game packs from GAMES_PACK_DIR (default ./wasm-packs) in the background
+  const packDir = process.env.GAMES_PACK_DIR || 'wasm-packs';
+  registerWasmPacks(packDir).then((ids) => { if (ids.length) console.log('loaded wasm packs: ' + ids.join(',')); }).catch(() => { /* none */ });
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
     if (url === '/games') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(listGames())); return; }

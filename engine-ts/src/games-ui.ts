@@ -1,6 +1,7 @@
 // Generic multiplayer client for ALL games. One page: pick a game, join a room, play over WebSocket.
 // Renders the generic GameView (seats/table/chips/prompt) — identical for every game module.
 import { NetClient } from './net.js';
+import { loadWasmGame } from './cardengine/games/host.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const board = $('board');
@@ -62,8 +63,23 @@ function act(type: string) {
   selected.clear();
 }
 
-function start() {
+async function start() {
   const params = new URLSearchParams(location.search);
+  // LOCAL WASM PACK: ?pack=<url-to-game.wasm>&seat=0&seats=2 runs the authority in-process.
+  const packUrl = params.get('pack');
+  if (packUrl) {
+    const seat = Number(params.get('seat') || 0);
+    const seats = Number(params.get('seats') || 2);
+    const seed = Number(params.get('seed') || 1);
+    const host = await loadWasmGame(packUrl, { seed, seats, seat }, {
+      onView: (v) => { view = v; render(); },
+      onError: (e) => log('错误: ' + e),
+      onClose: () => log('关闭'),
+    });
+    (window as any).__game = { get view() { return view; }, get local() { return true; }, send: (m: any) => host.send(m) };
+    log('本地 wasm 包已加载: ' + packUrl);
+    return;
+  }
   const server = params.get('server') || `ws://${location.hostname}:8096/`;
   const room = params.get('room') || 'lobby';
   gameId = params.get('game') || 'blackjack';

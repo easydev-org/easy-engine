@@ -1158,6 +1158,21 @@ async function main() {
       }
     }
 
+    // ---- WASM PACK: the browser runs a single game.wasm as the authoritative logic (localfirst) ----
+    {
+      console.log('\n[wasm pack: browser runs game.wasm]');
+      const { page, errors } = await loadDemo(browser, base, 'ts-games/games.html?pack=./packs/blackjack.wasm&seat=0&seats=1', '__game');
+      await page.waitForFunction(() => window.__game && window.__game.view && window.__game.local === true, null, { timeout: 8000 });
+      const v = await page.evaluate(() => window.__game.view);
+      ok(v.game === 'blackjack' && v.seats.length === 1, `browser loaded a .wasm pack as local authority (${v.game})`);
+      // play: stand -> over
+      await page.evaluate(() => window.__game.send({ type: 'stand' }));
+      await page.waitForFunction(() => window.__game.view.over != null, null, { timeout: 5000 });
+      ok(true, 'intent drove the wasm pack to game over in the browser');
+      ok(errors.length === 0, `wasm pack no console errors (${errors.length})`);
+      await page.close();
+    }
+
     // ---- split deployment: standalone server + separate client build ----
     {
       console.log('\n[split mode: server + client]');
