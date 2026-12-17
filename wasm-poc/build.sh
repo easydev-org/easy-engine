@@ -36,3 +36,6 @@ node doudizhu-round2-parity.mjs doudizhu.wasm
 echo "[P1] Texas Hold'em evalHand as .wasm — 4000-hand fuzz parity"
 "$ASC" poker-eval.ts -o poker-eval.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node poker-eval-parity.mjs poker-eval.wasm
+echo "[P1] Texas Hold'em FULL ROUND as .wasm — whole-game parity vs TS"
+"$ASC" holdem.ts -o holdem.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node holdem-round-parity.mjs holdem.wasm
