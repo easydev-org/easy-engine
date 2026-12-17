@@ -17,3 +17,6 @@ node core-resolve-parity.mjs core-resolve.wasm
 echo "[5/5] W3 a real game (Blackjack) as ONE .wasm + parity"
 "$ASC" blackjack.ts -o blackjack.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node blackjack-parity.mjs blackjack.wasm
+echo "[P1] UNO as one .wasm + parity"
+"$ASC" uno.ts -o uno.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node uno-parity.mjs uno.wasm
