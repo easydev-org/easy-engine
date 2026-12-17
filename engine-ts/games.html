@@ -65,10 +65,16 @@ aside{flex:0 0 240px}#log{font-size:12px;color:var(--muted);border:1px solid var
 
 .sessionbar{display:flex;gap:6px;align-items:center;margin-left:auto}
 .sessionbar select,.sessionbar button{font-size:12px;padding:3px 6px}
+
+.roommembers{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);margin-bottom:10px;font-size:12px}
+.roommembers .member{padding:2px 8px;border-radius:999px;border:1px solid var(--border);color:var(--fg)}
+.roommembers .member.online{border-color:var(--you);color:var(--you)}
+.roommembers .member.offline{opacity:.6}
+.roommembers .member.empty{opacity:.45;border-style:dashed}
 </style></head>
 <body>
 <header><h1>10 卡牌游戏 · 联机</h1><span id="hud">连接中…</span><span id="sessionbar" class="sessionbar"></span></header>
-<main><div id="board"></div><aside><div id="log"></div>
+<main><div id="roommembers" class="roommembers hidden"></div><div id="board"></div><aside><div id="log"></div>
 <div class="muted" style="margin-top:8px">?game=&lt;id&gt;&amp;room=&lt;id&gt;&amp;server=ws://… <br>?spectate=1 观战</div></aside></main>
 <script type="module">import("./theme.js").then((m)=>{const p=new URLSearchParams(location.search);const id=p.get("theme");const t=m.BUILTIN_THEMES.find(x=>x.id===id)||m.BUILTIN_THEMES[0];m.applyTheme(t);}).catch(()=>{});</script>
 <script type="module" src="./games-ui.js"></script>

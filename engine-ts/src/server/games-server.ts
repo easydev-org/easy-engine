@@ -20,6 +20,7 @@
 import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
 import http from 'node:http';
+import { createReadStream, statSync } from 'node:fs';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +32,11 @@ import { RateLimiter, AuditLog } from '../hardening.js';
 import { roomDb, digestView, hashString, type RoomStore, type RoomRecord, type Reservation } from '../room-store.js';
 
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
+
+// Same-origin static serving: when GAMES_STATIC_DIR is set (e.g. examples/ts-games), the server also
+// serves the web app on the same origin as the WebSocket and /rooms — no CORS needed, and clients can use
+// the same origin by default. (CORS headers stay for cross-origin / LAN use.)
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.map': 'application/json', '.css': 'text/css', '.ico': 'image/x-icon' };
 
 interface Room {
   name: string; game: GameModule; g: GameState;
@@ -47,9 +53,12 @@ interface Room {
 function send(sock: WebSocket, data: Uint8Array) { try { sock.send(data as never); } catch { /* */ } }
 function viewFrame(r: Room, seat: PlayerId | null): Uint8Array { return encodeView({ type: 'state', seq: r.seq, ...r.game.view(r.g, seat) }); }
 function control(sock: WebSocket, o: Record<string, unknown>) { send(sock, encodeControl(o)); }
+function membersOf(r: Room) {
+  return r.seats.map((sock, i) => ({ seat: i, name: r.rec.names?.[i] ?? `P${i + 1}`, online: !!sock || !!r.rec.reserved[i], joined: !!sock || !!r.rec.reserved[i] }));
+}
 function broadcast(r: Room) {
-  for (let s = 0; s < r.seats.length; s++) { const sock = r.seats[s]; if (sock) send(sock, viewFrame(r, s)); }
-  for (const w of r.spectators) send(w, viewFrame(r, null));
+  for (let s = 0; s < r.seats.length; s++) { const sock = r.seats[s]; if (sock) { send(sock, viewFrame(r, s)); control(sock, { type: 'room', room: r.name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) }); } }
+  for (const w of r.spectators) { send(w, viewFrame(r, null)); control(w, { type: 'room', room: r.name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) }); }
 }
 
 function defaultPackDir(): string {
@@ -72,6 +81,8 @@ export interface GamesServerOpts {
   roomExpireMs?: number;
   /** how long a node owns a room before another node may take it over */
   leaseTtlMs?: number;
+  /** directory to serve the static web app from (same origin as the ws + /rooms); default GAMES_STATIC_DIR */
+  staticDir?: string;
 }
 
 export function createGamesServer(port = Number(process.env.PORT) || 8096, opts: GamesServerOpts = {}) {
@@ -80,6 +91,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
   const roomTtlMs = opts.roomTtlMs ?? (Number(process.env.ROOM_TTL_MS) || 30 * 60_000);
   const roomExpireMs = opts.roomExpireMs ?? (Number(process.env.ROOM_EXPIRE_MS) || 24 * 3600_000);
   const leaseTtlMs = opts.leaseTtlMs ?? (Number(process.env.LEASE_TTL_MS) || 60_000);
+  const staticDir = opts.staticDir ?? process.env.GAMES_STATIC_DIR ?? '';
 
   // Load .wasm packs BEFORE accepting connections (no async race).
   const packDir = process.env.GAMES_PACK_DIR || defaultPackDir();
@@ -112,8 +124,30 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
 
   const server = http.createServer((req, res) => {
     const url = (req.url || '/').split('?')[0];
+    // allow the static shell (a different origin/port) to read the public room list
+    res.setHeader('access-control-allow-origin', '*');
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
     if (url === '/games') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(listGames())); return; }
     if (url === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, node: nodeId, rooms: rooms.size })); return; }
+    if (staticDir) {
+      // serve the static app on the same origin (path traversal guarded)
+      const rel = url === '/' ? '/shell.html' : url;
+      const target = path.resolve(staticDir, '.' + rel);
+      if (target.startsWith(path.resolve(staticDir)) && existsSync(target) && statSync(target).isFile()) {
+        res.writeHead(200, { 'content-type': MIME[path.extname(target).toLowerCase()] ?? 'application/octet-stream' });
+        createReadStream(target).pipe(res); return;
+      }
+    }
+    if (url === '/rooms') {
+      // PUBLIC ROOM LIST: every room on this node (game, capacity, who has joined) — for the lobby UI.
+      const list = [...rooms.values()].map((r) => ({
+        name: r.name, game: r.game.id, title: r.game.title, seats: r.maxSeats,
+        players: r.seats.map((sock, i) => (sock || r.rec.reserved[i] ? { seat: i, name: r.rec.names?.[i] ?? `P${i + 1}`, online: !!sock } : null)).filter(Boolean),
+        full: r.seats.every((sock, i) => sock || r.rec.reserved[i]),
+        seq: r.seq, lastActive: r.lastActive,
+      }));
+      res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(list)); return;
+    }
     res.writeHead(200, { 'content-type': 'text/plain' }); res.end('games server\n');
   });
   const wss = new WebSocketServer({ server });
@@ -153,7 +187,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
             const seed = (Number(msg.seed) || 1) >>> 0;
             const got = await store.claim(name, nodeId, leaseTtlMs);
             if (!got) { const o = await store.owner(name); control(sock, { type: 'error', reason: 'room hosted elsewhere', owner: o?.nodeId }); return; }
-            const rec: RoomRecord = { v: 1, name, game: gameId, seed, seats: wantSeats, seq: 0, log: [], tokens: new Array(wantSeats).fill(undefined), reserved: new Array(wantSeats).fill(null), lastActive: Date.now(), createdAt: Date.now() };
+            const rec: RoomRecord = { v: 1, name, game: gameId, seed, seats: wantSeats, seq: 0, log: [], tokens: new Array(wantSeats).fill(undefined), names: new Array(wantSeats).fill(null), reserved: new Array(wantSeats).fill(null), lastActive: Date.now(), createdAt: Date.now() };
             r = { name, game: mod, g: mod.create(seed, wantSeats), rec, seats: new Array(wantSeats).fill(undefined), spectators: new Set(), seq: 0, lastActive: Date.now(), maxSeats: wantSeats, audit: new AuditLog(Number(process.env.AUDIT_CAP) || 10000) };
             rooms.set(name, r);
             await store.save(recordOf(r));
@@ -163,15 +197,19 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
           await store.claim(name, nodeId, leaseTtlMs);
         }
         r.lastActive = Date.now();
-        if (msg.type === 'spectate') { spectating = true; room = r; r.spectators.add(sock); control(sock, { type: 'joined', room: name, spectator: true, game: r.game.id }); send(sock, viewFrame(r, null)); return; }
+        if (msg.type === 'spectate') { spectating = true; room = r; r.spectators.add(sock); control(sock, { type: 'joined', room: name, spectator: true, game: r.game.id }); send(sock, viewFrame(r, null)); control(sock, { type: 'room', room: name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) }); return; }
         // reconnect by token
         if (msg.token) {
           for (let i = 0; i < r.seats.length; i++) {
             if ((r.rec.reserved[i]?.token === msg.token || r.rec.tokens[i] === msg.token) && r.seats[i] === undefined) {
-              seat = i; r.seats[i] = sock; r.rec.tokens[i] = String(msg.token); r.rec.reserved[i] = null; room = r;
+              seat = i; r.seats[i] = sock; r.rec.tokens[i] = String(msg.token); r.rec.reserved[i] = null;
+              if (msg.name) { r.rec.names ??= []; r.rec.names[i] = String(msg.name).slice(0, 24); }
+              room = r;
               control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token: msg.token, seq: r.seq, reconnected: true });
               await store.save(recordOf(r));
-              send(sock, viewFrame(r, seat)); broadcast(r);
+              send(sock, viewFrame(r, seat));
+              control(sock, { type: 'room', room: name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) });
+              broadcast(r);
               return;
             }
           }
@@ -180,10 +218,13 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
         let free = -1; for (let i = 0; i < r.seats.length; i++) if (r.seats[i] === undefined && r.rec.reserved[i] == null) { free = i; break; }
         if (free < 0) { control(sock, { type: 'error', reason: 'room full' }); return; }
         seat = free; const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
-        r.rec.tokens[seat] = token; r.seats[seat] = sock; room = r;
+        r.rec.tokens[seat] = token; r.seats[seat] = sock;
+        r.rec.names ??= []; r.rec.names[seat] = msg.name ? String(msg.name).slice(0, 24) : `P${seat + 1}`;
+        room = r;
         control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token, seq: r.seq });
         await store.save(recordOf(r));
         send(sock, viewFrame(r, seat));
+        control(sock, { type: 'room', room: name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) });
         broadcast(r);
         return;
       }
@@ -243,6 +284,9 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
       room.rec.tokens[seat] = tok;
       room.lastActive = Date.now();
       void store.save(recordOf(room)).catch(() => { /* */ });
+      // tell the rest of the room that someone left (online flag changed)
+      for (let sd = 0; sd < room.seats.length; sd++) { const sock2 = room.seats[sd]; if (sock2) control(sock2, { type: 'room', room: room.name, game: room.game.id, seats: room.maxSeats, members: membersOf(room) }); }
+      for (const w of room.spectators) control(w, { type: 'room', room: room.name, game: room.game.id, seats: room.maxSeats, members: membersOf(room) });
     });
   });
 

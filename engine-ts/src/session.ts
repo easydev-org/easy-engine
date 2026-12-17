@@ -12,13 +12,23 @@ const sel = () => new URLSearchParams(typeof location !== 'undefined' ? location
 
 function rid(): string { return 's' + Math.random().toString(36).slice(2, 8); }
 
+const NAME_ADJ = ['迅捷', '沉稳', '机智', '勇敢', '优雅', '幸运', '神秘', '火热', '冷静', '欢快', '孤傲', '温柔', '灵活', '坚定', '睿智'];
+const NAME_NOUN = ['狐狸', '熊猫', '猎鹰', '白鲸', '老虎', '兔子', '海豚', '猫头鹰', '狼', '鹿', '企鹅', '章鱼', '犀牛', '老虎', '燕子'];
+/** Random display name for a new session, e.g. 机智狐狸42. */
+export function randomName(): string {
+  const a = NAME_ADJ[Math.floor(Math.random() * NAME_ADJ.length)]!;
+  const n = NAME_NOUN[Math.floor(Math.random() * NAME_NOUN.length)]!;
+  const num = 10 + Math.floor(Math.random() * 90);
+  return `${a}${n}${num}`;
+}
+
 export function loadSessions(): SessionStore {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;
     if (raw) { const s = JSON.parse(raw) as SessionStore; if (s && Array.isArray(s.list) && s.list.length) return s; }
   } catch { /* */ }
   // migrate a pre-existing single identity if any, else create one
-  const s: SessionStore = { active: rid(), list: [{ id: '', name: '玩家' }] };
+  const s: SessionStore = { active: rid(), list: [{ id: '', name: randomName() }] };
   s.list[0]!.id = s.active;
   saveSessions(s);
   return s;
@@ -30,7 +40,7 @@ export function activeSession(): Session { const s = loadSessions(); return s.li
 /** Create a new session (e.g. "朋友1") and optionally make it active. */
 export function createSession(name?: string, makeActive = true): Session {
   const s = loadSessions();
-  const ses: Session = { id: rid(), name: (name || `玩家${s.list.length + 1}`).slice(0, 16) };
+  const ses: Session = { id: rid(), name: (name || randomName()).slice(0, 16) };
   s.list.push(ses);
   if (makeActive) s.active = ses.id;
   saveSessions(s);

@@ -17,6 +17,7 @@ const hud = $('hud');
 const logEl = $('log');
 function log(m: string) { const d = document.createElement('div'); d.textContent = m; logEl.appendChild(d); while (logEl.childElementCount > 30) logEl.removeChild(logEl.firstChild!); }
 let view: GameView | undefined; let net: NetClient | undefined; let spectating = false; let gameId = 'blackjack';
+let roomInfo: { room: string; game: string; seats: number; members: { seat: number; name: string; online: boolean; joined: boolean }[] } | undefined;
 let sessionId = '';
 let serverUrl = '';
 let roomName = '';
@@ -72,17 +73,35 @@ function reconnectAsSession() {
   const params = new URLSearchParams(location.search);
   const sid = sessionId;
   net = new NetClient(serverUrl, {
-    onOpen: () => net!.send({ type: 'join', room: roomName, game: gameId, seats: Number(params.get('seats')) || undefined, ...(saved ? { token: saved } : {}) }),
+    onOpen: () => net!.send({ type: 'join', room: roomName, game: gameId, name: activeSession().name, seats: Number(params.get('seats')) || undefined, ...(saved ? { token: saved } : {}) }),
     onState: (s) => {
       const st = s as any;
       if (st.type === 'joined') { if (st.token) setToken(sid, serverUrl, roomName, st.token); log(`角色 ${activeSession().name} 入座 ${st.seat ?? '观战'} · ${st.game ?? ''}`); return; }
       if (st.type === 'error') { log('错误: ' + st.reason); return; }
       if (st.type === 'state' && st.seats) { view = st; render(); }
+      if (st.type === 'room') { roomInfo = st as any; renderMembers(); }
     },
     onError: (e) => log('错误: ' + JSON.stringify(e)),
     onClose: () => log('断开'),
   }, undefined, { autoReconnect: false });
   net.connect();
+}
+
+/** Public room roster: shows everyone who has joined the room (seat, name, online). */
+function renderMembers() {
+  if (!roomInfo) return;
+  const bar = document.getElementById('roommembers');
+  if (!bar) return;
+  bar.classList.remove('hidden');
+  bar.innerHTML = '';
+  const title = document.createElement('b'); title.textContent = `房间 ${roomInfo.room} · ${roomInfo.members.filter((m) => m.joined).length}/${roomInfo.seats}`;
+  bar.appendChild(title);
+  for (const m of roomInfo.members) {
+    const chip = document.createElement('span');
+    chip.className = 'member' + (m.joined ? (m.online ? ' online' : ' offline') : ' empty');
+    chip.textContent = m.joined ? `${m.seat + 1}. ${m.name}${m.online ? '' : ' (离线)'}` : `${m.seat + 1}. 空位`;
+    bar.appendChild(chip);
+  }
 }
 
 async function start() {
@@ -109,7 +128,7 @@ async function start() {
     log('本地 wasm 包已加载: ' + packUrl);
     return;
   }
-  serverUrl = params.get('server') || `ws://${location.hostname}:8096/`;
+  serverUrl = params.get('server') || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`;
   roomName = params.get('room') || 'lobby';
   gameId = params.get('game') || 'blackjack';
   spectating = params.get('spectate') === '1';
@@ -121,6 +140,7 @@ async function start() {
       if (st.type === 'joined') { if (st.token) setToken(sessionId, serverUrl, roomName, st.token); log(`角色 ${activeSession().name} 入座 ${st.seat ?? '观战'} · ${st.game ?? ''}`); return; }
       if (st.type === 'error') { log('错误: ' + st.reason); return; }
       if (st.type === 'state' && st.seats) { view = st; render(); }
+      if (st.type === 'room') { roomInfo = st as any; renderMembers(); }
     },
     onError: (e) => log('错误: ' + JSON.stringify(e)),
     onClose: () => log('断开'),

@@ -42,6 +42,15 @@ code{background:var(--panel-2);padding:1px 5px;border-radius:4px}
 #qr svg{width:180px;height:180px}
 .sessionbar{display:flex;gap:6px;align-items:center}
 .sessionbar select{padding:4px 8px}
+
+.rooms{display:flex;flex-direction:column;gap:8px}
+.room{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--panel-2)}
+.room .rt{font-weight:600}
+.room .rm{font-size:12px;color:var(--muted)}
+.room .mem{display:flex;gap:4px;flex-wrap:wrap}
+.room .mem span{font-size:11px;padding:1px 6px;border-radius:999px;border:1px solid var(--border)}
+.room .mem span.on{border-color:var(--you);color:var(--you)}
+.room .mem span.off{opacity:.5}
 </style></head>
 <body>
 <header>
@@ -95,6 +104,15 @@ code{background:var(--panel-2);padding:1px 5px;border-radius:4px}
       <span class="muted" id="artInfo"></span>
     </div>
     <div class="bar" style="margin-top:6px"><i id="artBar"></i></div>
+  </div>
+
+  <div class="card-panel">
+    <h2>公共房间</h2>
+    <div class="row" style="margin-top:0">
+      <button id="roomsRefresh" class="small">刷新房间列表</button>
+      <span class="muted" id="roomsInfo">填入服务器地址后点刷新</span>
+    </div>
+    <div id="rooms" class="rooms"></div>
   </div>
 
   <div class="card-panel">

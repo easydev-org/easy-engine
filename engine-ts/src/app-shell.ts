@@ -46,7 +46,45 @@ function initThemes() {
 }
 
 function params() { return new URLSearchParams(location.search); }
+function defaultServer(): string { return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`; }
 function serverUrl(): string { return ($('server') as HTMLInputElement).value.trim(); }
+function httpBase(): string {
+  const s = serverUrl();
+  if (s) return s.replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/?$/, '/');
+  return `${location.protocol}//${location.host}/`;
+}
+
+/** Public room browser: lists every room on the server with who has joined; click to join with the
+ *  active session. (GET <httpBase>rooms) */
+async function refreshRooms() {
+  const box = $('rooms'); const info = $('roomsInfo');
+  info.textContent = '加载中…'; box.innerHTML = '';
+  try {
+    const res = await fetch(httpBase() + 'rooms');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const list = await res.json() as { name: string; game: string; title: string; seats: number; players: { seat: number; name: string; online: boolean }[]; full: boolean }[];
+    info.textContent = list.length ? `${list.length} 个房间` : '还没有房间（点游戏开始后创建，或用下面“创建房间并加入”）';
+    for (const r of list) {
+      const el = document.createElement('div'); el.className = 'room';
+      const mem = r.players.map((p) => `<span class="${p.online ? 'on' : 'off'}">${p.seat + 1}. ${p.name}${p.online ? '' : '(离线)'}</span>`).join('') || '<span class="off">空</span>';
+      el.innerHTML = `<span class="rt">${r.name}</span><span class="rm">${r.title} · ${r.players.length}/${r.seats}</span><span class="mem">${mem}</span>`;
+      const btn = document.createElement('button'); btn.className = 'small primary'; btn.textContent = r.full ? '观战' : '加入';
+      btn.onclick = () => joinRoom(r.name, r.game, r.seats, r.full);
+      el.appendChild(btn);
+      box.appendChild(el);
+    }
+  } catch (e) { info.textContent = '无法获取房间列表: ' + String(e); }
+}
+
+function joinRoom(room: string, game: string, seats: number, spectate: boolean) {
+  const ses = activeSession();
+  const server = serverUrl() || defaultServer();
+  const u = new URL('./games.html', location.href);
+  u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('game', game);
+  u.searchParams.set('seats', String(seats)); u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id);
+  if (spectate) u.searchParams.set('spectate', '1');
+  location.href = u.toString();
+}
 
 // ---------- sessions (top bar) ----------
 function renderSessions() {
@@ -146,7 +184,7 @@ function renderLobby() {
   // join online as the active session (keeps its own seat token per session+room)
   ($('lobbyOnline') as HTMLButtonElement).onclick = () => {
     const room = roomInp.value.trim() || 'lobby';
-    const server = srv || `ws://${location.hostname}:8096/`;
+    const server = srv || defaultServer();
     const u = new URL('./games.html', location.href);
     u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('game', g.id);
     u.searchParams.set('seats', String(g.maxSeats)); u.searchParams.set('theme', theme.id);
@@ -165,7 +203,7 @@ function renderLobby() {
   };
   ($('lobbySpectate') as HTMLButtonElement).onclick = () => {
     const room = roomInp.value.trim() || 'lobby';
-    const server = srv || `ws://${location.hostname}:8096/`;
+    const server = srv || defaultServer();
     const u = new URL('./games.html', location.href);
     u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('spectate', '1'); u.searchParams.set('theme', theme.id);
     location.href = u.toString();
@@ -188,6 +226,8 @@ function initButtons() {
     } catch (e) { $('artInfo').textContent = '失败: ' + String(e); btn.disabled = false; }
   };
   ($('artUninstall') as HTMLButtonElement).onclick = async () => { await uninstallArt(); renderArtCard(); renderGames(); };
+  const roomsBtn = document.getElementById('roomsRefresh') as HTMLButtonElement | null;
+  if (roomsBtn) roomsBtn.onclick = () => void refreshRooms();
   ($('updateAll') as HTMLButtonElement).onclick = async () => {
     if (!manifest) return;
     if (manifest.art) await installArt(manifest.art);
@@ -199,7 +239,7 @@ function initButtons() {
 async function initJoinHost() {
   ($('server') as HTMLInputElement).onchange = (ev) => { $('mode').textContent = (ev.target as HTMLInputElement).value.trim() ? '联机' : '本地'; if (pendingGame) renderLobby(); };
   ($('join') as HTMLButtonElement).onclick = () => {
-    const server = serverUrl() || `ws://${location.hostname}:8096/`;
+    const server = serverUrl() || defaultServer();
     const room = ($('room') as HTMLInputElement).value || 'lobby';
     const ses = activeSession();
     const u = new URL('./games.html', location.href);
@@ -252,6 +292,7 @@ function boot() {
   initButtons();
   initJoinHost();
   initPackLoader();
+  void refreshRooms();
   const tp = params().get('theme-pack');
   if (tp) void loadExternalTheme(tp);
 }

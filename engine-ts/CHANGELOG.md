@@ -122,6 +122,18 @@ Rules:
 
 ## [Unreleased]
 
+### Added — public room browser, in-room roster, random session names, same-origin hosting
+- Public room list: `games-server` exposes `GET /rooms` (CORS `*`), listing each room's game, capacity,
+  and joined players (seat, name, online). The shell page has a "公共房间" panel (refresh + join/spectate).
+- In-room roster: server broadcasts a `room` control frame with `members` (name/online per seat) on
+  join/leave/reconnect; the game page shows `#roommembers` with everyone who joined.
+- `RoomRecord.names` persists seat display names (SQLite + PostgreSQL `names` column, ALTER migration).
+- Sessions get random display names on creation (`randomName()`, e.g. 坚定猎鹰53); initial session too.
+- Same-origin hosting: `games-server` serves the static web app when `GAMES_STATIC_DIR` is set
+  (path traversal guarded, mime map, `/` -> `shell.html`), so pages, `/rooms` and WebSocket share one
+  origin. Front-end defaults to `ws(s)://location.host/` / `location.protocol//location.host/`.
+- e2e/library: covers random session names, in-room public roster, and the public room list.
+
 ### Added — game library downloads split (art vs logic), room lobby, multi-session play
 - Downloads split by purpose: clicking a game's "下载" installs only the shared CLIENT ART (cards/themes);
   the game LOGIC PACK (.wasm) is a separate per-game download (needed only for local/offline play, replays,

@@ -84,6 +84,7 @@ try {
       await page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats, null, { timeout: 8000 });
       const p1 = await page.evaluate(() => ({ you: window.__game.view.you, session: window.__game.session.name, room: new URLSearchParams(location.search).get('room') }));
       ok(p1.you === 0, `first session seated at seat 0 (${p1.session}, room ${p1.room})`);
+      ok(p1.session !== '玩家' && /^[\u4e00-\u9fa5]{2,4}\d{2}$/.test(p1.session), `session name is a random name (${p1.session})`);
 
       // create a NEW session in the game page's top bar and reconnect -> same room, another seat
       await page.evaluate(() => { window.prompt = () => '朋友A'; });
@@ -103,6 +104,21 @@ try {
       // two identities in the same room are both visible as seats
       const seatCount = await page.evaluate(() => window.__game.view.seats.length);
       ok(seatCount >= 2, `same browser holds 2 seats in one room (seats=${seatCount})`);
+
+      // public room roster on the game page (#roommembers) lists every joined person by name
+      await page.waitForFunction(() => document.querySelectorAll('#roommembers .member').length >= 2, null, { timeout: 5000 });
+      const roster = await page.$$eval('#roommembers .member', (els) => els.map((e) => e.textContent));
+      ok(roster.some((t) => /1\. /.test(t)) && roster.some((t) => /朋友A/.test(t)), `in-room public roster shows joined names (${roster.filter((t) => !/空位/.test(t)).join(' | ')})`);
+
+      // public room list (GET /rooms): shell page lists the room with its joined members
+      const page2 = await ctx.newPage();
+      await page2.goto(`${base}/ts-games/shell.html`, { waitUntil: 'networkidle' });
+      await page2.fill('#server', `ws://127.0.0.1:${launched.port}/`);
+      await page2.click('#roomsRefresh');
+      await page2.waitForFunction(() => document.querySelectorAll('#rooms .room').length >= 1, null, { timeout: 5000 });
+      const roomTxt = await page2.$eval('#rooms .room', (e) => e.textContent.replace(/\s+/g, ' '));
+      ok(/duo-room/.test(roomTxt) && /朋友A/.test(roomTxt), `public room list shows room + joined people (${roomTxt.slice(0, 120)})`);
+      await page2.close();
     } finally { launched.srv && launched.srv.kill(); }
   }
   ok(errors.length === 0, `no page errors (${errors.length})`);
