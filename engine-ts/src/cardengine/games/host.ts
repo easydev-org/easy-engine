@@ -25,6 +25,10 @@ export interface EngineHost {
   readonly seat: PlayerId;
   /** switch the local viewpoint/active seat (local multi-player rooms); no-op for remote hosts */
   setSeat?(seat: PlayerId): void;
+  /** accepted intents so far (local authority: used for saving a replay) */
+  getLog?(): { seat: number; msg: Record<string, unknown> }[];
+  /** replay helper: rebuild this local game from scratch and apply the given log */
+  replay?(log: { seat: number; msg: Record<string, unknown> }[]): void;
   close(): void;
 }
 
@@ -113,9 +117,10 @@ export function createWasmHost(instance: WebAssembly.Instance, opts: { seed: num
     const len = new DataView(mem.buffer).getUint32(ptr, true);
     return new TextDecoder().decode(new Uint8Array(mem.buffer, ptr + 4, len));
   };
-  const gid = ex.create(opts.seed >>> 0, opts.seats);
+  let gid = ex.create(opts.seed >>> 0, opts.seats);
   let closed = false;
   let seat = opts.seat;
+  const log: { seat: number; msg: Record<string, unknown> }[] = [];
   const emit = () => { if (!closed) handlers.onView(JSON.parse(dec(ex.gview(gid, seat))) as GameView); };
   handlers.onSeat?.(seat);
   emit();
@@ -131,6 +136,15 @@ export function createWasmHost(instance: WebAssembly.Instance, opts: { seed: num
       if (closed) return;
       const rc = ex.intent(gid, seat, enc(JSON.stringify(msg)));
       if (rc !== 0) { handlers.onError?.(`intent rejected (${rc})`); return; }
+      log.push({ seat, msg });
+      emit();
+    },
+    getLog() { return log.slice(); },
+    replay(entries) {
+      if (closed) return;
+      gid = ex.create(opts.seed >>> 0, opts.seats);
+      log.length = 0;
+      for (const e of entries) { if (ex.intent(gid, e.seat, enc(JSON.stringify(e.msg))) === 0) log.push({ seat: e.seat, msg: e.msg }); }
       emit();
     },
     close() { closed = true; handlers.onClose?.(); },

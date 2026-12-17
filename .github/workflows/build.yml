@@ -43,3 +43,4 @@ jobs:
           node e2e/board-games.mjs
           node e2e/local-room.mjs
           node e2e/pwa.mjs
+          node e2e/settings.mjs

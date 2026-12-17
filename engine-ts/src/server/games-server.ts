@@ -259,6 +259,11 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
         }
         return;
       }
+      if (msg.type === 'replay') {
+        // REPLAY / RECORDING: return the replayable record (game, seed, seats, names, accepted intents).
+        control(sock, { type: 'replay', ok: true, game: room.rec.game, seed: room.rec.seed, seats: room.rec.seats, names: room.rec.names ?? [], log: room.rec.log, seq: room.seq });
+        return;
+      }
       if (msg.type === 'audit') {
         const tok = process.env.AUDIT_TOKEN;
         if (tok && msg.token !== tok) { control(sock, { type: 'error', reason: 'forbidden' }); return; }

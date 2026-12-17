@@ -24,6 +24,23 @@ Rules:
 
 ## [Unreleased]
 
+### Added — game settings menu: reconnect, restart (local), save/open replay, fullscreen, leave
+- Gear (⚙) button in the game bar opens a settings modal:
+  · online: 重连服务器 (reconnect with seat token, keeps room state), 保存录像 (asks the server for the
+    room record: game/seed/seats/names/accepted intents), 打开录像, 全屏（横屏）, 离开房间;
+  · local room: 重新开始 (replay empty log), 保存录像 (local wasm host log), 打开录像, 全屏.
+- Replay file (`easy-engine-replay` JSON): `{kind, version, game, seed, seats, names, log, savedAt}`;
+  download as `easy-engine-replay-<game>-<timestamp>.json`.
+- Replay viewer: opens a saved file, rebuilds the game locally with the game's wasm pack (fetch
+  `./packs/<game>.wasm`), shows a bottom replay bar: ◀ 上一步 / step counter / 下一步 ▶ / 播放(pause, 800ms) /
+  view-seat selector / 退出录像; the board renders the reconstructed state at each step.
+- Server: new `replay` control frame returning the replayable record; local wasm host exposes
+  `getLog()`/`replay(entries)` so recordings work offline; `__game.loadReplay`/`requestReplay`/`openSettings`.
+- e2e `settings.mjs` (11 checks: local save→open→step reproduces e2-e4; online reconnect + server replay
+  record) wired into CI; all 10 e2e suites PASS; 272 unit tests.
+
+## [Unreleased]
+
 ### Added — installable PWA + mobile adaptation + game-page fullscreen (landscape-first)
 - PWA: `manifest.webmanifest` (name, standalone, start_url ./shell.html, scope ./, theme/background colours,
   landscape-primary orientation, shortcuts for 五子棋/国际象棋/UNO) + generated icons (192, 512, maskable 512,

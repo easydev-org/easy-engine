@@ -23,6 +23,9 @@ let roomInfo: { room: string; game: string; seats: number; members: { seat: numb
 let sessionId = '';
 let serverUrl = '';
 let roomName = '';
+let replayMode = false;
+let localHost: { getLog?: () => { seat: number; msg: Record<string, unknown> }[]; replay?: (log: { seat: number; msg: Record<string, unknown> }[]) => void; close?: () => void } | undefined;
+let lastReplay: { game: string; seed: number; seats: number; names: (string | null)[]; log: { seat: number; msg: Record<string, unknown> }[] } | undefined;
 const sendIntent = (msg: Record<string, unknown>) => {
   if (net) { net.send({ type: 'intent', msg }); return; }
   const g = (window as any).__game;
@@ -39,6 +42,7 @@ function setGameChrome() {
 }
 
 function render() {
+  if (replayMode) return; // replay viewer controls the board itself
   if (!view) { board.innerHTML = '<div class="waiting">连接中…</div>'; return; }
   setGameChrome();
   // show the room members' display names on the seat plates (the wasm view only knows P1/P2/P3…)
@@ -92,6 +96,7 @@ function reconnectAsSession() {
       if (st.type === 'error') { log('错误: ' + st.reason); return; }
       if (st.type === 'state' && st.seats) { view = st; render(); }
       if (st.type === 'room') { roomInfo = st as any; renderMembers(); }
+      if (st.type === 'replay') { for (const w of pendingReplayWaiters.slice()) { try { w(st); } catch { /* */ } } pendingReplayWaiters.length = 0; }
     },
     onError: (e) => log('错误: ' + JSON.stringify(e)),
     onClose: () => log('断开'),
@@ -192,10 +197,180 @@ function initFullscreen(): void {
   setUi();
 }
 
+
+// ====================================================================================================
+// SETTINGS MENU — reconnect, save/load replay (recording), copy room code, fullscreen, leave.
+// ====================================================================================================
+interface ReplayFile { kind: 'easy-engine-replay'; version: 1; game: string; seed: number; seats: number; names: (string | null)[]; log: { seat: number; msg: Record<string, unknown> }[]; savedAt: number }
+
+function replayFromLocal(): ReplayFile | undefined {
+  const params = new URLSearchParams(location.search);
+  const pack = params.get('pack');
+  if (!pack || !localHost) return undefined;
+  const log = localHost.getLog?.() ?? [];
+  return { kind: 'easy-engine-replay', version: 1, game: gameId, seed: Number(params.get('seed') || 1), seats: Number(params.get('seats') || 2), names: [], log, savedAt: Date.now() };
+}
+
+function downloadReplay(data: ReplayFile): void {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  a.href = url; a.download = `easy-engine-replay-${data.game}-${stamp}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function closeModal(): void { document.getElementById('settingsModal')?.remove(); }
+
+function openSettings(): void {
+  if (document.getElementById('settingsModal')) return;
+  const modal = document.createElement('div');
+  modal.id = 'settingsModal'; modal.className = 'settings-scrim';
+  const local = !!localHost;
+  const online = !local && !!net;
+  modal.innerHTML = `
+    <div class="settings-box" role="dialog" aria-modal="true" aria-label="设置">
+      <div class="settings-head">
+        <h2>设置</h2>
+        <button class="btn btn--icon btn--ghost" id="setClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="settings-actions">
+        ${online ? '<button class="btn btn--soft" id="setReconnect">重连服务器</button>' : ''}
+        ${local ? '<button class="btn btn--soft" id="setRestartLocal">重新开始</button>' : ''}
+        <button class="btn" id="setSaveReplay">保存录像</button>
+        <button class="btn" id="setLoadReplay">打开录像</button>
+        <button class="btn" id="setFullscreen">全屏（横屏）</button>
+        ${online ? '<button class="btn btn--ghost" id="setLeave">离开房间</button>' : ''}
+      </div>
+      <div class="settings-note" id="setNote">${local ? '本地房间：录像包含本局的所有落子。' : '联机房间：录像从服务器获取（game + seed + 全部操作），可在任意设备回放。'}</div>
+    </div>`;
+  modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+  document.body.appendChild(modal);
+  const note = (t: string) => { const n = document.getElementById('setNote'); if (n) n.textContent = t; };
+  (document.getElementById('setClose') as HTMLButtonElement).onclick = closeModal;
+  (document.getElementById('setFullscreen') as HTMLButtonElement).onclick = () => { closeModal(); (document.getElementById('fsBtn') as HTMLButtonElement)?.click(); };
+  const rec = document.getElementById('setReconnect') as HTMLButtonElement | null;
+  if (rec) rec.onclick = () => {
+    closeModal();
+    if (spectating) { log('正在重新连接（观战）…'); if (net) { try { net.close(); } catch { /* */ } } location.reload(); return; }
+    reconnectAsSession(); log('正在重新连接房间…');
+  };
+  const restart = document.getElementById('setRestartLocal') as HTMLButtonElement | null;
+  if (restart) restart.onclick = () => {
+    closeModal();
+    if (localHost?.replay) { localHost.replay([]); log('已重新开始'); }
+  };
+  const leave = document.getElementById('setLeave') as HTMLButtonElement | null;
+  if (leave) leave.onclick = () => { closeModal(); location.href = './shell.html'; };
+  (document.getElementById('setSaveReplay') as HTMLButtonElement).onclick = async () => {
+    try {
+      if (local) {
+        const data = replayFromLocal();
+        if (!data) throw new Error('没有本地对局');
+        downloadReplay(data); note(`已保存录像（${data.log.length} 步）`);
+      } else if (online) {
+        note('正在从服务器获取录像…');
+        const data = await requestServerReplay();
+        downloadReplay(data); note(`已保存录像（${data.log.length} 步）`);
+      }
+    } catch (e) { note('保存失败: ' + String(e)); }
+  };
+  (document.getElementById('setLoadReplay') as HTMLButtonElement).onclick = () => {
+    closeModal(); openReplayFile();
+  };
+  // also allow exporting/importing the server log even mid-replay
+}
+
+// ---- online replay fetch: ask the server for the room's replayable record ----
+function requestServerReplay(): Promise<ReplayFile> {
+  return new Promise((resolve, reject) => {
+    if (!net) { reject(new Error('未连接服务器')); return; }
+    // wait for the 'replay' control frame on the net client state callback
+    const onState = (st: { type?: string; ok?: boolean; game?: string; seed?: number; seats?: number; names?: string[]; log?: { seat: number; msg: Record<string, unknown> }[] }) => {
+      if (st.type === 'replay') {
+        resolve({ kind: 'easy-engine-replay', version: 1, game: String(st.game || gameId), seed: Number(st.seed || 1), seats: Number(st.seats || 2), names: (st.names || []) as (string | null)[], log: st.log || [], savedAt: Date.now() });
+      }
+    };
+    pendingReplayWaiters.push(onState);
+    net.send({ type: 'replay' });
+    setTimeout(() => { const i = pendingReplayWaiters.indexOf(onState); if (i >= 0) pendingReplayWaiters.splice(i, 1); reject(new Error('timeout')); }, 5000);
+  });
+}
+const pendingReplayWaiters: ((st: any) => void)[] = [];
+
+// ---- replay viewer: load a .json replay file, rebuild the game locally (wasm pack), step through it ----
+function openReplayFile(): void {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = () => { const f = inp.files?.[0]; if (f) void startReplayFile(f); };
+  inp.click();
+}
+
+async function startReplayFile(file: File): Promise<void> {
+  try {
+    const data = JSON.parse(await file.text()) as ReplayFile;
+    if (!data || data.kind !== 'easy-engine-replay' || !Array.isArray(data.log)) throw new Error('不是有效的录像文件');
+    await loadReplay(data);
+  } catch (e) { log('录像加载失败: ' + String(e)); }
+}
+
+/** Rebuild a replay locally with the game's wasm pack and show a step/file-save bar. */
+async function loadReplay(data: ReplayFile): Promise<void> {
+  // need the game's wasm pack URL (served next to the app)
+  const packUrl = new URL(`./packs/${data.game}.wasm`, location.href).href;
+  let bytes: ArrayBuffer;
+  try { const r = await fetch(packUrl); if (!r.ok) throw new Error('pack ' + r.status); bytes = await r.arrayBuffer(); } catch (e) { throw new Error('需要先下载该游戏的逻辑包: ' + String(e)); }
+  const imports = { env: { abort: () => { throw new Error('wasm abort'); } } };
+  const { instance } = await WebAssembly.instantiate(bytes, imports);
+  const ex = instance.exports as unknown as { memory: WebAssembly.Memory; alloc(n: number): number; create(seed: number, seats: number): number; intent(gid: number, seat: number, p: number): number; gview(gid: number, seat: number): number };
+  const enc = (s: string) => { const b = new TextEncoder().encode(s); const p = ex.alloc(4 + b.length); new DataView(ex.memory.buffer).setUint32(p, b.length, true); new Uint8Array(ex.memory.buffer, p + 4, b.length).set(b); return p; };
+  const gview = (seat: number) => { const rp = ex.gview(gid, seat); const len = new DataView(ex.memory.buffer).getUint32(rp, true); return JSON.parse(new TextDecoder().decode(new Uint8Array(ex.memory.buffer, rp + 4, len))) as GameView; };
+  let gid = ex.create(data.seed >>> 0, data.seats);
+  replayMode = true;
+  lastReplay = data;
+  gameId = data.game;
+  setGameChrome();
+  let step = 0; let seatView = 0;
+  const bar = document.createElement('div'); bar.id = 'replayBar'; bar.className = 'replay-bar';
+  document.body.appendChild(bar);
+  const refresh = () => {
+    const v = gview(seatView);
+    if (data.names?.length) v.seats = v.seats.map((s) => ({ ...s, name: (data.names[s.seat] || s.name) }));
+    view = v; render();
+    bar.innerHTML = `<b>录像</b><button class="btn btn--sm" id="rpPrev" ${step === 0 ? 'disabled' : ''}>◀ 上一步</button><span class="rp-n">${step}/${data.log.length}</span><button class="btn btn--sm" id="rpNext" ${step >= data.log.length ? 'disabled' : ''}>下一步 ▶</button><button class="btn btn--sm" id="rpPlay">播放</button><label class="muted">视角 <select id="rpSeat" class="sel">${data.seats && data.seats > 0 ? Array.from({ length: data.seats }, (_, i) => `<option value="${i}" ${i === seatView ? 'selected' : ''}>${(data.names?.[i] || `P${i + 1}`)}</option>`).join('') : ''}</select></label><button class="btn btn--sm btn--ghost" id="rpExit">退出录像</button>`;
+    (bar.querySelector('#rpPrev') as HTMLButtonElement).onclick = () => { if (step > 0) { step--; rebuild(); } };
+    (bar.querySelector('#rpNext') as HTMLButtonElement).onclick = () => { if (step < data.log.length) { step++; rebuild(); } };
+    (bar.querySelector('#rpSeat') as HTMLSelectElement).onchange = (e) => { seatView = Number((e.target as HTMLSelectElement).value); refresh(); };
+    (bar.querySelector('#rpExit') as HTMLButtonElement).onclick = () => { bar.remove(); replayMode = false; location.reload(); };
+    const playBtn = bar.querySelector('#rpPlay') as HTMLButtonElement;
+    let timer: number | undefined;
+    playBtn.onclick = () => {
+      if (timer) { clearInterval(timer); timer = undefined; playBtn.textContent = '播放'; return; }
+      playBtn.textContent = '暂停';
+      timer = window.setInterval(() => { if (step >= data.log.length) { clearInterval(timer); timer = undefined; playBtn.textContent = '播放'; return; } step++; rebuild(); }, 800);
+    };
+  };
+  const rebuild = () => {
+    gid = ex.create(data.seed >>> 0, data.seats);
+    for (let i = 0; i < step; i++) { const e = data.log[i]!; ex.intent(gid, e.seat, enc(JSON.stringify(e.msg))); }
+    refresh();
+  };
+  // hide the live board toolbar controls we don't need in replay
+  refresh();
+  log(`录像已加载：${data.game} · ${data.log.length} 步`);
+}
+
+function initSettings(): void {
+  const btn = document.getElementById('settingsBtn');
+  if (btn) btn.onclick = openSettings;
+}
+
 async function start() {
   registerPWA();
   initLogToggle();
   initFullscreen();
+  initSettings();
   const params = new URLSearchParams(location.search);
   const sessions = loadSessions();
   const pSess = params.get('session');
@@ -225,6 +400,7 @@ async function start() {
       onError: (e) => log('错误: ' + e),
       onClose: () => log('关闭'),
     });
+    localHost = host as unknown as typeof localHost;
     function refreshLocalRoom(): void {
       if (!isLocalRoom) return; // direct seat view: no local room panel
       roomInfo = {
@@ -236,6 +412,7 @@ async function start() {
     (window as any).__game = {
       get view() { return view; }, get local() { return true; }, get session() { return activeSession(); },
       get activeSeat() { return activeSeat; }, get joined() { return joined.slice(); }, get host() { return host; },
+      get replay() { return replayFromLocal(); }, openSettings, loadReplay,
       send: (m: any) => host.send(m), registerRenderer, draw,
       get localRoom() { return isLocalRoom; },
       joinSeat: (seat: number, name?: string) => { if (!isLocalRoom || seat < 0 || seat >= seats || joined[seat]) return false; joined[seat] = name || activeSession().name; refreshLocalRoom(); return true; },
@@ -257,11 +434,12 @@ async function start() {
       if (st.type === 'error') { log('错误: ' + st.reason); return; }
       if (st.type === 'state' && st.seats) { view = st; render(); }
       if (st.type === 'room') { roomInfo = st as any; renderMembers(); }
+      if (st.type === 'replay') { for (const w of pendingReplayWaiters.slice()) { try { w(st); } catch { /* */ } } pendingReplayWaiters.length = 0; }
     },
     onError: (e) => log('错误: ' + JSON.stringify(e)),
     onClose: () => log('断开'),
   }, undefined, { autoReconnect: true, jitter: 0.3 });
   net.connect();
-  (window as any).__game = { get view() { return view; }, get spectating() { return spectating; }, get session() { return activeSession(); }, send: (m: any) => net!.send(m), reconnectAsSession, registerRenderer, draw };
+  (window as any).__game = { get view() { return view; }, get spectating() { return spectating; }, get session() { return activeSession(); }, send: (m: any) => net!.send(m), reconnectAsSession, requestReplay: requestServerReplay, loadReplay, openSettings, get replay() { return lastReplay; }, registerRenderer, draw };
 }
 start();
