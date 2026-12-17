@@ -245,8 +245,16 @@ export function gview(gid: i32, seat: i32): usize {
   let out = '{"game":"hearthstone","title":"炉石传说","you":' + seat.toString() + ',"seats":[';
   for (let p = 0; p < 2; p++) {
     if (p) out += ',';
-    out += '{"seat":' + p.toString() + ',"name":"P' + (p + 1).toString() + '","alive":' + (heroHp(p) > 0 ? 'true' : 'false') + ',"status":["HP ' + heroHp(p).toString() + '","法力 ' + G_.manaCur[p].toString() + '/' + G_.manaMax[p].toString() + '"],"handCount":' + G_.hand[p].length.toString() + ',"hand":[],"zones":{"随从":[';
+    out += '{"seat":' + p.toString() + ',"name":"P' + (p + 1).toString() + '","alive":' + (heroHp(p) > 0 ? 'true' : 'false') + ',"status":["HP ' + heroHp(p).toString() + '","法力 ' + G_.manaCur[p].toString() + '/' + G_.manaMax[p].toString() + '"],"handCount":' + G_.hand[p].length.toString() + ',"hand":[';
+    if (p == seat) { for (let i = 0; i < G_.hand[p].length; i++) { if (i) out += ','; const c = card(G_.hand[p][i])!; out += '{"uid":' + c.id.toString() + ',"name":"' + c.name + '","kind":"' + c.kind + '","note":"' + c.cost.toString() + '费"}'; } }
+    out += '],"zones":{"随从":[';
     for (let i = 0; i < G_.board[p].length; i++) { if (i) out += ','; const c = card(G_.board[p][i])!; out += '{"uid":' + c.id.toString() + ',"name":"' + c.name + ' ' + c.atk.toString() + '/' + hpOf(c).toString() + '","note":"' + (c.apCur > 0 ? 'A' : 'z') + '"}'; }
+    out += '],"英雄":[{"uid":' + (9000000 - p).toString() + ',"name":"英雄","rank":"' + heroHp(p).toString() + '"}]';
+    out += ',"武器":[';
+    for (let i = 0; i < G_.weapon[p].length; i++) { if (i) out += ','; const w = card(G_.weapon[p][i])!; out += '{"uid":' + w.id.toString() + ',"name":"' + w.name + '","rank":"' + w.atk.toString() + '/' + w.duration.toString() + '"}'; }
+    out += '],"奥秘":[]';
+    out += ',"牌库":[';
+    const dk = G_.deck[p].length; for (let i = 0; i < (dk < 6 ? dk : 6); i++) { if (i) out += ','; out += '{"uid":' + (-200 - p * 10 - i).toString() + ',"name":"?","faceDown":true}'; }
     out += ']}}';
   }
   out += '],"table":[],"chips":["回合 ' + G_.turnNumber.toString() + '"],"turn":{"actor":' + G_.turnActive.toString() + ',"step":"main","round":' + G_.turnNumber.toString() + '},"prompt":';

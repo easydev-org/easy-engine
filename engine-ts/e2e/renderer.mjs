@@ -35,15 +35,18 @@ try {
     await page.waitForFunction(() => window.__game && window.__game.view && window.__game.local === true, null, { timeout: 8000 });
     // layout applied: seats-line (doudizhu layout), cards rendered as faces (0 cards in hand rendered as .card)
     const layout = await page.evaluate(() => ({
-      seatLayout: document.querySelector('.table-layout')?.className,
-      cardsInHand: document.querySelectorAll('.seat.you .hand .card').length,
-      hasCorners: document.querySelectorAll('.seat.you .hand .card .corner').length,
+      stage: !!document.querySelector('.table-stage'),
+      plates: document.querySelectorAll('.unit.plate').length,
+      cardsInHand: document.querySelectorAll('.unit.card.face[data-zone="hand"]').length,
+      tableCards: document.querySelectorAll('.unit.card.face[data-zone="table"]').length,
+      hasCorners: document.querySelectorAll('.unit.card.face[data-zone="hand"] .corner').length,
       prompt: document.querySelector('.prompt')?.textContent || '',
       buttons: [...document.querySelectorAll('.prompt button')].map((b) => b.textContent),
     }));
-    ok(/seats-line/.test(layout.seatLayout || ''), `doudizhu layout DSL applied (${layout.seatLayout})`);
+    ok(layout.stage && layout.plates === 3, `layout solver: stage + 3 seat plates (${layout.plates})`);
     ok(layout.cardsInHand === 17, `your 17 cards rendered as card faces (${layout.cardsInHand})`);
-    ok(layout.hasCorners === 17, `each card shows a rank corner (${layout.hasCorners})`);
+    ok(layout.tableCards === 3, `3 bottom table cards rendered (${layout.tableCards})`);
+    ok(layout.hasCorners === 17, `each hand card shows a rank corner (${layout.hasCorners})`);
     ok(layout.buttons.includes('3 分'), `bidding prompt actions rendered as buttons (${layout.buttons.join(',')})`);
     ok(errors.length === 0, `generic renderer: no console errors (${errors.length})`);
     // click "3 分" -> the bid is sent and the game enters the play phase, prompt changes to play/pass
@@ -53,8 +56,8 @@ try {
     ok(buttons2.includes('过'), `after bidding, play-phase actions rendered (${buttons2.join(',')})`);
     // select a card in hand + click 出牌 -> an intent is sent
     const before = await page.evaluate(() => window.__game.view.seats[0].handCount);
-    await page.evaluate(() => document.querySelector('.seat.you .hand .card').click());
-    const selected = await page.evaluate(() => document.querySelectorAll('.seat.you .hand .card.sel').length);
+    await page.evaluate(() => document.querySelector('.unit.card.face[data-zone="hand"]').click());
+    const selected = await page.evaluate(() => document.querySelectorAll('.unit.card.face[data-zone="hand"].sel').length);
     ok(selected === 1, `clicking a card selects it (${selected})`);
     await page.evaluate(() => [...document.querySelectorAll('.prompt button')].find((b) => b.textContent === '出牌').click());
     await page.waitForFunction((n) => window.__game.view.seats[0].handCount < n, before, { timeout: 5000 });
@@ -71,12 +74,12 @@ try {
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(`${base}/ts-games/games.html?pack=./packs/gofish.wasm&seat=0&seats=2`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__game && window.__game.view && window.__game.local === true, null, { timeout: 8000 });
-    const seatsTargetable = await page.$$eval('.seat', (els) => els.filter((e) => e.classList.contains('targetable')).length);
-    ok(seatsTargetable === 2, `seat targets are clickable for a target action (${seatsTargetable})`);
-    // pick a card (select) + click the other seat (target) + ask
-    await page.evaluate(() => { const c = document.querySelector('.seat.you .hand .card'); if (c) c.click(); });
-    await page.evaluate(() => { const s = document.querySelectorAll('.seat')[1]; s.click(); });
-    const targeted = await page.evaluate(() => document.querySelectorAll('.seat.targeted').length);
+    const seatsTargetable = await page.$$eval('.unit.plate', (els) => els.filter((e) => e.classList.contains('targetable')).length);
+    ok(seatsTargetable === 2, `seat plates are clickable for a target action (${seatsTargetable})`);
+    // pick a card (select) + click the other seat plate (target) + ask
+    await page.evaluate(() => { const c = document.querySelector('.unit.card.face[data-zone="hand"]'); if (c) c.click(); });
+    await page.evaluate(() => { const s = document.querySelectorAll('.unit.plate')[1]; s.click(); });
+    const targeted = await page.evaluate(() => document.querySelectorAll('.unit.plate.targeted').length);
     ok(targeted === 1, `clicking a seat marks it targeted (${targeted})`);
     await page.evaluate(() => [...document.querySelectorAll('.prompt button')].find((b) => b.textContent === '问牌')?.click());
     await page.waitForTimeout(400);
@@ -92,7 +95,7 @@ try {
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(`${base}/ts-games/games.html?pack=./packs/blackjack.wasm&seat=0&seats=1`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__game && window.__game.view && window.__game.local === true, null, { timeout: 8000 });
-    const genericBefore = await page.$$eval('.card', (e) => e.length);
+    const genericBefore = await page.$$eval('.unit', (e) => e.length);
     // register a custom renderer for blackjack that paints a marker screen
     await page.evaluate(() => window.__game.registerRenderer('blackjack', (root, view, send) => {
       root.innerHTML = '<div id="custom-bj">CUSTOM-BLACKJACK ' + view.game + '</div>';
@@ -107,7 +110,7 @@ try {
     const page2 = await browser.newPage();
     await page2.goto(`${base}/ts-games/games.html?pack=./packs/uno.wasm&seat=0&seats=2`, { waitUntil: 'networkidle' });
     await page2.waitForFunction(() => window.__game && window.__game.view && window.__game.local === true, null, { timeout: 8000 });
-    const usesGeneric = await page2.evaluate(() => !document.getElementById('custom-bj') && document.querySelectorAll('.card').length > 0);
+    const usesGeneric = await page2.evaluate(() => !document.getElementById('custom-bj') && document.querySelectorAll('.unit').length > 0);
     ok(usesGeneric, 'another game (uno) still uses the generic renderer (per-game registry)');
     ok(errors.length === 0, `custom renderer: no console errors (${errors.length})`);
     await page.close(); await page2.close();

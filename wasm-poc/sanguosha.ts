@@ -475,7 +475,9 @@ export function gview(gid: i32, seat: i32): usize {
     if (s) out += ',';
     out += '{"seat":' + s.toString() + ',"name":"' + identityName(G_.identity[s]) + (s + 1).toString() + '","alive":' + (heroAlive[s] && hpOf(s) > 0 ? 'true' : 'false') + ',"status":["' + hpOf(s).toString() + '/' + G_.maxHp[s].toString() + '","' + identityName(G_.identity[s]) + '"],"handCount":' + G_.hand[s].length.toString() + ',"hand":[';
     if (s == seat) { for (let i = 0; i < G_.hand[s].length; i++) { const c = cardIdx(G_.hand[s][i])!; if (i) out += ','; out += '{"uid":' + c.id.toString() + ',"name":"' + c.key + '","kind":"' + c.kind + '","suit":"' + c.suit + '","rank":"' + c.rank.toString() + '"}'; } }
-    out += ']}';
+    out += '],"zones":{"装备":[';
+    for (let i = 0; i < G_.equip[s].length; i++) { if (i) out += ','; const e = cardIdx(G_.equip[s][i])!; out += '{"uid":' + e.id.toString() + ',"name":"' + e.key + '"}'; }
+    out += '],"英雄":[{"uid":' + (9000000 - s).toString() + ',"name":"' + identityName(G_.identity[s]) + '","rank":"' + hpOf(s).toString() + '/' + G_.maxHp[s].toString() + '"}]}}';
   }
   out += '],"table":[],"chips":["回合 ' + G_.turnNumber.toString() + '","阶段 ' + G_.phase + '"],"turn":{"actor":' + G_.turnActive.toString() + ',"step":"' + G_.phase + '","round":' + G_.turnNumber.toString() + '},"prompt":';
   out += G_.promptPlayer >= 0 ? '{"yours":' + (G_.promptPlayer == seat ? 'true' : 'false') + ',"text":"' + G_.promptReason + '","actions":[]}' : 'null';

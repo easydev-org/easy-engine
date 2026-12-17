@@ -110,16 +110,26 @@ function resolve(): void {
 }
 
 // generic GameView (what the shared UI renders) — same shape as TS GameModule.view()
+function rankLabel(r: i32): string { if (r == 1) return 'A'; if (r == 11) return 'J'; if (r == 12) return 'Q'; if (r == 13) return 'K'; return r.toString(); }
 export function gview(gid: i32, seat: i32): usize {
   const b = G_;
   let out = '{"game":"blackjack","title":"21点","you":' + seat.toString() + ',"seats":[';
   for (let i = 0; i < b.hands.length; i++) {
     if (i) out += ',';
     const h = b.hands[i];
-    const st = '"chips ' + b.chips[i].toString() + '"';
-    out += '{"seat":' + i.toString() + ',"name":"P' + (i + 1).toString() + '","alive":true,"status":[' + st + '],"handCount":' + h.cards.length.toString() + ',"hand":[]}';
+    const st = '"chips ' + b.chips[i].toString() + '","点数 ' + bjValue(h.cards).toString() + '"';
+    out += '{"seat":' + i.toString() + ',"name":"P' + (i + 1).toString() + '","alive":true,"status":[' + st + '],"handCount":' + h.cards.length.toString() + ',"hand":[';
+    if (i == seat) { for (let k = 0; k < h.cards.length; k++) { if (k) out += ','; const r = h.cards[k]; out += '{"uid":' + k.toString() + ',"name":"' + rankLabel(r) + '","rank":"' + rankLabel(r) + '"}'; } }
+    out += ']}';
   }
-  out += '],"table":[],"chips":["phase ' + b.phase.toString() + '","dealer ' + bjValue(b.dealer).toString() + '"],';
+  out += '],"table":[';
+  const reveal = b.phase >= 1;
+  for (let k = 0; k < b.dealer.length; k++) {
+    if (k) out += ',';
+    if (k == 1 && !reveal) out += '{"uid":' + (100 + k).toString() + ',"name":"?","faceDown":true}';
+    else out += '{"uid":' + (100 + k).toString() + ',"name":"' + rankLabel(b.dealer[k]) + '","rank":"' + rankLabel(b.dealer[k]) + '"}';
+  }
+  out += '],"chips":["phase ' + b.phase.toString() + '","dealer ' + bjValue(b.dealer).toString() + '"],';
   out += '"turn":{"actor":' + (b.phase == 0 ? b.active.toString() : 'null') + ',"step":"' + (b.phase == 0 ? "play" : b.phase == 1 ? "dealer" : "done") + '","round":1},';
   if (b.phase == 0) out += '"prompt":{"yours":true,"text":"hit/stand/double","actions":[{"type":"hit","label":"hit"},{"type":"stand","label":"stand"},{"type":"double","label":"double"}]},';
   else out += '"prompt":null,';

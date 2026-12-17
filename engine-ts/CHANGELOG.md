@@ -73,6 +73,27 @@ Rules:
   hand, seat target picking for gofish, custom renderer takeover + fallback per game); parity harnesses
   register TS games via register-all (not the wasm-only server). Engine 255 pass; build.sh 17 PASS.
 
+## [Unreleased]
+
+### Added — layout solver (region tree DSL) + per-game table layouts
+- `src/layout.ts`: a pure layout SOLVER — `TableLayout` = a tree of rectangular REGIONS (normalized 0..1,
+  nested/scaled), each with `source` (table / seat zone / allSeats flatten / seat info), `layout`
+  (row/grid/fan/stack/free x-y-z/ring + sortBy fields), `item` (shape card/rect/roundRect/circle/capsule/
+  polygon/plate, size, faceDown, rotateField, zField) and `z` (paint order). `solveTable(view, layout)`
+  returns positioned draw items (pure, unit-tested). `free` places by data x/y fields (2D) and zField;
+  `sortBy` orders by a data field (e.g. pos); region/`item` z and nested z inherited.
+- `GAME_TABLE_LAYOUTS`: explicit region trees for the 10 games (hearthstone has enemy/my hero, hand, board,
+  weapon, secret, deck regions with z; doudizhu line seats + bottom + fan hand; autochess grid board by pos
+  + shop; etc.). `tableLayoutFor(id)` resolves the tree, falling back to `tableLayoutFromSimple`.
+- renderer.ts now consumes the solver: draws the solved items as absolutely-positioned units in a scaled
+  design box (shapes, face/back, rotation, z, selection/target, plate seat targets); prompt bar unchanged.
+- games.html CSS for the scaled stage + unit shapes.
+- wasm gview: blackjack now returns its hand + dealer cards (hidden hole card as a back) + a rank label;
+  hearthstone adds zones 英雄/武器/奥秘/牌库 + own hand; sanguosha adds zones 装备/英雄.
+- tests: layout.test (nested rects, sortBy, z order, free x/y/z, shapes/faceDown/plate, all 10 games solve);
+  e2e/renderer updated to the solver DOM; e2e/screenshots captures all 10 games -> docs/screenshots/*.png.
+  Engine 261 pass; build.sh 17 PASS; smoke + renderer e2e PASS.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

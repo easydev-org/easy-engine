@@ -9,6 +9,7 @@
     "FRAME_VALUE",
     "FRAME_VIEW",
     "GAME_LAYOUTS",
+    "GAME_TABLE_LAYOUTS",
     "LIGHT_THEME",
     "NetClient",
     "PgRoomStore",
@@ -40,6 +41,9 @@
     "qrMatrix",
     "qrToSVG",
     "roomDb",
-    "serializeTheme"
+    "serializeTheme",
+    "solveTable",
+    "tableLayoutFor",
+    "tableLayoutFromSimple"
   ]
 }
