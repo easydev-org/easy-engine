@@ -42,3 +42,6 @@ node holdem-round-parity.mjs holdem.wasm
 echo "[P1] 狼人杀 Werewolf FULL ROUND as .wasm — whole-game parity vs TS"
 "$ASC" werewolf.ts -o werewolf.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node werewolf-round-parity.mjs werewolf.wasm
+echo "[P1] 自走棋 Auto-battler FULL ROUND as .wasm — whole-game parity vs TS"
+"$ASC" autochess.ts -o autochess.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node autochess-round-parity.mjs autochess.wasm
