@@ -27,6 +27,7 @@ import '../cardengine/games/doudizhu.js';
 import '../cardengine/games/gofish.js';
 import type { GameState, PlayerId } from '../cardengine/core.js';
 import { encodeView, decodeIntent, frameKind, FRAME_INTENT } from '../net-codec.js';
+import { RateLimiter, AuditLog } from '../hardening.js';
 
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
 
@@ -40,6 +41,7 @@ interface Room {
   seq: number;
   lastActive: number;
   maxSeats: number;
+  audit: AuditLog;
 }
 const rooms = new Map<string, Room>();
 // sockets that negotiated binary frames (client sends {type:'binary'} at join)
@@ -69,6 +71,9 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096) {
 
   wss.on('connection', (sock) => {
     let room: Room | undefined; let seat = 0; let spectating = false;
+    // P4: per-connection intent rate limit (token bucket). Configurable; tests can disable with RATE_LIMIT=0.
+    const rlEnabled = process.env.RATE_LIMIT !== '0';
+    const limiter = new RateLimiter(Number(process.env.RATE_BURST) || 20, Number(process.env.RATE_PER_SEC) || 10);
     (sock as unknown as { isAlive?: boolean }).isAlive = true;
     sock.on('pong', () => { (sock as unknown as { isAlive?: boolean }).isAlive = true; });
 
@@ -91,7 +96,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096) {
           const mod = getGame(gameId);
           if (!mod) { sock.send(JSON.stringify({ type: 'error', reason: `unknown game ${gameId}` })); return; }
           const wantSeats = Math.max(mod.minSeats, Math.min(mod.maxSeats, Number(msg.seats) || mod.maxSeats));
-          r = { name, game: mod, g: mod.create((Number(msg.seed) || 1) >>> 0, wantSeats), seats: new Array(wantSeats).fill(undefined), tokens: new Array(wantSeats).fill(undefined), tokenUntil: new Array(wantSeats).fill(0), reserved: new Array(wantSeats).fill(undefined), spectators: new Set(), seq: 0, lastActive: Date.now(), maxSeats: wantSeats };
+          r = { name, game: mod, g: mod.create((Number(msg.seed) || 1) >>> 0, wantSeats), seats: new Array(wantSeats).fill(undefined), tokens: new Array(wantSeats).fill(undefined), tokenUntil: new Array(wantSeats).fill(0), reserved: new Array(wantSeats).fill(undefined), spectators: new Set(), seq: 0, lastActive: Date.now(), maxSeats: wantSeats, audit: new AuditLog(Number(process.env.AUDIT_CAP) || 10000) };
           rooms.set(name, r);
         }
         if (msg.type === 'spectate') { spectating = true; room = r; r.spectators.add(sock); sock.send(JSON.stringify({ type: 'joined', room: name, spectator: true, game: r.game.id })); send(sock, frameFor(r, null, sock)); return; }
@@ -110,9 +115,23 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096) {
       if (spectating) { sock.send(JSON.stringify({ type: 'error', reason: 'spectators cannot act' })); return; }
       if (msg.type === 'restart') { room.g = room.game.create((Date.now() >>> 0), room.maxSeats); room.seq++; broadcast(room); return; }
       if (msg.type === 'intent') {
+        if (rlEnabled && !limiter.take()) {
+          room.audit.record({ seq: room.seq, room: room.name, seat, game: room.game.id, msg: (msg.msg ?? {}) as Record<string, unknown>, ok: false, reason: 'rate limited' });
+          sock.send(JSON.stringify({ type: 'error', reason: 'rate limited' }));
+          return;
+        }
         const err = room.game.intent(room.g, (msg.msg ?? {}) as Record<string, unknown>, seat);
+        room.audit.record({ seq: room.seq, room: room.name, seat, game: room.game.id, msg: (msg.msg ?? {}) as Record<string, unknown>, ok: !err, ...(err ? { reason: err } : {}) });
         if (err) sock.send(JSON.stringify({ type: 'error', reason: err }));
         else { room.seq++; room.lastActive = Date.now(); broadcast(room); }
+        return;
+      }
+      if (msg.type === 'audit') {
+        // ops endpoint: return the room's audit summary (rejection counts etc.) — guarded by AUDIT_TOKEN if set
+        const tok = process.env.AUDIT_TOKEN;
+        if (tok && msg.token !== tok) { sock.send(JSON.stringify({ type: 'error', reason: 'forbidden' })); return; }
+        if (!room) { sock.send(JSON.stringify({ type: 'error', reason: 'join first' })); return; }
+        sock.send(JSON.stringify({ type: 'audit', size: room.audit.size(), rejections: room.audit.rejections().length, rate: room.audit.rejectionRate() }));
         return;
       }
       sock.send(JSON.stringify({ type: 'error', reason: 'unknown message' }));
