@@ -42,12 +42,17 @@ instance (the `verify` message; same idea as `verifyReplay`).
 ### Horizontal scaling (P5)
 
 A room's authoritative state is a small **replayable record** `{game, seed, seats, seq, intentLog, tokens,
-reserved}` stored in **one SQL DB model** (`room-store.ts`: `SqliteRoomStore` over Node's built-in
-`node:sqlite`, zero native deps): `:memory:` for tests/single process, a file path for persistence and
-multi-process sharing (WAL + busy_timeout), or any SQL DB behind the same tiny `RoomStore` interface for
-multi-host. Any node can rebuild the live wasm game from that record: `create(seed, seats)` then replay the
-accepted intents (the same determinism `verify` proves), so nodes are interchangeable. Writes are saved
-BEFORE the new state is broadcast, so a client that saw an update implies it is already durable.
+reserved}` stored in **one SQL DB model** behind the `RoomStore` interface (`room-store.ts`):
+
+- `SqliteRoomStore` — Node's built-in `node:sqlite`, zero native deps: `:memory:` (tests/single process) or a
+  file path (persistence, multi-process sharing; WAL + busy_timeout).
+- `PgRoomStore` — PostgreSQL via `pg` (a cluster shared by all nodes). `roomDb('postgres://…')` selects it.
+
+Both implement identical semantics (two tables `rooms`/`leases`, upsert save, atomic lease claim with
+expiry). No ORM: the schema is two tables and a few parameterised SQL statements. Any node can rebuild the
+live wasm game from the record: `create(seed, seats)` + replay the accepted intents (the determinism `verify`
+proves), so nodes are interchangeable. Writes are saved BEFORE the new state is broadcast, so a client that
+saw an update implies it is already durable. wasm never talks to the DB (the store runs in the Node server).
 
 - **Ownership = a lease** (`nodeId` + ttl). A second node cannot mutate a room another node holds; a dead
   node's lease expires and another node can take the room over (rebuild + continue, tokens intact).
@@ -55,7 +60,7 @@ BEFORE the new state is broadcast, so a client that saw an update implies it is 
   the store after `ROOM_EXPIRE_MS` (no unbounded room/memory leak).
 - `routeRoom(name, nodes)` is a stateless consistent-hash helper for a gateway to pick a node per room.
 - `GET /health` reports `{ok, node, rooms}`.
-- Env: `ROOM_DB` (`:memory:` default, or a file path), `NODE_ID`, `ROOM_TTL_MS`, `ROOM_EXPIRE_MS`, `LEASE_TTL_MS`.
+- Env: `ROOM_DB` (`:memory:` default, a file path, or `postgres://…`), `NODE_ID`, `ROOM_TTL_MS`, `ROOM_EXPIRE_MS`, `LEASE_TTL_MS`.
 
 ## 4. Client (`games-ui.ts`, `app-shell.ts`, `theme.ts`, `qr.ts`, `lan-discovery.ts`)
 
@@ -74,4 +79,4 @@ shared `build.sh` compiles every game, runs a parity harness against the real TS
 
 ## 6. CI (`.github/workflows/build.yml`)
 
-typecheck → build → unit tests (250) → Playwright e2e (app shell, multiplayer server, `.wasm` packs).
+typecheck → build → unit tests (255) → Playwright e2e (app shell, multiplayer server, `.wasm` packs).

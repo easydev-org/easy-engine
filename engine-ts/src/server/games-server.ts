@@ -275,7 +275,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
   const ready = packsLoaded.then(() => new Promise<void>((resolve) => {
     server.listen(port, '0.0.0.0', () => { console.log('games server on :' + (server.address() as { port: number }).port); resolve(); });
   }));
-  const close = () => { clearInterval(hb); clearInterval(ttl); wss.clients.forEach((c) => { try { c.terminate(); } catch { /* */ } }); server.close(); };
+  const close = () => { clearInterval(hb); clearInterval(ttl); wss.clients.forEach((c) => { try { c.terminate(); } catch { /* */ } }); server.close(); try { void store.close?.(); } catch { /* */ } };
   return { server, wss, rooms, store, nodeId, ready, close };
 }
 

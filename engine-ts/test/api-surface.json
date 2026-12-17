@@ -10,6 +10,7 @@
     "FRAME_VIEW",
     "LIGHT_THEME",
     "NetClient",
+    "PgRoomStore",
     "RateLimiter",
     "SqliteRoomStore",
     "applyTheme",
