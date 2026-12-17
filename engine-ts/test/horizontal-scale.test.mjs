@@ -13,7 +13,7 @@ process.env.GAMES_PACK_DIR = PACKS;
 process.env.RATE_LIMIT = '0';
 await registerWasmPacks(PACKS);
 
-const waitFor = async (fn, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 30)); } return false; };
+const waitFor = async (fn, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 30)); } return false; };
 const dir = () => mkdtempSync(path.join(tmpdir(), 'rooms-'));
 const dbPath = () => path.join(dir(), 'rooms.db');
 

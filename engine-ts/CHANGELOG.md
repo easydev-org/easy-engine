@@ -40,11 +40,12 @@ Rules:
 ## [Unreleased]
 
 ### Added — horizontal scaling (P5)
-- `src/room-store.ts`: a room is a replayable record `{game,seed,seats,seq,intentLog,tokens,reserved}` in
-  ONE storage model — SQL behind `RoomStore`: `SqliteRoomStore` (Node's built-in `node:sqlite`: `:memory:` or
-  a file path) or `PgRoomStore` (PostgreSQL via `pg`; a cluster shared by all nodes). `roomDb(location)` picks
-  by DSN (`:memory:` / path / `postgres://…`). No ORM — two tables + a few parameterised statements. Any node
-  rebuilds a room with `create(seed, seats)` + replay.
+- `src/room-store.ts`: a room is a replayable record stored in a **normalised** schema — `rooms` (metadata /
+  version / TTL), `leases` (ownership), `seats` (token + reservation per seat), `events` (append-only accepted
+  intents; `msg` JSON is the only free-form column). ONE **Drizzle ORM** layer (`drizzle-orm/sqlite-proxy`
+  for `SqliteRoomStore` over `node:sqlite`, `drizzle-orm/pg-proxy` for `PgRoomStore` over `pg`) implements
+  the same shared queries for both dialects; only the column types differ. `roomDb(location)` picks by DSN
+  (`:memory:` / path / `postgres://…`). Any node rebuilds a room with `create(seed, seats)` + replay events.
 - `games-server`: room leases (one owner at a time, expiry for takeover), cross-node takeover on join,
   TTL reaping of idle rooms and expired records (no leak), `verify` message (server-side replay check),
   `GET /health`, `routeRoom(name, nodes)` consistent-hash helper, env `ROOM_DB` (`:memory:` or a file path) /

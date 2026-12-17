@@ -44,15 +44,26 @@ instance (the `verify` message; same idea as `verifyReplay`).
 A room's authoritative state is a small **replayable record** `{game, seed, seats, seq, intentLog, tokens,
 reserved}` stored in **one SQL DB model** behind the `RoomStore` interface (`room-store.ts`):
 
-- `SqliteRoomStore` — Node's built-in `node:sqlite`, zero native deps: `:memory:` (tests/single process) or a
-  file path (persistence, multi-process sharing; WAL + busy_timeout).
-- `PgRoomStore` — PostgreSQL via `pg` (a cluster shared by all nodes). `roomDb('postgres://…')` selects it.
+The data model is **normalised** — JSON only where it is genuinely free-form (the per-intent payload):
 
-Both implement identical semantics (two tables `rooms`/`leases`, upsert save, atomic lease claim with
-expiry). No ORM: the schema is two tables and a few parameterised SQL statements. Any node can rebuild the
-live wasm game from the record: `create(seed, seats)` + replay the accepted intents (the determinism `verify`
-proves), so nodes are interchangeable. Writes are saved BEFORE the new state is broadcast, so a client that
-saw an update implies it is already durable. wasm never talks to the DB (the store runs in the Node server).
+| table | columns | role |
+|---|---|---|
+| `rooms` | name PK, game, seed, seats, seq, last_active, created_at, state_digest | room metadata / version / TTL |
+| `leases` | name PK, node_id, until | ownership + expiry (atomic takeover) |
+| `seats` | room_name, seat, token, reserved_until, PK(room_name,seat) | per-seat credentials / reconnect |
+| `events` | room_name, ord, seat, msg JSON, PK(room_name,ord) | append-only accepted intents (`msg` is game-defined) |
+
+Both stores are built on **Drizzle ORM** — one shared set of queries (select / insert / upsert / conditional
+update) for both dialects; only the column types differ per dialect:
+
+- `SqliteRoomStore` — Node's built-in `node:sqlite` (via `drizzle-orm/sqlite-proxy`): `:memory:` or a file
+  path (WAL + busy_timeout).
+- `PgRoomStore` — PostgreSQL via `pg` (via `drizzle-orm/pg-proxy`; a cluster shared by all nodes).
+- `roomDb('postgres://…')` selects Postgres; anything else is SQLite.
+
+Recovery is the same on either DB: `create(seed, seats)` + replay `events` in `ord` order (the determinism
+`verify` proves). Writes are saved BEFORE the new state is broadcast, so a client that saw an update implies
+it is already durable. wasm never talks to the DB (the store runs in the Node server).
 
 - **Ownership = a lease** (`nodeId` + ttl). A second node cannot mutate a room another node holds; a dead
   node's lease expires and another node can take the room over (rebuild + continue, tokens intact).
