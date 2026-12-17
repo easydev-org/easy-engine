@@ -29,3 +29,6 @@ node loveletter-parity.mjs loveletter.wasm
 echo "[P1] 斗地主 hand engine (classify) as .wasm — 4000-hand fuzz parity"
 "$ASC" doudizhu-hand.ts -o doudizhu-hand.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node doudizhu-hand-parity.mjs doudizhu-hand.wasm
+echo "[P1] Texas Hold'em evalHand as .wasm — 4000-hand fuzz parity"
+"$ASC" poker-eval.ts -o poker-eval.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node poker-eval-parity.mjs poker-eval.wasm
