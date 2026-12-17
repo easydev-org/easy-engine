@@ -194,7 +194,19 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
         lx = (1 - total) / 2 + i * (lw + gap * lw); ly = (1 - lh) / 2;
       }
       // absolute (scaled into the region rect)
-      const x = rAbs.x + lx * rAbs.w, y = rAbs.y + ly * rAbs.h, w = lw * rAbs.w, h = lh * rAbs.h;
+      let x = rAbs.x + lx * rAbs.w, y = rAbs.y + ly * rAbs.h, w = lw * rAbs.w, h = lh * rAbs.h;
+      // Keep cards from distorting: in design pixels a card is ~0.70 aspect (w/h). Fit the longer side
+      // and keep the centre, so a card is never stretched into a tall/squat rectangle by its region.
+      if (shape === 'card') {
+        const dw = design?.w ?? 1600, dh = design?.h ?? 900;
+        const pxW = w * dw, pxH = h * dh; const target = 0.70;
+        let nW = pxW, nH = pxH;
+        if (pxH > 0) nW = pxH * target;
+        if (nW > pxW) { nW = pxW; nH = pxW / target; }
+        if (nH > pxH) { nH = pxH; nW = pxH * target; }
+        const cx = x + w / 2, cy = y + h / 2;
+        w = nW / dw; h = nH / dh; x = cx - w / 2; y = cy - h / 2;
+      }
       // z: region z + index, plus optional data zField (layout or item style)
       const zf = lay?.zField ?? style?.zField;
       const z = regionZ + i * 0.001 + (zf ? num(c[zf]) : 0);

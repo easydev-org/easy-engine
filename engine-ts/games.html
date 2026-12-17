@@ -49,6 +49,11 @@ aside{flex:0 0 240px}#log{font-size:12px;color:var(--muted);border:1px solid var
 .unit.card.with-art{background-size:100% 100%;background-repeat:no-repeat;background-position:center;background-color:#fff;border-color:#cbbfa8;padding:0}
 .unit.card.with-art .note{position:absolute;bottom:1px;left:0;right:0;text-align:center;font-size:9px;color:#222;background:rgba(255,255,255,.75);border-radius:4px;padding:0 2px}
 .unit.card.back{background-image:url('./cards/back.png');background-size:100% 100%;background-repeat:no-repeat;background-color:transparent;border-color:#cbbfa8}
+
+.target-arrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:99999}
+.hover-menu{position:absolute;display:flex;gap:6px;z-index:100000;background:var(--panel);border:1px solid var(--accent);border-radius:8px;padding:4px;flex-direction:column}
+.hover-menu.hidden,.target-arrow.hidden{display:none}
+.prompt button.active{outline:2px solid var(--warn);outline-offset:1px}
 </style></head>
 <body>
 <header><h1>10 卡牌游戏 · 联机</h1><span id="hud">连接中…</span></header>

@@ -66,9 +66,9 @@ function suitColor(suit?: string): string {
 }
 
 /** Per-root UI state (selection/target) that survives re-renders. */
-interface UiState { selected: Set<number>; target: number | null }
+interface UiState { selected: Set<number>; target: number | null; hover: number | null; activeAction: string | null }
 const uiState = new WeakMap<HTMLElement, UiState>();
-function stateOf(root: HTMLElement): UiState { let s = uiState.get(root); if (!s) { s = { selected: new Set(), target: null }; uiState.set(root, s); } return s; }
+function stateOf(root: HTMLElement): UiState { let s = uiState.get(root); if (!s) { s = { selected: new Set(), target: null, hover: null, activeAction: null }; uiState.set(root, s); } return s; }
 
 /** Draw the solved items into `root` as a scaled design box. */
 export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Record<string, unknown>) => void): void {
@@ -161,6 +161,31 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
   }
   root.appendChild(stage);
 
+  // ---- Hearthstone-style interaction: hover a card -> action buttons appear; pick an action ->
+  //      a red dashed arrow follows the pointer to pick a target; click target to fire. ----
+  const hoverMenu = document.createElement('div'); hoverMenu.className = 'hover-menu hidden'; root.appendChild(hoverMenu);
+  const arrowSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  arrowSvg.setAttribute('class', 'target-arrow hidden'); arrowSvg.setAttribute('viewBox', '0 0 100 100'); arrowSvg.setAttribute('preserveAspectRatio', 'none');
+  const arrowLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  arrowLine.setAttribute('x1', '0'); arrowLine.setAttribute('y1', '0'); arrowLine.setAttribute('x2', '100'); arrowLine.setAttribute('y2', '100');
+  arrowLine.setAttribute('stroke', '#e5484d'); arrowLine.setAttribute('stroke-width', '1.2'); arrowLine.setAttribute('stroke-dasharray', '3 2'); arrowLine.setAttribute('vector-effect', 'non-scaling-stroke');
+  const arrowHead = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); arrowHead.setAttribute('r', '0'); arrowHead.setAttribute('fill', '#e5484d');
+  arrowSvg.appendChild(arrowLine); arrowSvg.appendChild(arrowHead);
+  stage.appendChild(arrowSvg);
+
+  const activeA = st.activeAction ? actions.find((a) => a.type === st.activeAction) as ActionView | undefined : undefined;
+  const stageRect = () => stage.getBoundingClientRect();
+  const toStagePct = (clientX: number, clientY: number) => { const r = stageRect(); return { x: ((clientX - r.left) / r.width) * 100, y: ((clientY - r.top) / r.height) * 100 }; };
+
+  const showArrow = (fromX: number, fromY: number, toX: number, toY: number) => {
+    const a = toStagePct(fromX, fromY), b = toStagePct(toX, toY);
+    arrowLine.setAttribute('x1', String(a.x)); arrowLine.setAttribute('y1', String(a.y));
+    arrowLine.setAttribute('x2', String(b.x)); arrowLine.setAttribute('y2', String(b.y));
+    arrowHead.setAttribute('cx', String(b.x)); arrowHead.setAttribute('cy', String(b.y)); arrowHead.setAttribute('r', '0.8');
+    arrowSvg.classList.remove('hidden');
+  };
+  const hideArrow = () => arrowSvg.classList.add('hidden');
+
   // seat target picking: clicking a seat plate selects that seat as the target
   if (targetAction?.target?.kind === 'player' || targetAction?.target?.kind === 'seat-or-card') {
     stage.querySelectorAll<HTMLElement>('.unit.plate[data-seat]').forEach((el) => {
@@ -179,20 +204,93 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     if (view.prompt.yours) {
       for (const a of actions) {
         const b = document.createElement('button'); b.textContent = a.label;
+        if (st.activeAction === a.type) b.classList.add('active');
         b.onclick = () => {
+          const wantsTarget = !!(a as ActionView).target || !!(a as { needsTarget?: boolean }).needsTarget;
+          const sel = (a as ActionView).select;
+          if (wantsTarget) {
+            // target-picking mode: the red dashed arrow follows the pointer; clicking a target fires it
+            if (!sel || st.selected.size > 0) { st.activeAction = st.activeAction === a.type ? null : a.type; renderGeneric(root, view, send); return; }
+            st.activeAction = a.type; renderGeneric(root, view, send); return;
+          }
+          // plain action or select-only: fire directly with the current selection
           const msg: Record<string, unknown> = { type: a.type, ...(((a as ActionView).payload) ?? {}) };
-          if ((a as ActionView).select) msg.uids = [...st.selected];
-          if ((a as ActionView).target) { if (st.target !== null) msg.target = st.target; }
-          else if ((a as { needsTarget?: boolean }).needsTarget && st.target !== null) msg.target = st.target;
-          send(msg);
-          st.selected.clear(); st.target = null;
+          if (sel) msg.uids = [...st.selected];
+          send(msg); st.selected.clear(); st.target = null; st.activeAction = null;
         };
         p.appendChild(b);
       }
     }
     root.appendChild(p);
   }
+  // active action: hover a card -> show that action's buttons; pick target with a dashed arrow
+  const promptBar = root.querySelector('.prompt') as HTMLElement | null;
+  // Hover menu: when a card is hovered and there are actions that need that card, show them near the card.
+  if (st.hover !== null) {
+    const hc = stage.querySelector(`.unit[data-uid="${st.hover}"]`) as HTMLElement | null;
+    if (hc && st.activeAction === null) {
+      const rct = stageRect(), cr = hc.getBoundingClientRect();
+      const needed = actions.filter((a) => (a as ActionView).select && !(a as ActionView).target);
+      if (needed.length) {
+        hoverMenu.classList.remove('hidden');
+        hoverMenu.innerHTML = '';
+        for (const a of needed) {
+          const b = document.createElement('button'); b.textContent = a.label;
+          b.onclick = (ev) => { ev.stopPropagation(); fire(a, st.hover!); };
+          hoverMenu.appendChild(b);
+        }
+        hoverMenu.style.left = `${Math.min(Math.max(0, cr.left - rct.left), rct.width - 120)}px`;
+        hoverMenu.style.top = `${Math.max(0, cr.top - rct.top - 40)}px`;
+      }
+    }
+  }
+  function fire(a: ActionView | { type: string; label: string; needsTarget?: boolean }, uid?: number): void {
+    const msg: Record<string, unknown> = { type: a.type, ...(((a as ActionView).payload) ?? {}) };
+    if ((a as ActionView).select) { if (uid !== undefined) { st.selected.clear(); st.selected.add(uid); } msg.uids = [...st.selected]; }
+    if ((a as ActionView).target) { if (st.target !== null) msg.target = st.target; }
+    else if ((a as { needsTarget?: boolean }).needsTarget && st.target !== null) msg.target = st.target;
+    send(msg); st.selected.clear(); st.target = null; st.activeAction = null; st.hover = null; hideArrow();
+  }
+  // When a "select + target" action is active (e.g. play a card at a target), the card hover shows the action.
+  stage.querySelectorAll<HTMLElement>('.unit.card.face, .unit.card.back, .unit.shape-circle').forEach((el) => {
+    const uid = Number(el.dataset.uid);
+    el.addEventListener('mouseenter', () => { if (st.activeAction === null) return; st.hover = uid; renderGeneric(root, view, send); });
+    el.addEventListener('mouseleave', () => { if (st.hover === uid) { st.hover = null; renderGeneric(root, view, send); } });
+  });
+
+  // If an action with a target is active: arrows follow pointer and clicking a valid target fires the action.
+  if (activeA && (activeA.target || (activeA as { needsTarget?: boolean }).needsTarget)) {
+    const from = activeA.select && st.selected.size ? (stage.querySelector(`.unit.card.sel`) as HTMLElement | null) : null;
+    const startRect = from ? from.getBoundingClientRect() : stageRect();
+    const fromX = from ? startRect.left + startRect.width / 2 : startRect.left + startRect.width / 2;
+    const fromY = from ? startRect.top + startRect.height / 2 : startRect.top + startRect.height / 2;
+    const onMove = (ev: PointerEvent) => showArrow(fromX, fromY, ev.clientX, ev.clientY);
+    const onLeave = () => hideArrow();
+    stage.addEventListener('pointermove', onMove);
+    stage.addEventListener('pointerleave', onLeave);
+    root.querySelectorAll<HTMLElement>('.unit.plate[data-seat], .unit.card, .unit.shape-circle').forEach((el) => {
+      const isPlate = el.classList.contains('plate');
+      const seat = isPlate ? Number(el.dataset.seat) : -1;
+      const cardUid = isPlate ? -1 : Number(el.dataset.uid);
+      // valid target depends on the action's kind
+      const wantPlayer = activeA.target?.kind === 'player';
+      const wantCard = activeA.target?.kind === 'card';
+      if ((wantPlayer && !isPlate) || (wantCard && isPlate)) return;
+      el.classList.add('targetable');
+      if ((isPlate && st.target === seat) || (!isPlate && st.target === cardUid)) el.classList.add('targeted');
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        st.target = isPlate ? seat : cardUid;
+        // if the action needs no further selection, fire immediately
+        const needSelect = !!(activeA as ActionView).select && st.selected.size === 0;
+        if (!needSelect) fire(activeA, isPlate ? undefined : cardUid);
+        else renderGeneric(root, view, send);
+      });
+    });
+  }
+
   if (view.over) { const o = document.createElement('div'); o.className = 'over'; o.textContent = view.over.text; root.appendChild(o); }
+  void hoverMenu; void promptBar; void hideArrow;
 }
 
 /** Draw a view: a registered custom renderer if any, else the generic renderer. */
