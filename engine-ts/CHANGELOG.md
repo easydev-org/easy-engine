@@ -24,6 +24,14 @@ Rules:
 
 ## [Unreleased]
 
+### Fixed — stale service-worker cache caused "hash mismatch for themes/light-paper.theme.json"
+- Asset cache URLs are now CONTENT-ADDRESSED (`?v=<sha256 prefix>`) via `assetUrl()`, so a changed
+  theme/card/wasm always has a new URL and a cache-first service worker can never return an old body for a
+  new manifest hash. Old unversioned cache entries are cleaned on update/uninstall; reads use
+  `cache:'reload'` when forcing. Verified with a simulated stale cache entry (download succeeds, lobby opens).
+
+## [Unreleased]
+
 ### Changed — Chogan-style redesign + one-click download (art + wasm together)
 - Design system: replaced the dark navy theme with a Chogan-inspired warm pastel token set (`--c-*`),
   soft surface cards, pill buttons, large radii, warm shadows, light by default with automatic dark via

@@ -46,15 +46,21 @@ function contentType(p: string): string {
   return 'application/octet-stream';
 }
 
+/** Content-addressed cache URL for a manifest file: same path + ?v=<sha256>. A changed file gets a NEW
+ *  URL, so a service worker that cache-firsts /themes/ or /cards/ can never hand back a stale copy. */
+export function assetUrl(file: { path: string; sha256: string }): string {
+  const u = new URL(file.path, baseUrl()); u.searchParams.set('v', file.sha256.slice(0, 16)); return u.href;
+}
+
 /** Fetch one file into the cache (verifying sha256); returns its bytes. Uses the cache when valid. */
 export async function readAsset(file: ManifestFile, onProgress?: (n: number) => void, force = false): Promise<Uint8Array> {
-  const url = new URL(file.path, baseUrl()).href;
+  const url = assetUrl(file);
   const c = await cache();
   if (c && !force) {
     const hit = await c.match(url);
     if (hit) { const b = new Uint8Array(await hit.arrayBuffer()); if ((await sha256Hex(b)) === file.sha256) { onProgress?.(b.length); return b; } }
   }
-  const res = await fetch(url);
+  const res = await fetch(url, force ? { cache: 'reload' } : undefined);
   if (!res.ok) throw new Error(`fetch ${file.path}: ${res.status}`);
   const buf = new Uint8Array(await res.arrayBuffer());
   if ((await sha256Hex(buf)) !== file.sha256) throw new Error(`hash mismatch for ${file.path}`);
@@ -80,7 +86,7 @@ export async function installArt(art: { version: string; files: ManifestFile[] }
     onProgress?.({ file: f.path, bytes: done, total, filesDone: i + 1, filesTotal: art.files.length });
   }
   const c = await cache();
-  if (c) for (const oldPath of Object.keys(prev)) if (!(oldPath in newFiles)) { try { await c.delete(new URL(oldPath, baseUrl()).href); } catch { /* */ } }
+  if (c) for (const oldPath of Object.keys(prev)) if (!(oldPath in newFiles)) { try { await c.delete(assetUrl({ path: oldPath, sha256: prev[oldPath]! })); } catch { /* */ } }
   st.artVersion = art.version; st.artFiles = newFiles; saveState(st);
   return true;
 }
@@ -103,7 +109,7 @@ export async function installLogic(g: GameManifest, onProgress?: UpdateProgress)
     onProgress?.({ file: f.path, bytes: done, total, filesDone: i + 1, filesTotal: files.length });
   }
   const c = await cache();
-  if (c) for (const oldPath of Object.keys(prevFiles)) if (!(oldPath in newFiles)) { try { await c.delete(new URL(oldPath, baseUrl()).href); } catch { /* */ } }
+  if (c) for (const oldPath of Object.keys(prevFiles)) if (!(oldPath in newFiles)) { try { await c.delete(assetUrl({ path: oldPath, sha256: prevFiles[oldPath]! })); } catch { /* */ } }
   const rec: InstalledLogic = { version: g.logic.version, files: newFiles, bytes: files.reduce((a, f) => a + f.bytes, 0) };
   st.logic[g.id] = rec; saveState(st);
   return rec;
@@ -113,6 +119,7 @@ export async function installLogic(g: GameManifest, onProgress?: UpdateProgress)
 export async function uninstallLogic(id: string): Promise<void> {
   const st = loadState(); const rec = st.logic[id]; if (!rec) return;
   const c = await cache();
+  if (c) for (const p of Object.keys(rec.files)) { try { await c.delete(assetUrl({ path: p, sha256: rec.files[p]! })); } catch { /* */ } }
   if (c) for (const p of Object.keys(rec.files)) { try { await c.delete(new URL(p, baseUrl()).href); } catch { /* */ } }
   delete st.logic[id]; saveState(st);
 }
@@ -121,6 +128,7 @@ export async function uninstallLogic(id: string): Promise<void> {
 export async function uninstallArt(): Promise<void> {
   const st = loadState();
   const c = await cache();
+  for (const p of Object.keys(st.artFiles ?? {})) { try { await c!.delete(assetUrl({ path: p, sha256: st.artFiles![p]! })); } catch { /* */ } }
   if (c) for (const p of Object.keys(st.artFiles ?? {})) { try { await c.delete(new URL(p, baseUrl()).href); } catch { /* */ } }
   delete st.artVersion; delete st.artFiles; saveState(st);
 }
