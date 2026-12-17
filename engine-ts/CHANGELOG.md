@@ -106,6 +106,20 @@ Rules:
   deterministic) so the art maps; parity harnesses still PASS.
 - e2e/renderer asserts each hand card has a face texture + the image is reachable; screenshots refreshed.
 
+## [Unreleased]
+
+### Changed — targeting model: legal targets from the game, no min/max, chained steps
+- `GameView.prompt.chain = { step, total }` marks a sequential multi-step choice; the game issues one prompt
+  per step with that step's legal `target.targets`, the client auto-enters target mode per step, and
+  `step > 1` offers "撤回上一步" which sends `{type:'undo'}` (nothing applies until the last step).
+- Removed `target.min/max` — targeting is ONE target per step (multi-pick within one set is not modelled).
+  `select.min/max` stays (choosing how many cards to play, e.g. doudizhu 1..20).
+- Renderer: legal targets are highlighted (dashed green) and only those are clickable; red dashed pointer
+  arrow persists; the bottom prompt bar was replaced by a floating action menu next to the selected card;
+  pure-target prompts auto-enter target mode.
+- tests/e2e: e2e/targeting (legal target set + arrow + fire + werewolf only legal seats), e2e/chain
+  (synthetic 2-step chain: auto-enter, pick intent, step 2 undo -> {type:'undo'}).
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

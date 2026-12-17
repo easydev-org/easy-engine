@@ -41,8 +41,15 @@ export interface ActionView {
   label: string;
   /** collect cards from a zone before sending (e.g. play 1..20 cards from your hand) */
   select?: { from: 'hand' | 'table' | 'zone'; zone?: string; min?: number; max?: number };
-  /** pick one target (player seat, or a card/entity uid) */
-  target?: { kind: 'player' | 'card' | 'seat-or-card'; /** restrict for player targets */ seats?: number[] };
+  /** pick ONE target. `targets` is the AUTHORITATIVE set of legal target ids (seats for kind 'player',
+   *  card uids otherwise) computed by the game — only these should be highlighted/selectable. If omitted,
+   *  the client falls back to kind-based heuristics (all seats / all cards).
+   *  Sequential multi-step choices (e.g. "pick a murloc, then a beast, then a dragon") are NOT expressed
+   *  here: the game state machine issues one prompt per step (with prompt.chain) and the client continues
+   *  automatically; a pick can be retracted via the chain's undo (the game reverts to the previous step). */
+  target?: { kind: 'player' | 'card' | 'seat-or-card'; seats?: number[]; targets?: number[] };
+  /** legal choices for `select` (uids, optional) — only these cards are highlighted as selectable */
+  choices?: number[];
   /** static payload merged into the intent (e.g. {value: 3} for a bid) */
   payload?: Record<string, unknown>;
 }

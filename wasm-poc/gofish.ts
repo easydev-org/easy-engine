@@ -68,7 +68,11 @@ export function gview(gid: i32, seat: i32): usize {
     out += ']}';
   }
   out += '],"table":[],"chips":["牌堆 ' + G_.deck.length.toString() + '"],"turn":{"actor":' + (G_.over == -2 ? G_.actor.toString() : 'null') + ',"step":"ask","round":1},"prompt":';
-  if (G_.over == -2 && G_.actor == seat) out += '{"yours":true,"text":"选择要问的牌与对象","actions":[{"type":"ask","label":"问牌","select":{"from":"hand","min":1,"max":1},"target":{"kind":"player"}}]}';
+  if (G_.over == -2 && G_.actor == seat) {
+    out += '{"yours":true,"text":"选择要问的牌与对象","actions":[{"type":"ask","label":"问牌","select":{"from":"hand","min":1,"max":1},"target":{"kind":"player","targets":[';
+    for (let s2 = 0; s2 < G_.n; s2++) { if (s2 == seat) continue; if (out.charAt(out.length - 1) != '[') out += ','; out += s2.toString(); }
+    out += ']}}]}';
+  }
   else out += 'null';
   out += ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"done"}';

@@ -140,8 +140,11 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
         }
       }
     }
-    const selectable = !!selectAction && it.kind === 'card' && it.uid >= 0;
-    const targetable = !!targetAction && (targetAction.target?.kind === 'card' || targetAction.target?.kind === 'seat-or-card');
+    const selChoices = (selectAction as ActionView | undefined)?.choices;
+    const selectable = !!selectAction && it.kind === 'card' && it.uid >= 0 && (!selChoices || selChoices.includes(it.uid));
+    const tgtTargets = (targetAction as ActionView | undefined)?.target?.targets;
+    const targetable = !!targetAction && (targetAction.target?.kind === 'card' || targetAction.target?.kind === 'seat-or-card')
+      && (!tgtTargets || tgtTargets.includes(it.uid));
     if (selectable) el.classList.add('selectable');
     if (selectable && st.selected.has(it.uid)) el.classList.add('sel');
     if (targetable) {
@@ -188,76 +191,82 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
 
   // seat target picking: clicking a seat plate selects that seat as the target
   if (targetAction?.target?.kind === 'player' || targetAction?.target?.kind === 'seat-or-card') {
+    const legalSeats = targetAction.target?.targets ?? targetAction.target?.seats;
     stage.querySelectorAll<HTMLElement>('.unit.plate[data-seat]').forEach((el) => {
       const seat = Number(el.dataset.seat);
+      if (legalSeats && !legalSeats.includes(seat)) return; // not a legal target for this action
       el.classList.add('targetable');
       if (st.target === seat) el.classList.add('targeted');
       el.addEventListener('click', (ev) => { ev.stopPropagation(); st.target = seat; renderGeneric(root, view, send); });
     });
   }
 
-  // chips + prompt below the stage
+  // chips below the stage
   if (view.chips?.length) { const chips = document.createElement('div'); chips.className = 'chips'; chips.textContent = view.chips.join('  ·  '); root.appendChild(chips); }
-  if (view.prompt) {
-    const p = document.createElement('div'); p.className = 'prompt' + (view.prompt.yours ? ' yours' : '');
-    const txt = document.createElement('span'); txt.textContent = view.prompt.text; p.appendChild(txt);
-    if (view.prompt.yours) {
-      for (const a of actions) {
-        const b = document.createElement('button'); b.textContent = a.label;
-        if (st.activeAction === a.type) b.classList.add('active');
-        b.onclick = () => {
-          const wantsTarget = !!(a as ActionView).target || !!(a as { needsTarget?: boolean }).needsTarget;
-          const sel = (a as ActionView).select;
-          if (wantsTarget) {
-            // target-picking mode: the red dashed arrow follows the pointer; clicking a target fires it
-            if (!sel || st.selected.size > 0) { st.activeAction = st.activeAction === a.type ? null : a.type; renderGeneric(root, view, send); return; }
-            st.activeAction = a.type; renderGeneric(root, view, send); return;
-          }
-          // plain action or select-only: fire directly with the current selection
-          const msg: Record<string, unknown> = { type: a.type, ...(((a as ActionView).payload) ?? {}) };
-          if (sel) msg.uids = [...st.selected];
-          send(msg); st.selected.clear(); st.target = null; st.activeAction = null;
-        };
-        p.appendChild(b);
-      }
-    }
-    root.appendChild(p);
-  }
+  // Actions are NOT a permanent bottom bar: they float next to the selected card (Hearthstone-style).
+  // A plain prompt text is still shown in the chips-free header if the game has no clickable card actions.
   // active action: hover a card -> show that action's buttons; pick target with a dashed arrow
   const promptBar = root.querySelector('.prompt') as HTMLElement | null;
-  // Hover menu: when a card is hovered and there are actions that need that card, show them near the card.
-  if (st.hover !== null) {
-    const hc = stage.querySelector(`.unit[data-uid="${st.hover}"]`) as HTMLElement | null;
-    if (hc && st.activeAction === null) {
-      const rct = stageRect(), cr = hc.getBoundingClientRect();
-      const needed = actions.filter((a) => (a as ActionView).select && !(a as ActionView).target);
-      if (needed.length) {
-        hoverMenu.classList.remove('hidden');
-        hoverMenu.innerHTML = '';
-        for (const a of needed) {
-          const b = document.createElement('button'); b.textContent = a.label;
-          b.onclick = (ev) => { ev.stopPropagation(); fire(a, st.hover!); };
-          hoverMenu.appendChild(b);
-        }
-        hoverMenu.style.left = `${Math.min(Math.max(0, cr.left - rct.left), rct.width - 120)}px`;
-        hoverMenu.style.top = `${Math.max(0, cr.top - rct.top - 40)}px`;
+  // ---- Floating action menu (Hearthstone-style): shown next to the SELECTED card (or the hovered card
+  // for a plain hover) with the actions that can be taken with it. No permanent bottom bar. ----
+  const menuFor = (): { uid: number; a: ActionView | { type: string; label: string; needsTarget?: boolean } }[] => {
+    const out: { uid: number; a: ActionView | { type: string; label: string; needsTarget?: boolean } }[] = [];
+    const selUids = [...st.selected];
+    for (const a of actions) {
+      const sel = (a as ActionView).select;
+      if (!sel) continue;
+      if (st.selected.size === 0) { if (sel.min === 0) out.push({ uid: -2, a }); continue; } // optional select (e.g. draw/pass)
+      for (const u of selUids) if (!(a as ActionView).choices || (a as ActionView).choices!.includes(u)) out.push({ uid: u, a });
+    }
+    // select-less actions (bid/end/pass/refresh/ready) stay visible as small chips
+    for (const a of actions) if (!(a as ActionView).select && !(a as ActionView).target) out.push({ uid: -2, a });
+    return out;
+  };
+  {
+    const items = menuFor();
+    // position next to the selected card if any, else above the stage
+    let anchor: HTMLElement | null = null;
+    if (st.selected.size) anchor = stage.querySelector(`.unit[data-uid="${[...st.selected][0]}"]`) as HTMLElement | null;
+    if (st.hover !== null && !anchor) anchor = stage.querySelector(`.unit[data-uid="${st.hover}"]`) as HTMLElement | null;
+    // sequential multi-step chain: every step after the first can be retracted (undo -> game re-issues prev step)
+    if (view.prompt?.chain && view.prompt.chain.step > 1) {
+      hoverMenu.classList.remove('hidden');
+      hoverMenu.innerHTML = '';
+      const info = document.createElement('span'); info.className = 'muted'; info.textContent = `第 ${view.prompt.chain.step}/${view.prompt.chain.total} 步`;
+      hoverMenu.appendChild(info);
+      const cancel = document.createElement('button'); cancel.textContent = '撤回上一步';
+      cancel.onclick = (ev) => { ev.stopPropagation(); send({ type: 'undo' }); };
+      hoverMenu.appendChild(cancel);
+    } else if (items.length) {
+      hoverMenu.classList.remove('hidden');
+      hoverMenu.innerHTML = '';
+      for (const { a } of items) {
+        const b = document.createElement('button'); b.textContent = a.label;
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const wantsTarget = !!(a as ActionView).target || !!(a as { needsTarget?: boolean }).needsTarget;
+          if (wantsTarget) { st.activeAction = st.activeAction === a.type ? null : a.type; renderGeneric(root, view, send); return; }
+          fire(a);
+        };
+        hoverMenu.appendChild(b);
+      }
+      const rct = stageRect();
+      if (anchor) {
+        const cr = anchor.getBoundingClientRect();
+        hoverMenu.style.left = `${Math.min(Math.max(0, cr.left - rct.left), rct.width - 140)}px`;
+        hoverMenu.style.top = `${Math.max(0, cr.top - rct.top - 46)}px`;
+      } else {
+        hoverMenu.style.left = '8px'; hoverMenu.style.top = '8px';
       }
     }
   }
   function fire(a: ActionView | { type: string; label: string; needsTarget?: boolean }, uid?: number): void {
     const msg: Record<string, unknown> = { type: a.type, ...(((a as ActionView).payload) ?? {}) };
     if ((a as ActionView).select) { if (uid !== undefined) { st.selected.clear(); st.selected.add(uid); } msg.uids = [...st.selected]; }
-    if ((a as ActionView).target) { if (st.target !== null) msg.target = st.target; }
-    else if ((a as { needsTarget?: boolean }).needsTarget && st.target !== null) msg.target = st.target;
-    send(msg); st.selected.clear(); st.target = null; st.activeAction = null; st.hover = null; hideArrow();
+    if (st.target !== null && ((a as ActionView).target || (a as { needsTarget?: boolean }).needsTarget)) msg.target = st.target;
+    send(msg);
+    st.selected.clear(); st.target = null; st.activeAction = null; st.hover = null; hideArrow();
   }
-  // When a "select + target" action is active (e.g. play a card at a target), the card hover shows the action.
-  stage.querySelectorAll<HTMLElement>('.unit.card.face, .unit.card.back, .unit.shape-circle').forEach((el) => {
-    const uid = Number(el.dataset.uid);
-    el.addEventListener('mouseenter', () => { if (st.activeAction === null) return; st.hover = uid; renderGeneric(root, view, send); });
-    el.addEventListener('mouseleave', () => { if (st.hover === uid) { st.hover = null; renderGeneric(root, view, send); } });
-  });
-
   // If an action with a target is active: arrows follow pointer and clicking a valid target fires the action.
   if (activeA && (activeA.target || (activeA as { needsTarget?: boolean }).needsTarget)) {
     const from = activeA.select && st.selected.size ? (stage.querySelector(`.unit.card.sel`) as HTMLElement | null) : null;
@@ -276,12 +285,14 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
       const wantPlayer = activeA.target?.kind === 'player';
       const wantCard = activeA.target?.kind === 'card';
       if ((wantPlayer && !isPlate) || (wantCard && isPlate)) return;
+      const legal = activeA.target?.targets ?? activeA.target?.seats;
+      if (legal && !legal.includes(isPlate ? seat : cardUid)) return; // only legal targets highlight
       el.classList.add('targetable');
-      if ((isPlate && st.target === seat) || (!isPlate && st.target === cardUid)) el.classList.add('targeted');
+      const tid = isPlate ? seat : cardUid;
+      if (st.target === tid) el.classList.add('targeted');
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        st.target = isPlate ? seat : cardUid;
-        // if the action needs no further selection, fire immediately
+        st.target = tid;
         const needSelect = !!(activeA as ActionView).select && st.selected.size === 0;
         if (!needSelect) fire(activeA, isPlate ? undefined : cardUid);
         else renderGeneric(root, view, send);
@@ -289,6 +300,12 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     });
   }
 
+  // Auto-enter target-picking when the prompt's only meaningful action is a target pick (no select step):
+  // e.g. werewolf kill/check/vote, or a chained step from the game. No extra button click needed.
+  if (!activeA && !selectAction) {
+    const tgtA = actions.find((a) => (a as ActionView).target || (a as { needsTarget?: boolean }).needsTarget) as ActionView | undefined;
+    if (tgtA) { st.activeAction = tgtA.type; renderGeneric(root, view, send); return; }
+  }
   if (view.over) { const o = document.createElement('div'); o.className = 'over'; o.textContent = view.over.text; root.appendChild(o); }
   void hoverMenu; void promptBar; void hideArrow;
 }

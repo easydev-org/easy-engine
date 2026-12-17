@@ -218,7 +218,12 @@ export function gview(gid: i32, seat: i32): usize {
   out += '],"table":[';
   for (let i = 0; i < G_.shop.length; i++) { if (i) out += ','; out += '{"uid":' + G_.shop[i].id.toString() + ',"name":"' + G_.shop[i].name + ' (' + G_.shop[i].atk.toString() + '/' + G_.shop[i].hp.toString() + ')","note":"' + G_.shop[i].cost.toString() + '金"}'; }
   out += '],"chips":["' + (G_.phase == 0 ? '准备阶段' : '结束') + '","第 ' + G_.round.toString() + ' 回合"],"turn":{"actor":0,"step":"' + (G_.phase == 0 ? '准备' : '结束') + '","round":' + G_.round.toString() + '},"prompt":';
-  if (G_.over == -2 && G_.phase == 0 && seat >= 0 && G_.readyArr[seat] == 0) out += '{"yours":true,"text":"买棋子 / 准备好","actions":[{"type":"buy","label":"买棋子","select":{"from":"table","min":1,"max":1}},{"type":"refresh","label":"刷新商店"},{"type":"ready","label":"准备好"}]}';
+  if (G_.over == -2 && G_.phase == 0 && seat >= 0 && G_.readyArr[seat] == 0) {
+    out += '{"yours":true,"text":"买棋子 / 准备好","actions":[{"type":"buy","label":"买棋子","select":{"from":"table","min":1,"max":1},"choices":[';
+    let fc = true;
+    for (let i = 0; i < G_.shop.length; i++) { if (G_.shop[i].cost > G_.gold[seat]) continue; if (!fc) out += ','; fc = false; out += G_.shop[i].id.toString(); }
+    out += ']},{"type":"refresh","label":"刷新商店"},{"type":"ready","label":"准备好"}]}';
+  }
   else out += 'null';
   out += ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"done"}';

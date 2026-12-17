@@ -43,7 +43,7 @@ try {
       withArt: document.querySelectorAll('.unit.card.face.with-art[data-zone="hand"]').length,
       artBg: [...document.querySelectorAll('.unit.card.face.with-art[data-zone="hand"]')].slice(0, 1).map((e) => e.style.backgroundImage)[0] || '',
       prompt: document.querySelector('.prompt')?.textContent || '',
-      buttons: [...document.querySelectorAll('.prompt button')].map((b) => b.textContent),
+      buttons: [...document.querySelectorAll('.hover-menu button')].map((b) => b.textContent),
     }));
     ok(layout.stage && layout.plates === 3, `layout solver: stage + 3 seat plates (${layout.plates})`);
     ok(layout.cardsInHand === 17, `your 17 cards rendered as card faces (${layout.cardsInHand})`);
@@ -60,16 +60,16 @@ try {
     ok(loaded, 'the card-face texture is reachable and non-empty');
     ok(errors.length === 0, `generic renderer: no console errors (${errors.length})`);
     // click "3 分" -> the bid is sent and the game enters the play phase, prompt changes to play/pass
-    await page.evaluate(() => [...document.querySelectorAll('.prompt button')].find((b) => b.textContent === '3 分').click());
+    await page.evaluate(() => [...document.querySelectorAll('.hover-menu button')].find((b) => b.textContent === '3 分').click());
     await page.waitForFunction(() => window.__game.view.turn.step === '出牌', null, { timeout: 5000 });
-    const buttons2 = await page.evaluate(() => [...document.querySelectorAll('.prompt button')].map((b) => b.textContent));
+    const buttons2 = await page.evaluate(() => [...document.querySelectorAll('.hover-menu button')].map((b) => b.textContent));
     ok(buttons2.includes('过'), `after bidding, play-phase actions rendered (${buttons2.join(',')})`);
     // select a card in hand + click 出牌 -> an intent is sent
     const before = await page.evaluate(() => window.__game.view.seats[0].handCount);
     await page.evaluate(() => document.querySelector('.unit.card.face[data-zone="hand"]').click());
     const selected = await page.evaluate(() => document.querySelectorAll('.unit.card.face[data-zone="hand"].sel').length);
     ok(selected === 1, `clicking a card selects it (${selected})`);
-    await page.evaluate(() => [...document.querySelectorAll('.prompt button')].find((b) => b.textContent === '出牌').click());
+    await page.evaluate(() => [...document.querySelectorAll('.hover-menu button')].find((b) => b.textContent === '出牌').click());
     await page.waitForFunction((n) => window.__game.view.seats[0].handCount < n, before, { timeout: 5000 });
     const after = await page.evaluate(() => window.__game.view.seats[0].handCount);
     ok(after < before, `select+play sent the intent and the hand shrank (${before} -> ${after})`);
@@ -85,13 +85,13 @@ try {
     await page.goto(`${base}/ts-games/games.html?pack=./packs/gofish.wasm&seat=0&seats=2`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__game && window.__game.view && window.__game.local === true, null, { timeout: 8000 });
     const seatsTargetable = await page.$$eval('.unit.plate', (els) => els.filter((e) => e.classList.contains('targetable')).length);
-    ok(seatsTargetable === 2, `seat plates are clickable for a target action (${seatsTargetable})`);
+    ok(seatsTargetable === 1, `only the legal seat target is clickable (${seatsTargetable} of 2)`);
     // pick a card (select) + click the other seat plate (target) + ask
     await page.evaluate(() => { const c = document.querySelector('.unit.card.face[data-zone="hand"]'); if (c) c.click(); });
-    await page.evaluate(() => { const s = document.querySelectorAll('.unit.plate')[1]; s.click(); });
+    await page.evaluate(() => { document.querySelector('.unit.plate.targetable').click(); });
     const targeted = await page.evaluate(() => document.querySelectorAll('.unit.plate.targeted').length);
     ok(targeted === 1, `clicking a seat marks it targeted (${targeted})`);
-    await page.evaluate(() => [...document.querySelectorAll('.prompt button')].find((b) => b.textContent === '问牌')?.click());
+    await page.evaluate(() => [...document.querySelectorAll('.hover-menu button')].find((b) => b.textContent === '问牌')?.click());
     await page.waitForTimeout(400);
     ok(errors.length === 0, `gofish: no console errors (${errors.length})`);
     await page.close();

@@ -39,8 +39,11 @@ export interface GameView {
   chips: string[];
   turn: { actor: number | null; step: string; round: number };
   /** an open decision for `you`: what to click. `actions` may be structured (ActionView) so a generic
-   *  renderer can collect cards/targets; the simple {type,label,needsTarget} shape is still accepted. */
-  prompt?: { yours: boolean; text: string; actions: (ActionView | { type: string; label: string; needsTarget?: boolean })[] } | null;
+   *  renderer can collect cards/targets; the simple {type,label,needsTarget} shape is still accepted.
+   *  `chain` marks a sequential multi-step choice (the game issues one prompt per step): the client
+   *  continues automatically and can send {type:'undo'} to retract the previous pick. */
+  prompt?: { yours: boolean; text: string; actions: (ActionView | { type: string; label: string; needsTarget?: boolean })[];
+    chain?: { step: number; total: number } } | null;
   /** presentation: how to lay out seats/zones (see presentation.ts). Optional — default layout if absent. */
   layout?: LayoutView;
   over?: { winner: number | 'draw'; text: string } | null;

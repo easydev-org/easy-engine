@@ -146,7 +146,17 @@ export function gview(gid: i32, seat: i32): usize {
   if (canAct) {
     const pt = phase == 2 ? '投出你要放逐的人' : '选择目标';
     const at = phase == 0 ? 'kill' : phase == 1 ? 'check' : phase == 2 ? 'poison' : 'vote';
-    out += '{"yours":true,"text":"' + pt + '","actions":[{"type":"' + at + '","label":"选择目标","target":{"kind":"player"}}]}';
+    out += '{"yours":true,"text":"' + pt + '","actions":[{"type":"' + at + '","label":"选择目标","target":{"kind":"player","targets":[';
+    let first = true;
+    for (let s2 = 0; s2 < G_.n; s2++) {
+      if (!G_.alive[s2]) continue;
+      if (phase == 0) { if (isWolf(G_.role[s2])) continue; }          // wolves may not kill a wolf
+      else { if (s2 == seat) continue; }                              // check/poison/vote: not yourself
+      if (!first) out += ',';
+      first = false;
+      out += s2.toString();
+    }
+    out += ']}}]}';
   } else out += 'null';
   out += ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"' + (G_.winText == 1 ? '村民阵营胜利' : '狼人阵营胜利') + '"}';

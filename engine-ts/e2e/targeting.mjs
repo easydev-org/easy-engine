@@ -42,10 +42,10 @@ try {
 
     // select a hand card, then click the 问牌 button -> enters target-picking mode
     await page.evaluate(() => document.querySelector('.unit.card.face[data-zone="hand"]').click());
-    await page.evaluate(() => [...document.querySelectorAll('.prompt button')].find((b) => b.textContent === '问牌').click());
+    await page.evaluate(() => [...document.querySelectorAll('.hover-menu button')].find((b) => b.textContent === '问牌')?.click() ?? [...document.querySelectorAll('.hover-menu button')].find((b) => b.textContent === '选择目标')?.click());
     await page.waitForTimeout(120);
-    const active = await page.evaluate(() => !!document.querySelector('.prompt button.active'));
-    ok(active, 'select+target action enters target-picking mode (button marked active)');
+    const active = await page.evaluate(() => window.__game && (document.querySelectorAll('.unit.targetable').length > 0));
+    ok(active, 'select+target action enters target-picking mode (legal targets highlighted)');
 
     // move the pointer over the stage -> the red dashed arrow becomes visible
     const stage = await page.$('.table-stage');
@@ -69,6 +69,30 @@ try {
     const arrowGone = await page.evaluate(() => document.querySelector('.target-arrow')?.classList.contains('hidden') ?? true);
     ok(arrowGone, 'arrow hides after the action fires');
     ok(errors.length === 0, `no page errors (${errors.length})`);
+    await page.close();
+  }
+
+  // ---- werewolf: legal targets only (a wolf may not kill a wolf / itself) ----
+  {
+    console.log('\n[legal targets: only allowed ones highlight]');
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(`${base}/ts-games/games.html?pack=./packs/werewolf.wasm&seat=1&seats=6`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__game && window.__game.view && window.__game.local === true, null, { timeout: 8000 });
+    // seat1 is a wolf (seed 7) — its kill targets exclude the two wolves
+    const info = await page.evaluate(() => {
+      const a = window.__game.view.prompt?.actions?.[0];
+      return { type: a?.type, targets: a?.target?.targets };
+    });
+    ok(info.type === 'kill' && Array.isArray(info.targets) && !info.targets.includes(1), `werewolf prompts with explicit legal targets (${JSON.stringify(info.targets)})`);
+    await page.waitForTimeout(120); // pure-target prompt auto-enters target mode (no button needed)
+    const tgt = await page.evaluate(() => ({
+      targetable: [...document.querySelectorAll('.unit.plate.targetable')].map((e) => Number(e.dataset.seat)),
+      totalPlates: document.querySelectorAll('.unit.plate').length,
+      greenBorder: (() => { const e = document.querySelector('.unit.plate.targetable'); return e ? getComputedStyle(e).outlineStyle : ''; })(),
+    }));
+    ok(tgt.targetable.length === info.targets.length && tgt.targetable.every((x) => info.targets.includes(x)) && tgt.targetable.length < tgt.totalPlates,
+      `only legal targets get the highlight (${JSON.stringify(tgt.targetable)} of ${tgt.totalPlates} seats)`);
+    ok(tgt.greenBorder === 'dashed', `legal target shows a visible highlight border (outline ${tgt.greenBorder})`);
     await page.close();
   }
 } finally {

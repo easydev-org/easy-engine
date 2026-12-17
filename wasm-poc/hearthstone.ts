@@ -258,7 +258,12 @@ export function gview(gid: i32, seat: i32): usize {
     out += ']}}';
   }
   out += '],"table":[],"chips":["回合 ' + G_.turnNumber.toString() + '"],"turn":{"actor":' + G_.turnActive.toString() + ',"step":"main","round":' + G_.turnNumber.toString() + '},"prompt":';
-  if (G_.over == -2 && seat >= 0 && G_.turnActive == seat) out += '{"yours":true,"text":"出牌 / 攻击 / 结束回合","actions":[{"type":"play","label":"出牌","select":{"from":"hand","min":1,"max":1}},{"type":"end","label":"结束回合"}]}';
+  if (G_.over == -2 && seat >= 0 && G_.turnActive == seat) {
+    out += '{"yours":true,"text":"出牌 / 攻击 / 结束回合","actions":[{"type":"play","label":"出牌","select":{"from":"hand","min":1,"max":1},"choices":[';
+    let fh = true;
+    for (let i = 0; i < G_.hand[seat].length; i++) { const c = card(G_.hand[seat][i])!; if (c.cost > G_.manaCur[seat]) continue; if (!fh) out += ','; fh = false; out += c.id.toString(); }
+    out += ']},{"type":"end","label":"结束回合"}]}';
+  }
   else out += 'null';
   out += ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"done"}';

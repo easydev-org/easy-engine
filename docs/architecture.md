@@ -106,6 +106,22 @@ Rules (`create/view/intent`) stay separate from how a game is DRAWN. Two tiers s
 The wasm packs return the viewer's own hand and a structured prompt; the parity-only `x` diagnostic is
 stripped before a view is sent to a client.
 
+
+### Targeting & chained choices (presentation layer)
+
+- **Legal targets are computed by the game's rules** (in its `gview`/`view`), not by a shared framework: the
+  action's `target.targets` is the authoritative set of legal ids (seats for `kind:'player'`, card uids
+  otherwise). The renderer only highlights/limits to that set; `select.choices` does the same for cards.
+- **One target per step.** There is no `min/max` target count. A sequential multi-step choice (e.g. "pick a
+  murloc, then a beast, then a dragon") is a state machine in the game: it issues one `prompt` per step with
+  `prompt.chain = { step, total }` and the legal targets for that step. The client auto-enters target mode for
+  each step, fires the intent for the clicked target, and shows an "撤回上一步" control when `step > 1`
+  (sending `{type:'undo'}` so the game re-issues the previous step — nothing is applied until the last step).
+- Target-picking UX: legal targets get a dashed highlight; a red dashed arrow follows the pointer from the
+  chosen card/tool to the pointer; selecting a target fires the intent (or the next chain step). Actions are
+  a floating menu next to the selected card (no permanent bottom bar); plain prompts with only a target action
+  auto-enter target mode.
+
 ## 6. CI (`.github/workflows/build.yml`)
 
 typecheck → build → unit tests (255) → Playwright e2e (app shell, multiplayer server, `.wasm` packs).

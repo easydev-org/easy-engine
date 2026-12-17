@@ -40,7 +40,7 @@ async function start() {
       onError: (e) => log('错误: ' + e),
       onClose: () => log('关闭'),
     });
-    (window as any).__game = { get view() { return view; }, get local() { return true; }, send: (m: any) => host.send(m), registerRenderer };
+    (window as any).__game = { get view() { return view; }, get local() { return true; }, send: (m: any) => host.send(m), registerRenderer, draw };
     log('本地 wasm 包已加载: ' + packUrl);
     return;
   }
@@ -64,5 +64,6 @@ async function start() {
   (window as any).__game = { get view() { return view; }, get spectating() { return spectating; }, send: (m: any) => net!.send(m) };
   // expose renderer registration so a page can plug in a polished game renderer
   (window as any).__game.registerRenderer = registerRenderer;
+  (window as any).__game.draw = draw;
 }
 start();
