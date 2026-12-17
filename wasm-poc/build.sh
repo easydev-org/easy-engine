@@ -20,3 +20,6 @@ node blackjack-parity.mjs blackjack.wasm
 echo "[P1] UNO as one .wasm + parity"
 "$ASC" uno.ts -o uno.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node uno-parity.mjs uno.wasm
+echo "[P1] Go Fish as one .wasm + parity"
+"$ASC" gofish.ts -o gofish.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node gofish-parity.mjs gofish.wasm
