@@ -11,6 +11,9 @@ echo "[2/3] W1 deterministic core (rng + move/stat + shuffle)"
 "$ASC" core-rng.ts -o core-rng.wasm --runtime stub --optimize --initialMemory 4 >/dev/null
 echo "[3/4] W1 parity (deterministic core)"
 node core-rng-parity.mjs core-rng.wasm
-echo "[4/4] W2 pipeline (replacement -> raw -> trigger depth-first -> SBA) + parity"
+echo "[4/5] W2 pipeline (replacement -> raw -> trigger depth-first -> SBA) + parity"
 "$ASC" core-resolve.ts -o core-resolve.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
 node core-resolve-parity.mjs core-resolve.wasm
+echo "[5/5] W3 a real game (Blackjack) as ONE .wasm + parity"
+"$ASC" blackjack.ts -o blackjack.wasm --runtime stub --optimize --initialMemory 16 >/dev/null
+node blackjack-parity.mjs blackjack.wasm
