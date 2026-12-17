@@ -205,13 +205,18 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
         hoverMenu.appendChild(b);
       }
       const rct = stageRect();
-      if (anchor) {
+      const phone = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width:860px)').matches;
+      if (phone) {
+        hoverMenu.style.left = ''; hoverMenu.style.top = ''; hoverMenu.style.transform = '';
+        hoverMenu.classList.add('phone-menu');
+      } else if (anchor) {
         const cr = anchor.getBoundingClientRect();
         hoverMenu.style.left = `${Math.min(Math.max(0, cr.left - rct.left), rct.width - 140)}px`;
         hoverMenu.style.top = `${Math.max(0, cr.top - rct.top - 46)}px`;
       } else {
         hoverMenu.style.left = '50%'; hoverMenu.style.top = '10px'; hoverMenu.style.transform = 'translateX(-50%)';
       }
+      if (!phone) hoverMenu.classList.remove('phone-menu');
     }
   }
   function fire(a: ActionView | { type: string; label: string; needsTarget?: boolean }, uid?: number, extra?: Record<string, unknown>): void {

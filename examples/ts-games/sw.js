@@ -3,9 +3,9 @@
 //  · game assets (packs/*.wasm, cards/*.png, themes/*) : cache-first from the asset Cache Storage that
 //    assets.ts fills (same cache name), so an installed game runs with no network at all; otherwise proxy
 //    to network and let the page cache it on install.
-const SHELL = 'easy-engine-shell-v1';
+const SHELL = 'easy-engine-shell-v2';
 const ASSETS = 'easy-engine-assets-v1';
-const SHELL_FILES = ['./shell.html', './games.html', './index.html', './games-ui.js', './app-shell.js', './theme.js', './games.json', './manifest.json'];
+const SHELL_FILES = ['./shell.html', './games.html', './index.html', './games-ui.js', './app-shell.js', './theme.js', './games.json', './manifest.json', './manifest.webmanifest', './icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
@@ -14,7 +14,8 @@ self.addEventListener('install', (e) => {
     self.skipWaiting();
   })());
 });
-self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
+self.addEventListener('activate', (e) => { e.waitUntil((async () => { await self.clients.claim(); try { const keys = await caches.keys(); await Promise.all(keys.filter((k) => k !== SHELL && k !== ASSETS).map((k) => caches.delete(k))); } catch { /* */ } })()); });
+self.addEventListener('message', (e) => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -35,19 +36,20 @@ self.addEventListener('fetch', (e) => {
     })());
     return;
   }
-  // shell: network-first with cache fallback (works offline once visited)
+  // shell: network-first with cache fallback (works offline once visited); navigations fall back to shell.html
   e.respondWith((async () => {
     const c = await caches.open(SHELL);
     try {
       const net = await fetch(req);
       if (net.ok) { try { await c.put(req, net.clone()); } catch { /* */ } return net; }
-      // non-OK (e.g. 503 offline / 502) -> fall back to the cached shell copy
       const hit = await c.match(req, { ignoreSearch: true });
       if (hit) return hit;
+      if (req.mode === 'navigate') { const home = await c.match('./shell.html'); if (home) return home; }
       return net;
     } catch {
       const hit = await c.match(req, { ignoreSearch: true });
       if (hit) return hit;
+      if (req.mode === 'navigate') { const home = await c.match('./shell.html'); if (home) return home; }
       return new Response('offline', { status: 503 });
     }
   })());

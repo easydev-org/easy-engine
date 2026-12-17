@@ -38,6 +38,12 @@ bundle_entry app-shell app-shell.js
 # theme.js is a plain module with no bare imports — copy it for the inline ?theme= loader in games.html
 cp dist/theme.js "$DEMO"/theme.js
 cp src/sw.js "$DEMO"/sw.js
+# PWA: web app manifest + icons (generated from scripts/gen-icons.mjs with pngjs if missing)
+cp manifest.webmanifest "$DEMO"/manifest.webmanifest
+cp icon.svg "$DEMO"/icon.svg
+mkdir -p "$DEMO"/icons
+if [ ! -f icon-src/icon-192.png ]; then node scripts/gen-icons.mjs icon-src; fi
+cp icon-src/icon-*.png "$DEMO"/icons/
 
 echo "[3.5/4] generate content-addressed manifest.json (versions + sha256 per file)"
 node scripts/gen-manifest.mjs "$DEMO" "$DEMO/games.json"

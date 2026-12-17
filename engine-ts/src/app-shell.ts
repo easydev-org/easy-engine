@@ -12,6 +12,7 @@ import { fetchManifest, statusFor, installArt, installLogic, type AssetManifest 
 import type { GameManifest } from './assets.js';
 import { loadSessions, createSession, renameSession, selectSession, deleteSession, activeSession } from './session.js';
 import { GAME_META, metaFor, iconSvg, CATEGORY_LABEL, type GameCategory, type GameMeta } from './game-meta.js';
+import { initPWA } from './pwa.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmtBytes = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
@@ -288,12 +289,8 @@ async function loadExternalTheme(url: string) {
   catch (e) { console.warn('theme pack load failed', e); }
 }
 
-function registerServiceWorker() {
-  try { if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js').catch(() => { /* */ }); } catch { /* */ }
-}
-
 function boot() {
-  registerServiceWorker();
+  initPWA($('installbar') as HTMLElement | null);
   initThemes();
   renderCats();
   renderSessions();

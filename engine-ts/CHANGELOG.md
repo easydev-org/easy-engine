@@ -24,6 +24,31 @@ Rules:
 
 ## [Unreleased]
 
+### Added — installable PWA + mobile adaptation + game-page fullscreen (landscape-first)
+- PWA: `manifest.webmanifest` (name, standalone, start_url ./shell.html, scope ./, theme/background colours,
+  landscape-primary orientation, shortcuts for 五子棋/国际象棋/UNO) + generated icons (192, 512, maskable 512,
+  apple-touch-icon 180 via `scripts/gen-icons.mjs`, pngjs-only) + `icon.svg`. Both pages link the manifest,
+  apple-touch-icon, apple/ mobile-web-app-capable, light/dark theme-color metas.
+- `src/pwa.ts`: service worker registration with update toast (`SKIP_WAITING`), `beforeinstallprompt`
+  install bar on the shell ("安装到桌面，离线也能玩", dismissible), `appinstalled`, standalone detection.
+  `sw.js`: shell cache v2 pre-caches manifest/icons/sw; activation cleans old caches; navigations fall
+  back to cached shell.html offline. build-demos copies PWA files + generates icons; gen-manifest app
+  version includes sw + manifest.
+- Mobile adaptation: safe-area insets on both pages; shell compact top bar (theme select shortened, pills/
+  labels hidden, 44px touch targets, single-row session bar, 2-column tiles, full-width lobby buttons);
+  game page: slim bar on phones (hud hidden, 44px buttons), room roster as a horizontally scrollable strip
+  above the board, floating action menu becomes a bottom-docked pill bar with 46px buttons, Pixi "phone
+  camera" zooms the content bounding box to fill the stage, stage sized to the viewport height; landscape
+  phone media query (≤520px height) shrinks the bar and lets the board use the full height; portrait
+  phones show a "↻ 横屏体验更佳" hint.
+- Fullscreen per game: fullscreen button in the game bar (and Ctrl/Cmd+F): real Fullscreen API when
+  available, CSS pseudo-fullscreen fallback (iOS Safari); enters landscape lock when supported; hides bar,
+  side panel and rotate hint; floating "⤢ 退出全屏" button + Esc to exit; Pixi canvas resizes/redraws.
+- e2e `pwa.mjs` (18 checks: manifest/icons/meta/SW/install bar/fullscreen/portrait+landscape phone) wired
+  into CI; all 9 e2e suites PASS; 272 unit tests.
+
+## [Unreleased]
+
 ### Fixed — local play stuck after the first player's move; local room panel with join & viewpoint switch
 - Local play no longer wedges when the turn passes to another seat: the local wasm host can switch its
   active seat (`EngineHost.setSeat`, `createWasmHost`), and the game page shows a LOCAL ROOM panel

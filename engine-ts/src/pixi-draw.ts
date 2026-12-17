@@ -107,6 +107,24 @@ function draw(st: Stage, ctx: StageCtx): void {
   const gen = st.gen;
   let needsRedraw = false;
   const P = palette();
+  // PHONE CAMERA: on narrow portrait screens, zoom the container to the bounding box of the content
+  // (board cells or all items) so the board/cards fill the available area (Chogan .ch-fit behaviour).
+  const phone = W <= 700;
+  if (phone && solved.items.length) {
+    const useCells = solved.items.some((it) => it.kind === 'cell');
+    const its = useCells ? solved.items.filter((it) => it.kind === 'cell') : solved.items;
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    for (const it of its) { x0 = Math.min(x0, it.x * W); y0 = Math.min(y0, it.y * H); x1 = Math.max(x1, (it.x + it.w) * W); y1 = Math.max(y1, (it.y + it.h) * H); }
+    const padN = Math.min(W, H) * 0.02;
+    x0 -= padN; y0 -= padN; x1 += padN; y1 += padN;
+    const bw = Math.max(1, x1 - x0), bh = Math.max(1, y1 - y0);
+    const s = Math.min(W / bw, H / bh) * 0.98;
+    container.scale.set(s, s);
+    container.position.set((W - bw * s) / 2 - x0 * s, (H - bh * s) / 2 - y0 * s);
+  } else {
+    container.scale.set(1, 1);
+    container.position.set(0, 0);
+  }
   const r = (x: number, y: number, w: number, h: number, rad: number) => Math.min(rad, w / 2, h / 2);
 
   // ---- board backing panel (gomoku / reversi / connect4): a soft card so the grid reads on any theme ----

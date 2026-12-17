@@ -37,7 +37,7 @@ const artVersion = bundleHash(artFiles);
 const artObjectFiles = artFiles.map((p) => ({ path: p, sha256: hashOf(p), bytes: st(path.join(dir, p)).size }));
 const art = { version: artVersion, files: artObjectFiles };
 
-const appFiles = ['shell.html', 'games.html', 'games-ui.js', 'app-shell.js', 'theme.js'].filter((f) => existsSync(path.join(dir, f)));
+const appFiles = ['shell.html', 'games.html', 'games-ui.js', 'app-shell.js', 'theme.js', 'sw.js', 'manifest.webmanifest'].filter((f) => existsSync(path.join(dir, f)));
 const appVersion = bundleHash(appFiles);
 
 const out = { app: { version: appVersion }, art, games: [] };

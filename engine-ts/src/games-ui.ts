@@ -11,6 +11,7 @@ import { draw, registerRenderer } from './renderer.js';
 import type { GameView } from './cardengine/games/module.js';
 import { loadSessions, createSession, selectSession, activeSession, getToken, setToken } from './session.js';
 import { metaFor, iconSvg } from './game-meta.js';
+import { registerPWA } from './pwa.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const board = $('board');
@@ -47,7 +48,7 @@ function render() {
   draw(board, v, sendIntent);
 }
 
-function registerSW() { try { if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js').catch(() => { /* */ }); } catch { /* */ } }
+
 
 /** Top-bar session switcher: switching re-joins the room as that identity. */
 function renderSessionBar() {
@@ -149,9 +150,52 @@ function initLogToggle() {
   if (btn && logBox) btn.onclick = () => { logBox.classList.toggle('hidden'); };
 }
 
+/** Fullscreen for the game board: real Fullscreen API when available (desktop/Android), otherwise a
+ *  CSS pseudo-fullscreen (iOS Safari has no element fullscreen). In fullscreen we try to lock landscape
+ *  for better use of the 16:9 table (silently ignored where unsupported). */
+function initFullscreen(): void {
+  const btn = document.getElementById('fsBtn');
+  const isFs = () => document.body.classList.contains('fs');
+  const setUi = () => { btn?.classList.toggle('active', isFs()); if (btn) btn.textContent = isFs() ? '⤢' : '⛶'; if (btn) btn.title = isFs() ? '退出全屏' : '全屏'; try { const f = document.getElementById('fsExit'); if (f) f.style.display = isFs() ? 'flex' : 'none'; } catch { /* */ } };
+  const lockLandscape = () => { try { const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> }; if (so?.lock) void so.lock('landscape').catch(() => {}); } catch { /* */ } };
+  const enter = async () => {
+    document.body.classList.add('fs'); setUi();
+    try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch { /* pseudo-fs */ }
+    lockLandscape();
+    // let the layout settle then redraw the Pixi canvas at the new size
+    try { window.dispatchEvent(new Event('resize')); } catch { /* */ }
+  };
+  const exit = async () => {
+    document.body.classList.remove('fs'); setUi();
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* */ }
+    try { const so = screen.orientation as unknown as { unlock?: () => void }; so?.unlock?.(); } catch { /* */ }
+    try { window.dispatchEvent(new Event('resize')); } catch { /* */ }
+  };
+  // floating exit button shown only in fullscreen (the bar is hidden there)
+  let floatBtn: HTMLButtonElement | null = null;
+  const ensureFloat = () => {
+    if (floatBtn) return floatBtn;
+    floatBtn = document.createElement('button');
+    floatBtn.id = 'fsExit'; floatBtn.textContent = '⤢ 退出全屏'; floatBtn.title = '退出全屏 (Esc)';
+    floatBtn.onclick = () => void exit();
+    document.body.appendChild(floatBtn);
+    return floatBtn;
+  };
+  if (btn) btn.onclick = () => { if (isFs()) void exit(); else void enter(); };
+  const syncFloat = () => { const f = ensureFloat(); f.style.display = isFs() ? 'flex' : 'none'; };
+  document.addEventListener('fullscreenchange', () => {
+    // leaving fullscreen with Esc/back must also drop pseudo-fs state
+    if (!document.fullscreenElement && document.body.classList.contains('fs') && !('ontouchstart' in window)) { document.body.classList.remove('fs'); setUi(); }
+  });
+  ensureFloat(); syncFloat();
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && isFs()) void exit(); if (ev.key === 'f' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); if (isFs()) void exit(); else void enter(); } });
+  setUi();
+}
+
 async function start() {
-  registerSW();
+  registerPWA();
   initLogToggle();
+  initFullscreen();
   const params = new URLSearchParams(location.search);
   const sessions = loadSessions();
   const pSess = params.get('session');

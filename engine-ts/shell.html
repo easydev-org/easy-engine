@@ -1,6 +1,14 @@
 <!doctype html>
 <html lang="zh"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<meta name="theme-color" content="#FBF6EF"/>
+<link rel="manifest" href="./manifest.webmanifest"/>
+<link rel="icon" href="./icon.svg" type="image/svg+xml"/>
+<link rel="apple-touch-icon" href="./icons/icon-180.png"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-title" content="easy-engine"/>
+<meta name="theme-color" content="#FBF6EF" media="(prefers-color-scheme: light)"/>
+<meta name="theme-color" content="#15120E" media="(prefers-color-scheme: dark)"/>
 <title>easy-engine · 游戏库</title>
 <style>/* easy-engine design system — follow Chogan (warm pastel paper, soft cards, pill controls, rounded
    tiles with per-game accents). Every page uses these tokens; components use them, never raw colours. */
@@ -110,7 +118,42 @@ main{max-width:1200px;margin:0 auto;padding:18px 16px 48px}
 /* game grid: Chogan-style square icon tiles with per-game accents */
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
 @media (min-width:620px){.grid{grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:22px 16px}}
-@media (max-width:560px){.top__in{padding:10px 12px;gap:6px}.brand h1{font-size:17px}.brand small{display:none}.spacer{display:none}.sessionbar{width:100%;order:5}.main{padding:14px 12px 40px}}
+@media (max-width:560px){
+  .top__in{padding:10px 12px;gap:6px}
+  .brand h1{font-size:17px}.brand small{display:none}
+  .spacer{display:none}
+  .top__in .pill{display:none}
+  .top__in>label.muted{display:none}
+  .top__in #theme{max-width:130px;min-height:40px;font-size:12px}
+  .brand__logo{width:34px;height:34px}
+  .sessionbar{width:100%;order:5;justify-content:space-between}
+  .sessionbar>.muted{display:none}
+  .sessionbar .sel{flex:1 1 auto;min-height:44px}
+  .sessionbar .btn{min-height:40px}
+  #themeDark{min-height:44px;width:44px}
+  main{padding:14px 12px calc(40px + env(safe-area-inset-bottom,0px))}
+  .grid{gap:16px 10px}
+  .game__actions .btn{min-height:36px;padding:0 12px;font-size:12px}
+  .hero h2{font-size:22px}
+  .search input{min-height:48px;font-size:16px}
+  .btn{min-height:44px}
+  .sel,.inp{min-height:44px}
+  .room{flex-direction:column;align-items:stretch}
+  .room .btn{align-self:flex-end}
+  .modal{padding:18px;border-radius:24px}
+  .modal__actions .btn{flex:1 1 100%}
+  .panel{padding:14px}
+}
+@media (min-width:561px) and (max-width:900px){ .top__in{padding:10px 14px} main{padding:16px 14px 44px} }
+/* PWA standalone: respect notch / home indicator */
+body{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.top{top:0}
+/* installed app hint (shown only before install in a browser) */
+.installbar{display:none;align-items:center;gap:10px;background:var(--c-accent-soft);color:var(--c-accent);border-radius:var(--r-md);padding:10px 14px;margin-bottom:14px;font-size:13px;font-weight:700}
+.installbar.show{display:flex}
+.installbar .btn{margin-left:auto;min-height:34px;padding:0 14px}
+.installbar .x{border:0;background:transparent;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:4px 6px}
+@media (display-mode:standalone){.installbar{display:none!important}}
 .game{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:0;background:none;border:0;cursor:pointer;min-width:0}
 .game__icon{width:100%;aspect-ratio:1;border-radius:24%;background:var(--game-soft,var(--c-surface-2));display:grid;place-items:center;box-shadow:var(--sh-rest);transition:box-shadow .15s ease,transform var(--t-fast) var(--ease);overflow:hidden;position:relative}
 .game__icon svg{width:100%;height:100%;display:block;transition:transform var(--t-mid) var(--ease)}
@@ -185,6 +228,11 @@ details.panel[open]>summary::after{transform:rotate(180deg)}
 </div></header>
 
 <main>
+  <div class="installbar" id="installbar">
+    <span>安装到桌面，离线也能玩</span>
+    <button class="btn btn--primary btn--sm" id="installBtn">安装</button>
+    <button class="x" id="installX" aria-label="关闭">✕</button>
+  </div>
   <section class="hero">
     <div><h2>选一款游戏，马上开始</h2><p>15 款回合制小游戏：5 款棋类 + 10 款卡牌。点一下即下载并开局（含共享贴图 + 该游戏 wasm）。</p></div>
     <div class="search">
