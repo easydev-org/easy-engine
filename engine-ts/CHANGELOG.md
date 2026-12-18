@@ -24,6 +24,27 @@ Rules:
 
 ## [Unreleased]
 
+### Added — standalone room screen, full-table rule, matchmaking queue; 斗地主 hand sorting
+- 斗地主: hand is now shown sorted from high to low (大王 > 小王 > 2 > A > K … > 3, equal values by uid) in both
+  the TS module and doudizhu.wasm (parity 5/5 + 5/5); multi-card play works (select pair/triple/straight →
+  出牌). TS cards carry suits (parity unchanged).
+- ROOM SCREEN (`room.html` / `room.js`): a separate page for every room — shows game, room code, invite
+  link, seat list (joined/empty with online dots) and a start button that is DISABLED until the table is
+  full ("必须满人才能进游戏"). Online: joining via the room link creates the room on first join; when the
+  last seat fills, all clients auto-enter the game. Local (`mode=local`): game only starts when all seats
+  have local player identities (prompt creates a new identity); the joined seats are saved and restored by
+  games.html?localroom=1.
+- MATCHMAKING QUEUE: shell "快速匹配（满人后自动开局）" → room.html?match=1; server keeps a per-game queue
+  (`queue`/`unqueue` control frames), broadcasts waiting/need counts; when enough players request the
+  same table size the server creates a `match-xxxx` room, reserves each seat with a token, sends
+  `{type:'matched', room, seat, token}`; clients store the token and enter the game directly. `/queues`
+  exposes queue sizes.
+- Shell lobby: 快速匹配 / 创建·加入房间 / 创建本地房间 / 观战; public room list "加入" goes to the room screen.
+- e2e `room.mjs` (room wait→full→game, matchmaking 2 players→one room→seats 0/1, local room full→game) + CI;
+  all 12 e2e suites PASS; 272 unit tests.
+
+## [Unreleased]
+
 ### Added — game settings menu: reconnect, restart (local), save/open replay, fullscreen, leave
 - Gear (⚙) button in the game bar opens a settings modal:
   · online: 重连服务器 (reconnect with seat token, keeps room state), 保存录像 (asks the server for the

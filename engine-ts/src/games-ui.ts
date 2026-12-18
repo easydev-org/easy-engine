@@ -393,8 +393,19 @@ async function start() {
     const joined: (string | null)[] = new Array(seats).fill(null);
     const me = activeSession();
     let activeSeat = isLocalRoom ? 0 : Math.max(0, Math.min(seats - 1, Number(params.get('seat') || 0)));
-    if (isLocalRoom) joined[0] = me.name;
-    else for (let i = 0; i < seats; i++) joined[i] = i === activeSeat ? me.name : `P${i + 1}`;
+    if (isLocalRoom) {
+      // restore the room screen's seats (only a full table can enter the game); fall back to creator
+      try {
+        const saved = JSON.parse(localStorage.getItem('easy-engine:localroom:' + room) || 'null');
+        if (saved && Array.isArray(saved.joined) && saved.joined.length === seats) {
+          for (let i = 0; i < seats; i++) joined[i] = saved.joined[i] ?? null;
+          if (typeof saved.activeSeat === 'number' && joined[saved.activeSeat]) activeSeat = saved.activeSeat;
+        }
+      } catch { /* */ }
+      if (!joined.some(Boolean)) joined[0] = me.name;
+      const mine = joined.indexOf(me.name);
+      if (mine >= 0) activeSeat = mine;
+    } else for (let i = 0; i < seats; i++) joined[i] = i === activeSeat ? me.name : `P${i + 1}`;
     const host = await loadWasmGame(packUrl, { seed, seats, seat: activeSeat }, {
       onView: (v) => { view = v; refreshLocalRoom(); render(); },
       onError: (e) => log('错误: ' + e),

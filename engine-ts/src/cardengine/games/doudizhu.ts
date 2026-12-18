@@ -120,7 +120,11 @@ export const doudizhu: GameModule = {
       seat: p.id, name: p.name, alive: true,
       status: [p.id === landlord ? '地主' : (landlord >= 0 ? '农民' : `叫分 ${g.vars[`bid${p.id}`] ?? '-'}`), `剩 ${inArea(g, p.id, 'hand').length}`],
       handCount: inArea(g, p.id, 'hand').length,
-      hand: viewer === p.id ? inArea(g, p.id, 'hand').map((e) => ({ ...cardView(e as never), note: String(e.data.rank) })) : [],
+      hand: viewer === p.id ? inArea(g, p.id, 'hand').map((e) => ({ ...cardView(e as never), note: String(e.data.rank) })).sort((a, b) => {
+        // display order: highest value first (大王 > 小王 > 2 > A > ... > 3), same value by uid asc
+        const va = Number((g.entities.get(a.uid)?.data as { v?: number } | undefined)?.v ?? 0), vb = Number((g.entities.get(b.uid)?.data as { v?: number } | undefined)?.v ?? 0);
+        return vb - va || a.uid - b.uid;
+      }) : [],
     }));
     const isTurn = viewer !== null && g.flow.actor === viewer && !g.over;
     return {

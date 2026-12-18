@@ -1,6 +1,6 @@
 {
   "app": {
-    "version": "0902441288f2dfcc"
+    "version": "39b7de6151af6b84"
   },
   "art": {
     "version": "177e7002d4d65808",
@@ -1621,14 +1621,14 @@
       "title": "斗地主",
       "minSeats": 3,
       "maxSeats": 3,
-      "version": "a13c5831d5dbc85c.177e7002",
+      "version": "5e535553542ef198.177e7002",
       "logic": {
-        "version": "a13c5831d5dbc85c",
+        "version": "5e535553542ef198",
         "files": [
           {
             "path": "packs/doudizhu.wasm",
-            "sha256": "d29a1a7068ed162b0ecd6fb194bd52e09980dea10cc4e07ba094db93c0009b75",
-            "bytes": 17079
+            "sha256": "a13a59983a4c7c9fce643829fee96b60fcc15e32f10b39a393f6717103dd13d2",
+            "bytes": 17304
           },
           {
             "path": "packs/doudizhu.meta.json",

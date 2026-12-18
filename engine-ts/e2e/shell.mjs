@@ -47,7 +47,10 @@ try {
     await page.waitForSelector('#lobby:not(.hidden)', { timeout: 4000 });
     await Promise.all([page.waitForNavigation({ timeout: 5000 }), page.click('#lobbyOnline')]);
     const nav = page.url();
-    ok(/games\.html\?.*game=blackjack/.test(nav), `clicking a game opens the lobby then games.html?game=... (${nav})`);
+    ok(/room\.html\?.*game=blackjack/.test(nav), `clicking a game opens the lobby then the standalone room screen (${nav})`);
+    // room screen: wait for players (full table) before entering the game
+    await page.waitForFunction(() => document.querySelectorAll('#seats .seat-chip').length >= 1, null, { timeout: 8000 });
+    ok((await page.locator('#startBtn').count()) === 1 && await page.locator('#startBtn').isDisabled(), 'room screen requires a full table before starting');
     await page.close();
   }
   {

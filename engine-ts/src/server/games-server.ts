@@ -98,6 +98,57 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
   const packsLoaded = registerWasmPacks(packDir).then((ids) => { if (ids.length) console.log('loaded wasm packs: ' + ids.join(',')); }).catch(() => { /* none */ });
 
   const rooms = new Map<string, Room>();
+  /** MATCHMAKING QUEUE: per game id, sockets waiting for a full table. When enough players are queued,
+   *  a room is created, seats are reserved with tokens, and each player gets {type:'matched', room, seat,
+   *  token}. The client then navigates to the room (join with token) — the queue connection closes. */
+  const queues = new Map<string, { sock: WebSocket; name: string; seats: number }[]>();
+  function queuedCount(game: string): number { return (queues.get(game) ?? []).length; }
+  function removeFromQueues(sock: WebSocket): void {
+    for (const [game, list] of queues) {
+      const i = list.findIndex((q) => q.sock === sock);
+      if (i >= 0) { list.splice(i, 1); if (!list.length) queues.delete(game); }
+    }
+  }
+  function queueInfo(game: string): Record<string, unknown> {
+    const mod = getGame(game);
+    const need = mod ? Math.max(mod.minSeats, 1) : 2;
+    return { type: 'queue', game, waiting: queuedCount(game), need };
+  }
+  async function enqueue(sock: WebSocket, gameId: string, name: string, seats?: number): Promise<void> {
+    const mod = getGame(gameId);
+    if (!mod) { control(sock, { type: 'error', reason: `unknown game ${gameId}` }); return; }
+    // table size = requested seats clamped to the game's range (default: min seats, so a queue fills fast)
+    const need = Math.max(mod.minSeats, Math.min(mod.maxSeats, Number(seats) || mod.minSeats));
+    removeFromQueues(sock);
+    let list = queues.get(gameId);
+    if (!list) { list = []; queues.set(gameId, list); }
+    if (!list.some((q) => q.sock === sock)) list.push({ sock, name: name || 'P', seats: need });
+    // tell everyone waiting in this queue (each player sees waiting/need for their chosen table size)
+    for (const q of list) control(q.sock, { type: 'queue', game: gameId, waiting: list.length, need: q.seats });
+    // match when enough players wanting the same table size are waiting
+    const sameSize = list.filter((q) => q.seats === need);
+    if (sameSize.length < need) return;
+    // enough players: pop the first `need` players wanting this size, create a matched room, reserve seats
+    const players = sameSize.slice(0, need);
+    const popped = list.filter((q) => !players.includes(q));
+    if (!popped.length) queues.delete(gameId); else queues.set(gameId, popped);
+    for (const q of popped) control(q.sock, { type: 'queue', game: gameId, waiting: popped.filter((x) => x.seats === q.seats).length, need: q.seats });
+    const roomName = 'match-' + Math.random().toString(36).slice(2, 8);
+    const seed = (Math.random() * 0xffffffff) >>> 0 || 1;
+    const wantSeats = need;
+    const got = await store.claim(roomName, nodeId, leaseTtlMs).catch(() => true);
+    if (!got) { for (const p of players) control(p.sock, { type: 'error', reason: 'match failed' }); return; }
+    const rec: RoomRecord = { v: 1, name: roomName, game: gameId, seed, seats: wantSeats, seq: 0, log: [], tokens: new Array(wantSeats).fill(undefined), names: new Array(wantSeats).fill(null), reserved: new Array(wantSeats).fill(null), lastActive: Date.now(), createdAt: Date.now() };
+    const r: Room = { name: roomName, game: mod, g: mod.create(seed, wantSeats), rec, seats: new Array(wantSeats).fill(undefined), spectators: new Set(), seq: 0, lastActive: Date.now(), maxSeats: wantSeats, audit: new AuditLog(Number(process.env.AUDIT_CAP) || 10000) };
+    for (let i = 0; i < players.length; i++) {
+      const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      rec.tokens[i] = token; rec.reserved[i] = { token, until: Date.now() + 60_000 };
+      rec.names![i] = players[i]!.name.slice(0, 24);
+      control(players[i]!.sock, { type: 'matched', room: roomName, game: gameId, seat: i, token, seats: wantSeats });
+    }
+    rooms.set(roomName, r);
+    await store.save(recordOf(r));
+  }
 
   /** Rebuild the live game from a stored record (create + replay), verify the digest, adopt it. */
   function rebuild(rec: RoomRecord): Room | undefined {
@@ -128,6 +179,10 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
     res.setHeader('access-control-allow-origin', '*');
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
     if (url === '/games') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(listGames())); return; }
+    if (url === '/queues') {
+      const list = [...queues.entries()].map(([game, arr]) => ({ game, waiting: arr.length, need: getGame(game)?.minSeats ?? 2 }));
+      res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(list)); return;
+    }
     if (url === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, node: nodeId, rooms: rooms.size })); return; }
     if (staticDir) {
       // serve the static app on the same origin (path traversal guarded)
@@ -173,6 +228,8 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
       else if (kind === FRAME_CONTROL) { try { msg = decodeControl(raw); } catch { control(sock, { type: 'error', reason: 'bad control frame' }); return; } }
       else { control(sock, { type: 'error', reason: 'expected a binary frame' }); return; }
 
+      if (msg.type === 'queue') { await enqueue(sock, String(msg.game || 'blackjack'), String(msg.name || 'P'), Number(msg.seats) || undefined); return; }
+      if (msg.type === 'unqueue') { removeFromQueues(sock); control(sock, { type: 'queue', game: String(msg.game || ''), waiting: 0, need: 0, cancelled: true }); return; }
       if (msg.type === 'join' || msg.type === 'spectate') {
         const name = String(msg.room || 'default').slice(0, 32);
         let r = rooms.get(name);
@@ -286,6 +343,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
     });
 
     sock.on('close', () => {
+      removeFromQueues(sock);
       if (!room) return;
       if (spectating) { room.spectators.delete(sock); return; }
       room.seats[seat] = undefined;

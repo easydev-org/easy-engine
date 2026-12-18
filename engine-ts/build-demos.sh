@@ -16,7 +16,7 @@ rm -rf dist && npx tsc
 echo "[2/4] assemble demo dir"
 DEMO="$HERE/demo"
 rm -rf "$DEMO" && mkdir -p "$DEMO"
-cp games.html shell.html "$DEMO"/
+cp games.html shell.html room.html "$DEMO"/
 # card-face / card-back textures (data-driven by the renderer)
 mkdir -p "$DEMO"/cards && cp "$HERE"/assets/cards/*.png "$DEMO"/cards/ 2>/dev/null || true
 # game catalogue for the app shell (10 built-in games)
@@ -35,6 +35,7 @@ bundle_entry() { # src-entry, out-name
 }
 bundle_entry games-ui games-ui.js
 bundle_entry app-shell app-shell.js
+bundle_entry room-ui room.js
 # theme.js is a plain module with no bare imports — copy it for the inline ?theme= loader in games.html
 cp dist/theme.js "$DEMO"/theme.js
 cp src/sw.js "$DEMO"/sw.js

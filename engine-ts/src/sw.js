@@ -5,7 +5,7 @@
 //    to network and let the page cache it on install.
 const SHELL = 'easy-engine-shell-v2';
 const ASSETS = 'easy-engine-assets-v1';
-const SHELL_FILES = ['./shell.html', './games.html', './index.html', './games-ui.js', './app-shell.js', './theme.js', './games.json', './manifest.json', './manifest.webmanifest', './icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './icons/icon-maskable-512.png'];
+const SHELL_FILES = ['./shell.html', './games.html', './room.html', './room.js', './index.html', './games-ui.js', './app-shell.js', './theme.js', './games.json', './manifest.json', './manifest.webmanifest', './icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

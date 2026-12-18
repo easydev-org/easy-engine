@@ -75,7 +75,7 @@ async function refreshRooms() {
 function joinRoom(room: string, game: string, seats: number, spectate: boolean) {
   const ses = activeSession();
   const server = serverUrl() || defaultServer();
-  const u = new URL('./games.html', location.href);
+  const u = new URL(spectate ? './games.html' : './room.html', location.href);
   u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('game', game);
   u.searchParams.set('seats', String(seats)); u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id);
   if (spectate) u.searchParams.set('spectate', '1');
@@ -219,12 +219,21 @@ function renderLobby() {
   }
   const seats = () => Number(seatSel.value) || g.maxSeats;
   ($('lobbyOnline') as HTMLButtonElement).onclick = () => {
-    const room = roomInp.value.trim() || 'lobby';
+    // ROOM SCREEN: opens room.html with the chosen room name; the game starts only when full.
+    const room = roomInp.value.trim() || ('room-' + Math.random().toString(36).slice(2, 6));
     const server = srv || defaultServer();
-    const u = new URL('./games.html', location.href);
-    u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('game', g.id);
-    u.searchParams.set('seats', String(seats())); u.searchParams.set('theme', theme.id);
-    u.searchParams.set('session', ses.id);
+    const u = new URL('./room.html', location.href);
+    u.searchParams.set('game', g.id); u.searchParams.set('room', room); u.searchParams.set('seats', String(seats()));
+    u.searchParams.set('server', server); u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id);
+    location.href = u.toString();
+  };
+  const matchBtn = document.getElementById('lobbyMatch') as HTMLButtonElement | null;
+  if (matchBtn) matchBtn.onclick = () => {
+    // MATCHMAKING QUEUE: no room name — waits until enough players are queued, then the server makes the room.
+    const server = srv || defaultServer();
+    const u = new URL('./room.html', location.href);
+    u.searchParams.set('game', g.id); u.searchParams.set('seats', String(seats())); u.searchParams.set('match', '1');
+    u.searchParams.set('server', server); u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id);
     location.href = u.toString();
   };
   ($('lobbyLocal') as HTMLButtonElement).onclick = () => {
@@ -233,10 +242,9 @@ function renderLobby() {
     const st = manifest ? statusFor(manifest).find((x) => x.game.id === g.id) : undefined;
     if (!st?.canPlayLocal) { $('lobbyMsg').textContent = '本地/单机需要该游戏的逻辑包 (.wasm) 已下载；点游戏图标会自动下载。'; return; }
     const room = 'local-' + Math.random().toString(36).slice(2, 6);
-    const u = new URL('./games.html', location.href);
-    u.searchParams.set('pack', `./packs/${g.id}.wasm`); u.searchParams.set('seat', '0'); u.searchParams.set('seats', String(seats()));
+    const u = new URL('./room.html', location.href);
+    u.searchParams.set('mode', 'local'); u.searchParams.set('game', g.id); u.searchParams.set('seats', String(seats()));
     u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id); u.searchParams.set('room', room);
-    u.searchParams.set('localroom', '1');
     location.href = u.toString();
   };
   ($('lobbySpectate') as HTMLButtonElement).onclick = () => {
@@ -268,8 +276,9 @@ async function initJoinHost() {
     const server = serverUrl() || defaultServer();
     const room = ($('room') as HTMLInputElement).value || 'lobby';
     const ses = activeSession();
-    const u = new URL('./games.html', location.href);
-    u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id);
+    const u = new URL('./room.html', location.href);
+    const game = ($('roomGame') as HTMLSelectElement | null)?.value || 'blackjack';
+    u.searchParams.set('game', game); u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('seats', '0'); u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id);
     location.href = u.toString();
   };
   ($('host') as HTMLButtonElement).onclick = async () => {

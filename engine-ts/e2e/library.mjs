@@ -85,10 +85,12 @@ try {
       await page.fill('#server', `ws://127.0.0.1:${launched.port}/`);
       await page.dispatchEvent('#server', 'change');
       await page.fill('#lobbyRoom', 'duo-room');
-      await page.click('#lobbyOnline');
+      // for the seat/session test go straight to the game page (the room screen is covered by e2e/room.mjs)
+      const sid = await page.evaluate(() => JSON.parse(localStorage.getItem('easy-engine:sessions')).active);
+      await page.goto(`${base}/ts-games/games.html?server=ws%3A%2F%2F127.0.0.1%3A${launched.port}%2F&room=duo-room&game=blackjack&seats=2&session=${sid}`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => window.__game && window.__game.view && window.__game.view.seats, null, { timeout: 8000 });
       const p1 = await page.evaluate(() => ({ you: window.__game.view.you, session: window.__game.session.name, room: new URLSearchParams(location.search).get('room') }));
-      ok(p1.you === 0, `first session seated at seat 0 (${p1.session}, room ${p1.room})`);
+      ok(p1.you === 0, `first session seated at seat 0 (you=${p1.you}, ${p1.session}, room ${p1.room})`);
       ok(p1.session !== '玩家' && /^[\u4e00-\u9fa5]{2,6}\d{2}$/.test(p1.session), `session name is a random name (${p1.session})`);
 
       // create a NEW session in the game page's top bar and reconnect -> same room, another seat

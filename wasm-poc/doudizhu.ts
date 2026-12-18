@@ -238,6 +238,13 @@ export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
 }
 
 function rankName(uid: i32): string { return RANKS[G_.cardR[uid]]; }
+// hand display order: highest card value first (大王 > 小王 > 2 > A > K ... > 3), same value by uid
+function sortedHand(h: i32[]): i32[] {
+  const a: i32[] = [];
+  for (let i = 0; i < h.length; i++) a.push(h[i]);
+  for (let i = 1; i < a.length; i++) { const x = a[i]; const xv = valOf(x); let j = i - 1; while (j >= 0 && (valOf(a[j]) < xv || (valOf(a[j]) == xv && a[j] > x))) { a[j + 1] = a[j]; j--; } a[j + 1] = x; }
+  return a;
+}
 function valOf(uid: i32): i32 { return G_.cardV[uid]; }
 
 export function gview(gid: i32, seat: i32): usize {
@@ -248,7 +255,7 @@ export function gview(gid: i32, seat: i32): usize {
     if (s) out += ',';
     const st = s == ll ? '地主' : (ll >= 0 ? '农民' : '叫分 -');
     out += '{"seat":' + s.toString() + ',"name":"P' + (s + 1).toString() + '","alive":true,"status":["' + st + '","剩 ' + handLen(s).toString() + '"],"handCount":' + handLen(s).toString() + ',"hand":[';
-    if (s == seat) { for (let i = 0; i < G_.hands[s].length; i++) { if (i) out += ','; const u = G_.hands[s][i]; out += '{"uid":' + u.toString() + ',"name":"' + rankName(u) + '","rank":"' + rankName(u) + '","suit":"' + DDZ_SUITS[u % 4] + '","v":' + valOf(u).toString() + '}'; } }
+    if (s == seat) { const ord = sortedHand(G_.hands[s]); for (let i = 0; i < ord.length; i++) { if (i) out += ','; const u = ord[i]; out += '{"uid":' + u.toString() + ',"name":"' + rankName(u) + '","rank":"' + rankName(u) + '","suit":"' + DDZ_SUITS[u % 4] + '","v":' + valOf(u).toString() + '}'; } }
     out += ']}';
   }
   out += '],"table":[';
