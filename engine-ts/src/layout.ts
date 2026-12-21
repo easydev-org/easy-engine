@@ -20,7 +20,7 @@ export type RegionSource =
   | { kind: 'allSeats'; zone: string }
   | { kind: 'seatInfo'; seat: 'each' | 'self' };
 export interface RegionLayout {
-  type: 'row' | 'grid' | 'fan' | 'stack' | 'free' | 'ring';
+  type: 'row' | 'grid' | 'fan' | 'stack' | 'free' | 'ring' | 'perSeat';
   gap?: number;
   cols?: number;
   arc?: number;
@@ -112,11 +112,9 @@ function collectSource(view: GameView, src: RegionSource | undefined): { seat?: 
   if (src.kind === 'seatInfo') {
     const seats = src.seat === 'self' ? view.seats.filter((s) => s.seat === view.you) : view.seats;
     return seats.map((s) => {
-      // 3+ player games hide other hands completely; show the count on the seat plate (2p games show
-      // the other hand as card backs, 1p games have no other seat)
-      const status = view.seats.length > 2 && s.seat !== view.you && s.handCount > 0
-        ? [...s.status, `手牌 ${s.handCount}`] : s.status;
-      return { seat: s.seat, zone: 'info', cards: [], plate: { name: s.name, status } };
+      // Hand counts are drawn as a badge on the seat plate by the renderer (all other seats), and for
+      // 2-player games the other hand is also shown as card backs in the opponent hand dock.
+      return { seat: s.seat, zone: 'info', cards: [], plate: { name: s.name, status: s.status } };
     });
   }
   if (src.kind === 'allSeats') {
@@ -323,16 +321,29 @@ export function solveTable(view: GameView, layout: TableLayout, hostAspect?: num
       placeCells(view.cells ?? [], rAbs, z, region.layout, region.item);
     } else if (region.source) {
       const groups = collectSource(view, region.source);
-      for (const g of groups) {
+      // perSeat: split the region into one column per seat group (each player gets their own hand dock)
+      if (region.layout?.type === 'perSeat' && groups.length > 1) {
+        const colW = rAbs.w / groups.length;
+        for (let gi = 0; gi < groups.length; gi++) {
+          const g = groups[gi]!;
+          const sub: Rect = { x: rAbs.x + gi * colW + colW * 0.02, y: rAbs.y, w: colW * 0.96, h: rAbs.h };
+          placeCards(g.cards, g.seat, g.zone, sub, z, { ...region.layout, type: 'row' }, item, layout.design);
+        }
+      } else for (const g of groups) {
         if (g.plate) {
-          // seat info plate (text), one per seat
+          // seat info plate (avatar + name + status), one per seat
           const gi = groups.indexOf(g);
           const sw = 1 / Math.max(1, groups.length);
           const px = rAbs.x + gi * sw * rAbs.w, py = rAbs.y;
+          const seatInfo = view.seats.find((s) => s.seat === g.seat);
           items.push({
             uid: -1, kind: 'plate', name: g.plate.name, text: `${g.plate.name}\n${g.plate.status.join(' · ')}`,
             seat: g.seat, zone: 'info', shape: 'plate', x: px, y: py, w: sw * rAbs.w * 0.96, h: rAbs.h, z: z + 0.001,
             faceDown: false,
+            data: {
+              seat: g.seat, handCount: seatInfo?.handCount ?? 0, alive: seatInfo?.alive ?? true,
+              self: g.seat === view.you, actor: view.turn?.actor === g.seat,
+            },
           });
         } else {
           placeCards(g.cards, g.seat, g.zone, rAbs, z, region.layout, item, layout.design);
@@ -434,23 +445,24 @@ export const GAME_TABLE_LAYOUTS: Record<string, TableLayout> = {
   blackjack: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
     { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
     { id: 'dealer', rect: { x: 0.26, y: 0.14, w: 0.48, h: 0.34 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.12 }, item: { shape: 'card', w: 0.17, h: 0.80 } },
+    { id: 'others', rect: { x: 0.10, y: 0.10, w: 0.80, h: 0.16 }, z: 2.2, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'perSeat' }, item: { shape: 'card', faceDown: true, w: 0.10, h: 0.92 } },
     { id: 'my-hand', rect: { x: 0.14, y: 0.55, w: 0.72, h: 0.38 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'row', gap: 0.12 }, item: { shape: 'card', w: 0.20, h: 0.80 } },
   ] } },
   uno: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
     { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
     { id: 'pile', rect: { x: 0.40, y: 0.13, w: 0.20, h: 0.36 }, z: 2, source: { kind: 'table' }, layout: { type: 'stack', overlap: 0.5 }, item: { shape: 'card', w: 0.55, h: 0.90 } },
-    { id: 'others', rect: { x: 0.04, y: 0.12, w: 0.32, h: 0.20 }, z: 2.5, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row' }, item: { shape: 'card', faceDown: true, w: 0.24, h: 0.85 } },
+    { id: 'others', rect: { x: 0.04, y: 0.12, w: 0.32, h: 0.20 }, z: 2.5, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'perSeat' }, item: { shape: 'card', faceDown: true, w: 0.24, h: 0.85 } },
     { id: 'my-hand', rect: { x: 0.04, y: 0.54, w: 0.92, h: 0.42 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 12 }, item: { shape: 'card', w: 0.085, h: 0.76 } },
   ] } },
   gofish: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
     { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'others', rect: { x: 0.04, y: 0.12, w: 0.40, h: 0.22 }, z: 2, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row', gap: 0.06 }, item: { shape: 'card', faceDown: true, w: 0.16, h: 0.85 } },
+    { id: 'others', rect: { x: 0.04, y: 0.12, w: 0.40, h: 0.22 }, z: 2, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'perSeat' }, item: { shape: 'card', faceDown: true, w: 0.16, h: 0.85 } },
     { id: 'my-hand', rect: { x: 0.04, y: 0.46, w: 0.92, h: 0.44 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 10 }, item: { shape: 'card', w: 0.095, h: 0.80 } },
   ] } },
   loveletter: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
     { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
     { id: 'table', rect: { x: 0.30, y: 0.14, w: 0.40, h: 0.32 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.20, h: 0.80 } },
-    { id: 'others', rect: { x: 0.20, y: 0.48, w: 0.60, h: 0.21 }, z: 2.5, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row', gap: 0.10 }, item: { shape: 'card', faceDown: true, w: 0.16, h: 0.98 } },
+    { id: 'others', rect: { x: 0.20, y: 0.48, w: 0.60, h: 0.21 }, z: 2.5, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'perSeat' }, item: { shape: 'card', faceDown: true, w: 0.16, h: 0.98 } },
     { id: 'my-hand', rect: { x: 0.24, y: 0.68, w: 0.52, h: 0.28 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.22, h: 0.85 } },
   ] } },
   doudizhu: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
@@ -484,7 +496,7 @@ export const GAME_TABLE_LAYOUTS: Record<string, TableLayout> = {
   ] } },
   sanguosha: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
     { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.09 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
-    { id: 'others', rect: { x: 0.20, y: 0.13, w: 0.60, h: 0.18 }, z: 2.4, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row', gap: 0.10 }, item: { shape: 'card', faceDown: true, w: 0.10, h: 0.95 } },
+    { id: 'others', rect: { x: 0.20, y: 0.13, w: 0.60, h: 0.18 }, z: 2.4, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'perSeat' }, item: { shape: 'card', faceDown: true, w: 0.10, h: 0.95 } },
     { id: 'my-equip', rect: { x: 0.72, y: 0.20, w: 0.26, h: 0.32 }, z: 2, source: { kind: 'seat', seat: 'self', zone: '装备' }, layout: { type: 'grid', cols: 2 }, item: { shape: 'card', w: 0.9, h: 0.46 } },
     { id: 'my-hand', rect: { x: 0.04, y: 0.52, w: 0.92, h: 0.44 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 10 }, item: { shape: 'card', w: 0.09, h: 0.80 } },
   ] } },

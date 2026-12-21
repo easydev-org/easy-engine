@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="zh"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<link rel="manifest" href="./manifest.webmanifest"/>
-<link rel="icon" href="./icon.svg" type="image/svg+xml"/>
-<link rel="apple-touch-icon" href="./icons/icon-180.png"/>
+<link rel="manifest" href="./manifest.webmanifest?v=2"/>
+<link rel="icon" href="./icon.svg?v=2" type="image/svg+xml"/>
+<link rel="apple-touch-icon" href="./icons/icon-180.png?v=2"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
-<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="easy-engine"/>
 <meta name="theme-color" content="#FBF6EF" media="(prefers-color-scheme: light)"/>
 <meta name="theme-color" content="#15120E" media="(prefers-color-scheme: dark)"/>
@@ -247,6 +247,14 @@ body.fs .is-picking .hover-menu{display:flex}
 .replay-bar .sel{min-height:38px}
 body:has(.replay-bar) .gbar #settingsBtn,body:has(.replay-bar) .gbar #fsBtn{pointer-events:none;opacity:.4}
 @media (max-width:700px){ .settings-box{padding:16px} .settings-actions .btn{min-height:48px} .replay-bar{border-radius:20px;padding:8px 10px} }
+/* full-screen game: on phones (and in forced landscape) hide the top bar so only the table + floating
+   controls remain; the floating exit button stays for leaving fullscreen. */
+@media (max-width: 900px){
+  body.fs .gbar, body.fs aside, body.fs #side{display:none!important}
+  body.fs main{padding:0!important;gap:0}
+  body.fs .board-wrap{width:100%;height:100dvh}
+  body.fs #board{width:100%;height:100dvh;overflow:hidden}
+}
 /* ---- FORCED LANDSCAPE: on a portrait screen every game is shown rotated 90° (fills the screen as in
    landscape), and the Fullscreen button / first touch also tries to lock the device orientation. ---- */
 @media (orientation: portrait) and (max-width: 900px){

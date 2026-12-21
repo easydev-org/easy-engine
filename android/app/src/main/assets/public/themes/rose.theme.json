@@ -1,0 +1,15 @@
+{
+  "id": "rose",
+  "title": "玫瑰 Rose",
+  "vars": {
+    "--c-bg": "#FBF2F4",
+    "--c-bg-tint": "#F4E3E8",
+    "--c-surface": "#FFFFFF",
+    "--c-surface-2": "#F9EEF1",
+    "--c-surface-3": "#F0E0E6",
+    "--c-line": "#E8D3DB",
+    "--c-text": "#2E2026",
+    "--c-text-dim": "#735C66",
+    "--c-text-faint": "#9A8590"
+  }
+}

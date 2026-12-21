@@ -204,9 +204,18 @@ function initFullscreen(): void {
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && isFs()) void exit(); if (ev.key === 'f' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); if (isFs()) void exit(); else void enter(); } });
   // Forced landscape: on a phone held upright, the page is shown rotated by CSS; the first touch also
   // asks the OS to lock the orientation to landscape (works where supported; silently ignored elsewhere).
-  const tryLock = () => { try { const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> }; if (so?.lock && window.matchMedia?.('(orientation: portrait) and (max-width: 900px)').matches) void so.lock('landscape').catch(() => {}); } catch { /* */ } };
-  window.addEventListener('pointerdown', tryLock, { once: true });
-  window.addEventListener('touchstart', tryLock, { once: true, passive: true });
+  // On phones the game must be full-screen: the first user gesture (the only moment browsers allow
+  // requestFullscreen) enters real fullscreen + locks landscape, so the phone status bar is hidden.
+  // On a portrait phone the CSS already shows the page rotated 90° (forced landscape); body.fs then
+  // hides the top bar too, leaving only the table + a small exit/back affordance.
+  const isPhone = () => { try { return window.matchMedia?.('(max-width: 900px), (pointer: coarse)').matches ?? false; } catch { return false; } };
+  const autoFullscreen = () => {
+    if (!isPhone() || isFs()) return;
+    try { const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> }; if (so?.lock) void so.lock('landscape').catch(() => {}); } catch { /* */ }
+    void enter();
+  };
+  window.addEventListener('pointerdown', autoFullscreen, { once: true, capture: true });
+  window.addEventListener('touchstart', autoFullscreen, { once: true, passive: true, capture: true });
   setUi();
 }
 
@@ -431,37 +440,52 @@ async function start() {
     const events: ActionEvent[] = [];
     let hostRef: typeof localHost;
     let botRunning = false;
+    let botTimer: ReturnType<typeof setTimeout> | undefined;
+    // AI PACING: bots think for a short, readable moment (~0.45–0.8s) before each move so the human can
+    // follow what happened (an instant AI reply looked like a frozen/glitched screen).
+    const AI_THINK_MS = 520;
+    // Decide the next AI seat that can move right now, or undefined when it is the human's turn / game over.
+    type LocalHostAi = { viewFor?: (s: number) => GameView; sendAs?: (s: number, m: Record<string, unknown>) => boolean };
+    const nextBotMove = (h: LocalHostAi): { botSeat: number; view: GameView; action: Record<string, unknown>; event: ActionEvent } | undefined => {
+      const v0 = h.viewFor!(activeSeat);
+      if (v0.over) return undefined;
+      // who acts now? prompted seats first, else the turn actor
+      const actors: number[] = [];
+      for (let s = 0; s < seats; s++) { const v = h.viewFor!(s); if (!v.over && v.prompt?.yours) actors.push(s); }
+      if (!actors.length) { const a = v0.turn?.actor; if (typeof a === 'number' && a >= 0 && a < seats) actors.push(a); }
+      const botSeat = actors.find((s) => !!bots[s]);
+      if (botSeat === undefined) return undefined;
+      const vb = h.viewFor!(botSeat);
+      const cands = candidatesForView(vb, gameId, events);
+      if (!cands.length) return undefined;
+      const pick = pickHeuristicAction(vb, cands, events, gameId);
+      if (!pick) return undefined;
+      for (const c of [pick, ...cands]) {
+        if (c !== pick && c.key === pick.key) continue;
+        // probe acceptance without committing: only sendAs mutates, so try in order until one is accepted
+        if (h.sendAs!(botSeat, c.action)) return { botSeat, view: vb, action: c.action, event: buildEvent(vb, botSeat, c.action) };
+      }
+      return undefined;
+    };
+    // One AI step per timer tick (never a synchronous loop): the board visibly updates between moves.
+    const scheduleBot = (delay = AI_THINK_MS) => {
+      if (botTimer !== undefined) return;
+      botTimer = setTimeout(() => { botTimer = undefined; runLocalBots(); }, delay);
+    };
     const runLocalBots = () => {
-      const h = hostRef as unknown as { viewFor?: (s: number) => GameView; sendAs?: (s: number, m: Record<string, unknown>) => boolean } | undefined;
+      const h = hostRef as unknown as LocalHostAi | undefined;
       if (!h?.viewFor || !h?.sendAs) return;
       if (!bots.some(Boolean)) return;
       if (botRunning) return;
       botRunning = true;
+      let moved = false;
       try {
-      let guard = 0;
-      while (guard++ < 500) {
-        const v0 = h.viewFor(activeSeat);
-        if (v0.over) break;
-        // who acts now? prompted seats first, else the turn actor
-        const actors: number[] = [];
-        for (let s = 0; s < seats; s++) { const v = h.viewFor(s); if (!v.over && v.prompt?.yours) actors.push(s); }
-        if (!actors.length) { const a = v0.turn?.actor; if (typeof a === 'number' && a >= 0 && a < seats) actors.push(a); }
-        const botSeat = actors.find((s) => !!bots[s]);
-        if (botSeat === undefined) break;
-        const vb = h.viewFor(botSeat);
-        const cands = candidatesForView(vb, gameId, events);
-        if (!cands.length) break;
-        const pick = pickHeuristicAction(vb, cands, events, gameId);
-        if (!pick) break;
-        let ok = h.sendAs(botSeat, pick.action);
-        if (!ok) {
-          for (const c of cands) { if (c.key === pick.key) continue; if (h.sendAs(botSeat, c.action)) { ok = true; events.push(buildEvent(vb, botSeat, c.action)); break; } }
-        } else events.push(buildEvent(vb, botSeat, pick.action));
-        if (!ok) break;
-      }
+        const mv = nextBotMove(h);
+        if (mv) { moved = true; events.push(mv.event); if (events.length > 400) events.splice(0, events.length - 400); }
       } finally { botRunning = false; }
       // a bot move may have opened a new prompt for the human → reflect it in the current view
       try { const v = h.viewFor(activeSeat); view = v; refreshLocalRoom(); render(); } catch { /* */ }
+      if (moved) scheduleBot(AI_THINK_MS);
     };
     const host = await loadWasmGame(packUrl, { seed, seats, seat: activeSeat }, {
       onView: (v) => { view = v; refreshLocalRoom(); render(); },
@@ -477,7 +501,7 @@ async function start() {
       events.push(buildEvent(pre, activeSeat, m));
       if (events.length > 400) events.splice(0, events.length - 400);
       // after a human move it is the AI seats' turn: let them play (UNO / Love Letter / all AI games)
-      if (bots.some(Boolean) && !botRunning) setTimeout(runLocalBots, 120);
+      if (bots.some(Boolean)) scheduleBot(320);
     };
     function refreshLocalRoom(): void {
       if (!isLocalRoom) return; // direct seat view: no local room panel
@@ -496,12 +520,12 @@ async function start() {
       get aiMode() { return isAiMode; },
       get bots() { return bots.slice(); },
       joinSeat: (seat: number, name?: string) => { if (!isLocalRoom || seat < 0 || seat >= seats || joined[seat]) return false; joined[seat] = name || activeSession().name; refreshLocalRoom(); return true; },
-      setActiveSeat: (seat: number) => { if (!isLocalRoom || seat < 0 || seat >= seats || !joined[seat] || bots[seat]) return false; activeSeat = seat; host.setSeat?.(seat); refreshLocalRoom(); if (bots.some(Boolean)) setTimeout(runLocalBots, 120); return true; },
+      setActiveSeat: (seat: number) => { if (!isLocalRoom || seat < 0 || seat >= seats || !joined[seat] || bots[seat]) return false; activeSeat = seat; host.setSeat?.(seat); refreshLocalRoom(); if (bots.some(Boolean)) scheduleBot(320); return true; },
     };
     refreshLocalRoom();
     if (isAiMode) log('单机对战 AI：你是座位 1，其余座位由启发式 AI 控制');
     else log('本地房间 ' + room + ' 已创建，等待玩家加入（点上方空位加入，然后切换视角）');
-    if (bots.some(Boolean)) setTimeout(() => runLocalBots(), 60);
+    if (bots.some(Boolean)) scheduleBot(700);
     return;
   }
   serverUrl = params.get('server') || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`;

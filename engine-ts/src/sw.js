@@ -3,9 +3,9 @@
 //  · game assets (packs/*.wasm, cards/*.png, themes/*) : cache-first from the asset Cache Storage that
 //    assets.ts fills (same cache name), so an installed game runs with no network at all; otherwise proxy
 //    to network and let the page cache it on install.
-const SHELL = 'easy-engine-shell-v3';
+const SHELL = 'easy-engine-shell-v4';
 const ASSETS = 'easy-engine-assets-v1';
-const SHELL_FILES = ['./shell.html', './games.html', './room.html', './room.js', './index.html', './games-ui.js', './app-shell.js', './theme.js', './games.json', './manifest.json', './manifest.webmanifest', './icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './icons/icon-maskable-512.png'];
+const SHELL_FILES = ['./shell.html', './games.html', './room.html', './room.js', './index.html', './games-ui.js', './app-shell.js', './theme.js', './games.json', './manifest.json', './manifest.webmanifest?v=2', './icon.svg?v=2', './icons/icon-192.png?v=2', './icons/icon-512.png?v=2', './icons/icon-180.png?v=2', './icons/icon-maskable-512.png?v=2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

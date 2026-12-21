@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"/>
+<meta name="theme-color" content="#FBF6EF"/>
+<link rel="manifest" href="./manifest.webmanifest?v=2"/>
+<link rel="icon" href="./icon.svg?v=2" type="image/svg+xml"/>
+<link rel="apple-touch-icon" href="./icons/icon-180.png?v=2"/>
+<title>easy-engine · 房间</title>
+<style>
+:root{
+  color-scheme:light;
+  --c-bg:#FBF6EF;--c-bg-tint:#F4EADD;--c-surface:#FFFFFF;--c-surface-2:#F7F1E8;--c-surface-3:#EFE6D9;
+  --c-line:#E7DACA;--c-text:#2C2620;--c-text-dim:#766A5D;--c-text-faint:#958878;
+  --c-accent:#E07A5F;--c-accent-soft:#FBE7DF;--c-accent-ink:#FFFFFF;
+  --c-good:#5C9A6B;--c-good-soft:#E1F0E4;--c-warn:#C8912F;--c-warn-soft:#F8EDD6;--c-bad:#C8574B;--c-bad-soft:#FAE3E0;
+  --r-xs:8px;--r-sm:12px;--r-md:18px;--r-lg:24px;--r-xl:32px;--r-pill:999px;
+  --sh-1:0 1px 2px rgba(78,58,38,.06),0 2px 6px rgba(78,58,38,.05);
+  --sh-2:0 2px 6px rgba(78,58,38,.07),0 8px 20px rgba(78,58,38,.07);
+  --sh-3:0 6px 14px rgba(78,58,38,.09),0 18px 40px rgba(78,58,38,.10);
+  --sh-rest:0 1px 2px rgba(60,40,20,.20),0 4px 10px rgba(60,40,20,.16);
+  --f:system-ui,-apple-system,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--c-bg:#15120E;--c-bg-tint:#1D1913;--c-surface:#211C16;--c-surface-2:#2A241C;--c-surface-3:#342C22;--c-line:#3A3128;--c-text:#F4EEE4;--c-text-dim:#A99C8B;--c-text-faint:#7C7162;--c-accent:#E8917A;--c-accent-soft:#3A2620;--c-accent-ink:#201410;--c-good:#7ABE8A;--c-good-soft:#24301F;--c-warn:#DFB45E;--c-warn-soft:#33291A;--c-bad:#E0796C;--c-bad-soft:#362020;--sh-1:0 1px 2px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.25);--sh-2:0 2px 6px rgba(0,0,0,.35),0 8px 20px rgba(0,0,0,.3);--sh-3:0 6px 14px rgba(0,0,0,.4),0 18px 40px rgba(0,0,0,.38);--sh-rest:0 1px 2px rgba(0,0,0,.55),0 4px 10px rgba(0,0,0,.45)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%;margin:0}
+body{background:var(--c-bg);color:var(--c-text);font:15px/1.6 var(--f);display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+  background-image:radial-gradient(color-mix(in srgb,var(--c-text) 5%,transparent) 1.2px,transparent 1.7px);background-size:18px 18px}
+.gbar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--c-surface);border-bottom:1px solid var(--c-line);flex-wrap:wrap}
+.gbar a{text-decoration:none}
+.gbar__icon{width:38px;height:38px;border-radius:12px;background:var(--game-soft,var(--c-surface-2));overflow:hidden;flex:none;box-shadow:var(--sh-1)}
+.gbar__icon svg{width:100%;height:100%;display:block}
+.gbar__title{font-weight:800;font-size:17px}
+.spacer{flex:1}
+.btn{min-height:40px;padding:0 18px;border-radius:var(--r-pill);border:0;background:var(--c-surface-2);color:var(--c-text);font:inherit;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease}
+.btn:hover{box-shadow:var(--sh-2)}.btn:active{transform:scale(.96)}
+.btn:disabled{opacity:.45;cursor:default;box-shadow:none}
+.btn--primary{background:var(--game,var(--c-accent));color:#fff;box-shadow:var(--sh-2)}
+.btn--ghost{background:transparent;color:var(--c-text-dim)}
+.btn--icon{width:40px;padding:0;border-radius:12px}
+.btn--sm{min-height:34px;padding:0 14px;font-size:13px}
+.btn--lg{min-height:54px;padding:0 34px;font-size:17px}
+main{flex:1;display:flex;align-items:center;justify-content:center;padding:18px 14px 40px}
+.card{width:100%;max-width:480px;background:var(--c-surface);border-radius:var(--r-xl);box-shadow:var(--sh-3);padding:24px}
+.head{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.head .big{width:64px;height:64px;border-radius:18px;background:var(--game-soft,var(--c-surface-2));overflow:hidden;flex:none;box-shadow:var(--sh-rest)}
+.head .big svg{width:100%;height:100%;display:block}
+.head h1{margin:0;font-size:22px}
+.head p{margin:0;color:var(--c-text-dim);font-size:13px}
+.label{font-size:12px;font-weight:800;color:var(--c-text-dim);letter-spacing:.03em;margin:14px 0 6px}
+.code{font-family:ui-monospace,monospace;font-size:20px;font-weight:800;background:var(--c-surface-2);border-radius:var(--r-md);padding:10px 14px;text-align:center;letter-spacing:.04em}
+.seats{display:flex;flex-direction:column;gap:8px}
+.seat-chip{display:flex;align-items:center;gap:10px;background:var(--c-surface-2);border-radius:var(--r-md);padding:10px 14px;font-weight:700;border:1px solid transparent}
+.seat-chip.empty{border:1.5px dashed var(--c-line);color:var(--c-text-faint);font-weight:600;background:transparent}
+.seat-chip.joined{border-color:var(--c-line)}
+.seat-chip.clickable{cursor:pointer}
+.seat-chip.clickable:hover{border-color:var(--c-accent);color:var(--c-accent);background:var(--c-accent-soft)}
+.seat-chip .n{width:26px;height:26px;border-radius:50%;background:var(--c-surface);display:grid;place-items:center;font-size:12px;font-weight:800;box-shadow:var(--sh-1);flex:none}
+.seat-chip .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat-chip .dot{width:9px;height:9px;border-radius:50%;background:var(--c-bad)}
+.seat-chip .dot.on{background:var(--c-good)}
+.seat-chip .tag{font-size:11px;font-weight:800;padding:1px 8px;border-radius:var(--r-pill);background:var(--c-surface);border:1px solid var(--c-line);color:var(--c-text-dim);flex:none}
+.seat-chip .tag.ai{color:var(--c-accent);border-color:var(--c-accent);background:var(--c-accent-soft)}
+.seat-chip .tag.host{color:var(--c-good);border-color:var(--c-good);background:var(--c-good-soft)}
+.seat-chip .tag.me{color:var(--c-text);border-color:var(--c-text-dim)}
+.seat-chip .tag.rm{margin-left:2px;cursor:pointer}
+.seat-chip.bot{background:var(--c-accent-soft)}
+.seat-chip.add-ai{border-color:var(--c-accent);color:var(--c-accent);background:var(--c-surface)}
+.seat-chip.add-ai:hover{background:var(--c-accent-soft)}
+.status{margin:14px 0 0;text-align:center;font-weight:800;color:var(--c-text-dim)}
+.actions{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+.actions .btn{width:100%}
+.invite{display:flex;gap:8px;margin-top:6px}
+.inp{flex:1;min-width:0;min-height:42px;padding:0 14px;border-radius:var(--r-pill);border:1px solid var(--c-line);background:var(--c-surface-2);color:var(--c-text);font:inherit;font-size:12px}
+.queue{height:8px;border-radius:4px;background:var(--c-surface-3);overflow:hidden;margin:12px 0}
+.queue>i{display:block;height:100%;width:0%;background:var(--game,var(--c-accent));transition:width .25s}
+.hidden{display:none!important}
+@media (max-width:560px){ .card{padding:18px;border-radius:24px} .head h1{font-size:19px} }
+</style></head>
+<body style="--game:var(--c-accent);--game-soft:var(--c-accent-soft)">
+<header class="gbar">
+  <a class="btn btn--icon btn--ghost" href="./shell.html" title="返回游戏库" aria-label="返回游戏库">‹</a>
+  <div class="gbar__icon" id="gameIcon"></div>
+  <div class="gbar__title" id="gameTitle">房间</div>
+  <span class="spacer"></span>
+  <span class="muted" id="who"></span>
+</header>
+<main>
+  <section class="card">
+    <div class="head">
+      <div class="big" id="bigIcon"></div>
+      <div><h1 id="title">房间</h1><p id="subtitle">等待玩家加入</p></div>
+    </div>
+    <div class="label" id="codeLabel">房间号</div>
+    <div class="code" id="code">—</div>
+    <div id="inviteRow">
+      <div class="label">邀请链接（发给朋友，或在另一台设备打开）</div>
+      <div class="invite" id="invite"></div>
+    </div>
+    <div class="label">玩家</div>
+    <div class="seats" id="seats"></div>
+    <div class="status" id="status">连接中…</div>
+    <div class="actions" id="actions"></div>
+    <div id="queueBox" class="hidden">
+      <div class="queue"><i id="queueBar"></i></div>
+      <div class="actions"><button class="btn btn--ghost" id="cancelQueue">取消匹配</button></div>
+    </div>
+  </section>
+</main>
+<script type="module" src="./room.js"></script>
+</body></html>

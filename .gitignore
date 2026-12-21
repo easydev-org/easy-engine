@@ -13,3 +13,6 @@
 /tools/train/out/
 __pycache__/
 *.pyc
+
+# Android signing keystore (keep private; see android/README.md)
+android/keystore/

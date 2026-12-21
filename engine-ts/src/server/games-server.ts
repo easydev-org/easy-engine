@@ -59,6 +59,8 @@ interface Room {
   events: ActionEvent[];
   /** re-entrancy guard for the bot runner */
   botRunning: boolean;
+  /** pending AI think timer (one bot move per tick, paced like a human thinking) */
+  botTimer?: ReturnType<typeof setTimeout>;
 }
 
 const BOT_NAMES: Record<string, string> = { heuristic: 'AI·启发式', random: 'AI·随机', search: 'AI·搜索' };
@@ -118,35 +120,34 @@ function actingSeats(r: Room): number[] {
   return out;
 }
 
-/** Run every AI seat that is to move until a human seat is to act or the game is over. */
-function runBots(r: Room): void {
-  if (r.botRunning) return;
-  if (!r.bots.some(Boolean)) return;
-  if (!tableFull(r)) return; // the game only starts when the table is full
+/** Apply ONE AI seat move (the seat that must act now). Returns true when an intent was accepted. */
+function botStep(r: Room): boolean {
+  if (r.botRunning) return false;
+  if (!r.bots.some(Boolean)) return false;
+  if (!tableFull(r)) return false; // the game only starts when the table is full
   r.botRunning = true;
   try {
-    let guard = 0;
-    while (!r.game.view(r.g, 0).over && guard++ < 500) {
-      const actors = actingSeats(r);
-      if (!actors.length) break;
-      const botSeat = actors.find((s) => !!r.bots[s]);
-      if (botSeat === undefined) break;
-      const view = r.game.view(r.g, botSeat);
-      const cands = candidatesForView(view, r.game.id, r.events);
-      if (!cands.length) break;
-      const pick = pickHeuristicAction(view, cands, r.events, r.game.id);
-      if (!pick) break;
-      let err = applyRoomIntent(r, botSeat, pick.action);
-      if (err) {
-        // hint candidate rejected by the rules (e.g. 斗地主 combo that can't beat the last play): try others
-        for (const cand of cands) {
-          if (cand.key === pick.key) continue;
-          err = applyRoomIntent(r, botSeat, cand.action);
-          if (!err) break;
-        }
-        if (err) break;
+    if (r.game.view(r.g, 0).over) return false;
+    const actors = actingSeats(r);
+    if (!actors.length) return false;
+    const botSeat = actors.find((s) => !!r.bots[s]);
+    if (botSeat === undefined) return false;
+    const view = r.game.view(r.g, botSeat);
+    const cands = candidatesForView(view, r.game.id, r.events);
+    if (!cands.length) return false;
+    const pick = pickHeuristicAction(view, cands, r.events, r.game.id);
+    if (!pick) return false;
+    let err = applyRoomIntent(r, botSeat, pick.action);
+    if (err) {
+      // hint candidate rejected by the rules (e.g. 斗地主 combo that can't beat the last play): try others
+      for (const cand of cands) {
+        if (cand.key === pick.key) continue;
+        err = applyRoomIntent(r, botSeat, cand.action);
+        if (!err) return true;
       }
+      return false;
     }
+    return true;
   } finally { r.botRunning = false; }
 }
 
@@ -251,6 +252,21 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
     }
     return makeRoom(rec.name, mod, g, rec, rec.seq, rec.lastActive);
   }
+  /** Pacing: AI seats act one move per tick after a short think delay, so humans can follow the play.
+  *  Each bot move is saved + broadcast like a human intent. */
+  const BOT_DELAY_MS = Number(process.env.BOT_DELAY_MS ?? 600);
+  function scheduleBots(r: Room, delay = BOT_DELAY_MS): void {
+    if (r.botTimer) return;
+    if (!r.bots.some(Boolean)) return;
+    r.botTimer = setTimeout(() => {
+      r.botTimer = undefined;
+      if (!botStep(r)) return; // human's turn or game over: stop until the next intent wakes the bots
+      void store.save(recordOf(r)).catch(() => { /* */ });
+      broadcast(r);
+      scheduleBots(r, BOT_DELAY_MS);
+    }, delay);
+  }
+
   function recordOf(r: Room): RoomRecord {
     r.rec.seq = r.seq; r.rec.lastActive = r.lastActive;
     r.rec.stateDigest = digestView(r.game.view(r.g, 0));
@@ -355,7 +371,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
               if (msg.name) { r.rec.names ??= []; r.rec.names[i] = String(msg.name).slice(0, 24); }
               room = r;
               control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token: msg.token, seq: r.seq, reconnected: true, host: seat === r.host });
-              runBots(r);
+              scheduleBots(r);
               await store.save(recordOf(r));
               send(sock, viewFrame(r, seat));
               control(sock, { type: 'room', room: name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) });
@@ -373,7 +389,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
         if (r.host < 0) r.host = seat; // the first human to join is the room host (may add/remove AI seats)
         room = r;
         control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token, seq: r.seq, host: seat === r.host });
-        runBots(r);
+        scheduleBots(r);
         await store.save(recordOf(r));
         send(sock, viewFrame(r, seat));
         control(sock, { type: 'room', room: name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) });
@@ -385,7 +401,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
       if (msg.type === 'restart') {
         room.rec.log = []; room.rec.seed = (Date.now() >>> 0); room.rec.seq = 0; room.seq = 0; room.events = [];
         room.g = room.game.create(room.rec.seed, room.maxSeats); room.seq++; room.lastActive = Date.now();
-        runBots(room);
+        scheduleBots(room);
         await store.save(recordOf(room)); broadcast(room); return;
       }
       // ---- AI SEATS: the host may add an AI (bot) to an empty seat, or remove one ----
@@ -409,7 +425,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
           room.bots[idx] = null;
           room.rec.names ??= []; room.rec.names[idx] = null;
         }
-        runBots(room); // if the table just became full, AI seats start acting
+        scheduleBots(room); // if the table just became full, AI seats start acting
         await store.save(recordOf(room));
         broadcast(room);
         return;
@@ -425,7 +441,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
         room.audit.record({ seq: room.seq, room: room.name, seat, game: room.game.id, msg: m, ok: !err, ...(err ? { reason: err } : {}) });
         if (err) control(sock, { type: 'error', reason: err });
         else {
-          runBots(room); // AI seats respond immediately
+          scheduleBots(room); // AI seats respond (paced, one move per tick)
           await store.save(recordOf(room)); // durable BEFORE clients see it (crash-safe + failover-safe)
           broadcast(room);
         }
@@ -487,6 +503,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
       for (const [name, r] of rooms) {
         const hasSockets = r.seats.some(Boolean) || r.spectators.size > 0;
         if (!hasSockets && now - r.lastActive > roomTtlMs) {
+          if (r.botTimer) { clearTimeout(r.botTimer); r.botTimer = undefined; }
           rooms.delete(name);
           await store.release(name, nodeId).catch(() => { /* */ });
         }

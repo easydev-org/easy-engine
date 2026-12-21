@@ -196,25 +196,73 @@ function draw(st: Stage, ctx: StageCtx): void {
       continue;
     }
 
-    // ---------- plates (seat info: rounded pill with name + status) ----------
+    // ---------- plates (seat info): 无名杀-style seat card: round avatar + name + status + turn marker ----------
     if (isPlate) {
       const g = new Graphics();
       const you = it.seat === view.you;
-      g.roundRect(x, y, w, h, r(x, y, w, h, h / 2)).fill({ color: you ? P.accentSoft : P.surface }).stroke({ color: you ? P.accent : P.line, width: you ? 1.5 : 1, alpha: you ? 1 : 0.9 });
+      const pd = (it.data ?? {}) as { handCount?: number; alive?: boolean; actor?: boolean };
+      const alive = pd.alive !== false;
+      const actor = !!pd.actor;
+      const rad = Math.min(h / 2, w * 0.06);
+      const pillR = r(x, y, w, h, Math.min(h / 2, 20));
+      g.roundRect(x, y, w, h, pillR).fill({ color: you ? P.accentSoft : P.surface, alpha: alive ? 1 : 0.55 });
+      g.roundRect(x, y, w, h, pillR).stroke({ color: actor ? P.accent : (you ? P.accent : P.line), width: actor ? 2.5 : (you ? 1.5 : 1), alpha: alive ? 1 : 0.5 });
       container.addChild(g);
       const [nm, ...rest] = String(it.text ?? it.name ?? '').split('\n');
-      const size = Math.max(10, Math.min(h * 0.40, 18));
-      const nameTxt = (nm ?? '') + (you ? '（你）' : '');
-      const stTxt = rest.filter(Boolean).join(' · ');
-      const style = new TextStyle({ fill: P.text, fontSize: size, fontWeight: '800', fontFamily: P.font });
-      const t = new Text({ text: nameTxt + (stTxt ? '  ' + stTxt : ''), style });
-      t.anchor.set(0.5); t.x = x + w / 2; t.y = y + h / 2;
-      // clip to pill width with ellipsis by scaling down if needed
-      if (t.width > w * 0.94) t.scale.set((w * 0.94) / t.width);
+      const cy = y + h / 2;
+      // circular avatar (initial / seat glyph) on the left
+      const ax = x + h * 0.62, ar = Math.min(h * 0.36, 17);
+      const av = new Graphics();
+      const avCols = [0xE07A5F, 0x5C9A6B, 0x4C7FB8, 0xC8912F, 0x9B6BB0, 0xC8574B];
+      const avCol = avCols[Math.abs(it.seat ?? 0) % avCols.length]!;
+      av.circle(ax, cy, ar).fill({ color: alive ? avCol : 0x9A938A, alpha: alive ? 0.92 : 0.45 }).stroke({ color: 0xFFFFFF, width: 1.5, alpha: 0.85 });
+      container.addChild(av);
+      const nm0 = String(nm ?? it.name ?? '?').trim();
+      const initial = /^P\d+$/i.test(nm0) ? nm0.slice(1) || '?' : nm0.slice(0, 1).toUpperCase();
+      const at = new Text({ text: initial, style: new TextStyle({ fill: 0xFFFFFF, fontSize: Math.max(10, ar * 1.05), fontWeight: '800', fontFamily: P.font }) });
+      at.anchor.set(0.5); at.x = ax; at.y = cy; container.addChild(at);
+      // name + status
+      const size = Math.max(10, Math.min(h * 0.34, 15));
+      const tx = x + h * 1.15;
+      const maxW = Math.max(10, w - h * 1.35);
+      const nameTxt = (nm0 || '?') + (you ? '（你）' : '');
+      const t = new Text({ text: nameTxt, style: new TextStyle({ fill: P.text, fontSize: size + 1, fontWeight: '800', fontFamily: P.font }) });
+      t.anchor.set(0, 0.5); t.x = tx; t.y = h > 34 ? cy - h * 0.14 : cy;
+      if (t.width > maxW * 0.72) t.scale.set((maxW * 0.72) / t.width);
       container.addChild(t);
+      const stTxt = rest.filter(Boolean).join(' · ');
+      if (stTxt && h > 26) {
+        const st = new Text({ text: stTxt, style: new TextStyle({ fill: P.dim, fontSize: Math.max(9, size - 2), fontWeight: '700', fontFamily: P.font }) });
+        st.anchor.set(0, 0.5); st.x = tx; st.y = cy + h * 0.24;
+        if (st.width > maxW) st.scale.set(maxW / st.width);
+        container.addChild(st);
+      } else if (stTxt) {
+        const st = new Text({ text: '  ' + stTxt, style: new TextStyle({ fill: P.dim, fontSize: Math.max(9, size - 2), fontWeight: '700', fontFamily: P.font }) });
+        st.anchor.set(0, 0.5); st.x = tx + Math.min(t.width, maxW * 0.72) + 4; st.y = cy;
+        container.addChild(st);
+      }
+      // turn marker: small play chevron on the right
+      if (actor && alive) {
+        const mk = new Graphics();
+        mk.roundRect(x + w - h * 0.72, cy - h * 0.20, h * 0.40, h * 0.40, h * 0.20).fill({ color: P.accent });
+        container.addChild(mk);
+        const ch = new Text({ text: '▶', style: new TextStyle({ fill: 0xFFFFFF, fontSize: Math.max(8, h * 0.2), fontWeight: '800', fontFamily: P.font }) });
+        ch.anchor.set(0.5); ch.x = x + w - h * 0.52; ch.y = cy; container.addChild(ch);
+      }
+      // hand-count badge for OTHER seats (all hidden-information hands show 手牌 N on the plate)
+      const hc = pd.handCount ?? 0;
+      if (!you && hc > 0) {
+        const badge = new Graphics();
+        const bw = Math.max(h * 0.7, 30), bh = Math.max(h * 0.34, 15);
+        const bx = x + w - (actor ? h * 0.86 : 4) - bw, by = cy - bh / 2;
+        badge.roundRect(bx, by, bw, bh, bh / 2).fill({ color: P.surface2 }).stroke({ color: P.line, width: 1 });
+        container.addChild(badge);
+        const bt = new Text({ text: `手牌 ${hc}`, style: new TextStyle({ fill: P.text, fontSize: Math.max(9, Math.min(bh * 0.72, 12)), fontWeight: '800', fontFamily: P.font }) });
+        bt.anchor.set(0.5); bt.x = bx + bw / 2; bt.y = cy; if (bt.width > bw * 0.9) bt.scale.set((bw * 0.9) / bt.width); container.addChild(bt);
+      }
       if (targetable) {
         const ring = new Graphics();
-        ring.roundRect(x - 3, y - 3, w + 6, h + 6, r(x, y, w, h, h / 2) + 3).stroke({ color: targeted ? P.accent : P.good, width: 2.5, alpha: 0.95 });
+        ring.roundRect(x - 3, y - 3, w + 6, h + 6, pillR + 3).stroke({ color: targeted ? P.accent : P.good, width: 2.5, alpha: 0.95 });
         container.addChild(ring);
       }
       continue;
