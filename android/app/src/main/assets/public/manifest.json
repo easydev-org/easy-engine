@@ -1,6 +1,6 @@
 {
   "app": {
-    "version": "6ab17c559ad614cf"
+    "version": "8ae34432f06462a8"
   },
   "art": {
     "version": "177e7002d4d65808",
@@ -640,14 +640,14 @@
       "title": "UNO",
       "minSeats": 2,
       "maxSeats": 6,
-      "version": "f47ace5a2515d799.177e7002",
+      "version": "69f2ba34b12f74fd.177e7002",
       "logic": {
-        "version": "f47ace5a2515d799",
+        "version": "69f2ba34b12f74fd",
         "files": [
           {
             "path": "packs/uno.wasm",
-            "sha256": "2f9a97a24a378f98742a06645561506527485ecfc9bce2c073ebea89d6ea6904",
-            "bytes": 19372
+            "sha256": "4c12059363d8fbb6cc7b59a14101f4d17421c557e718ff89543354db59678147",
+            "bytes": 20277
           },
           {
             "path": "packs/uno.meta.json",

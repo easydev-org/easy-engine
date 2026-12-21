@@ -20,7 +20,7 @@ export function unregisterRenderer(gameId: string): void { renderers.delete(game
 export function getRenderer(gameId: string): Renderer | undefined { return renderers.get(gameId); }
 
 /** Per-root UI state (selection/target) that survives re-renders. */
-interface UiState extends PixiUiState { hover: number | null; aspect?: number; lastView?: GameView; lastSend?: (msg: Record<string, unknown>) => void; sig?: string }
+interface UiState extends PixiUiState { hover: number | null; aspect?: number; lastView?: GameView; lastSend?: (msg: Record<string, unknown>) => void; sig?: string; dragging?: number | null }
 const uiState = new WeakMap<HTMLElement, UiState>();
 function stateOf(root: HTMLElement): UiState {
   let s = uiState.get(root);
@@ -116,7 +116,10 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     }
 
     const isObject = it.kind === 'card' || it.kind === 'cell';
-    const selectable = !!selectAction && isObject && it.uid >= 0 && (!selChoices || selChoices.includes(it.uid));
+    // Cards are ALWAYS selectable (even illegal ones): the rule check happens when the player tries to
+    // play them (fire → the game rejects the intent and the UI shows the error), never by silently
+    // ignoring the click. Immediate actions (chess/xiangqi piece pick) keep their legal-choice filter.
+    const selectable = !!selectAction && isObject && it.uid >= 0 && (!selectAction.immediate || !selChoices || selChoices.includes(it.uid));
     const kindMatches = tgtKind === 'card' || tgtKind === 'seat-or-card' ? it.kind === 'card'
       : tgtKind === 'slot' ? it.kind === 'cell' : false;
     const targetable = !!targetAction && kindMatches && (!tgtTargets || tgtTargets.includes(it.uid));
@@ -135,6 +138,76 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
         if (s.min === 1 && s.max === 1) { st.selected.clear(); st.selected.add(it.uid); }
         else if (st.selected.has(it.uid)) st.selected.delete(it.uid); else st.selected.add(it.uid);
         renderGeneric(root, view, send);
+      });
+      // LONG-PRESS + DRAG to play: hold a card ≥ 180ms, drag it to the table/target and release.
+      // A short click keeps the normal select behaviour above.
+      el.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+        const startX = ev.clientX, startY = ev.clientY;
+        let dragging = false; let ghost: HTMLElement | null = null; let timer: number | undefined;
+        const start = () => {
+          dragging = true; st.dragging = it.uid;
+          ghost = el.cloneNode(true) as HTMLElement;
+          ghost.classList.add('drag-ghost'); ghost.style.pointerEvents = 'none';
+          ghost.style.position = 'fixed'; ghost.style.zIndex = '100002';
+          const r0 = el.getBoundingClientRect();
+          ghost.style.width = r0.width + 'px'; ghost.style.height = r0.height + 'px';
+          ghost.style.left = r0.left + 'px'; ghost.style.top = r0.top + 'px';
+          ghost.style.transition = 'none'; ghost.style.opacity = '0.92';
+          document.body.appendChild(ghost);
+          el.classList.add('dragging');
+          try { el.setPointerCapture(ev.pointerId); } catch { /* */ }
+        };
+        const move = (e: PointerEvent) => {
+          if (!dragging) {
+            if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) { if (timer) clearTimeout(timer); } // moved before long-press: not a drag
+            return;
+          }
+          if (ghost) { ghost.style.left = (e.clientX - (el.offsetWidth / 2)) + 'px'; ghost.style.top = (e.clientY - (el.offsetHeight / 2)) + 'px'; }
+          // highlight the drop target under the pointer (seat plate or table)
+          const under = document.elementFromPoint(e.clientX, e.clientY);
+          stage.querySelectorAll('.unit.drop-hover').forEach((x) => x.classList.remove('drop-hover'));
+          const dropEl = under?.closest('.unit.plate, .unit.card, .unit') as HTMLElement | null;
+          if (dropEl && dropEl !== el) dropEl.classList.add('drop-hover');
+        };
+        const finish = (e: PointerEvent, cancelled: boolean) => {
+          if (timer) clearTimeout(timer);
+          el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', cancel);
+          if (!dragging) return;
+          stage.querySelectorAll('.unit.drop-hover').forEach((x) => x.classList.remove('drop-hover'));
+          el.classList.remove('dragging');
+          if (ghost) { ghost.remove(); ghost = null; }
+          st.dragging = null;
+          if (cancelled) return;
+          ev.stopPropagation(); ev.preventDefault();
+          // what was it dropped on?
+          const under = document.elementFromPoint(e.clientX, e.clientY);
+          const onEl = under?.closest('.unit') as HTMLElement | null;
+          const onPlate = under?.closest('.unit.plate[data-seat]') as HTMLElement | null;
+          // choose the action: a target action if dropped on a legal target/plate, else the select-based play
+          const tgtA2 = actions.find((a) => (a as ActionView).target) as ActionView | undefined;
+          const plainPlay = actions.find((a) => (a as ActionView).select && !(a as ActionView).target && !(a as ActionView).payload) as ActionView | undefined;
+          st.selected.clear(); st.selected.add(it.uid);
+          if (tgtA2 && onPlate) {
+            const seat = Number(onPlate.dataset.seat); const legal = tgtA2.target?.targets ?? tgtA2.target?.seats;
+            if (!legal || legal.includes(seat)) { st.target = seat; fire(tgtA2, it.uid); return; }
+          }
+          if (tgtA2 && onEl && onEl !== el) {
+            const uid = Number(onEl.dataset.uid); const legal = tgtA2.target?.targets ?? tgtA2.target?.seats;
+            if (Number.isFinite(uid) && (!legal || legal.includes(uid))) { st.target = uid; fire(tgtA2, it.uid); return; }
+          }
+          const droppedItem = solved.items.find((x) => x.uid === it.uid);
+          const droppedWild = !!droppedItem && /wild/i.test(String(droppedItem.suit ?? '') + ' ' + String(droppedItem.name ?? ''));
+          if (plainPlay && !droppedWild) { fire(plainPlay, it.uid); return; }
+          // otherwise (wild card or no plain play): leave it selected; the action menu opens for it
+          renderGeneric(root, view, send);
+        };
+        const up = (e: PointerEvent) => finish(e, false);
+        const cancel = (e: PointerEvent) => finish(e, true);
+        timer = window.setTimeout(start, 180);
+        el.addEventListener('pointermove', move);
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointercancel', cancel);
       });
     }
     stage.appendChild(el);
@@ -193,7 +266,12 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
       const sel = (a as ActionView).select;
       if (!sel) continue;
       if (st.selected.size === 0) { if (sel.min === 0) out.push({ uid: -2, a }); continue; }
-      for (const u of selUids) if (!(a as ActionView).choices || (a as ActionView).choices!.includes(u)) out.push({ uid: u, a });
+      for (const u of selUids) {
+        // user-driven select actions accept ANY selected card and let the game reject illegal ones;
+        // colour-payload variants (UNO wild) are only offered for their own card (choices).
+        const restrict = !!(a as ActionView).payload?.color || (a as ActionView).immediate;
+        if (!restrict || !(a as ActionView).choices || (a as ActionView).choices!.includes(u)) out.push({ uid: u, a });
+      }
     }
     for (const a of actions) if (!(a as ActionView).select && !(a as ActionView).target) out.push({ uid: -2, a });
     return out;
@@ -216,8 +294,12 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
       hoverMenu.innerHTML = '';
       const selItem = st.selected.size ? solved.items.find((it) => it.uid === [...st.selected][0]) : undefined;
       const isWild = !!selItem && /wild/i.test(String(selItem.suit ?? '') + ' ' + String(selItem.name ?? ''));
+      // when a wild card is selected the 4 colour buttons replace the plain play button; when a non-wild
+      // is selected the payload-less play action is the single 出牌 button.
       for (const { a } of items) {
-        const isPlay = !!(a as ActionView).select && isWild && a.type === 'play';
+        const hasColorPayload = !!(a as ActionView).payload?.color;
+        if (!isWild && hasColorPayload) continue;
+        const isPlay = !!(a as ActionView).select && isWild && a.type === 'play' && !hasColorPayload;
         if (isPlay) {
           for (const [col, label] of [['red', '红'], ['yellow', '黄'], ['green', '绿'], ['blue', '蓝']] as const) {
             const b = document.createElement('button'); b.textContent = label; b.dataset.color = col;

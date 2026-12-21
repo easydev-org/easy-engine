@@ -187,6 +187,8 @@ export interface GamesServerOpts {
   leaseTtlMs?: number;
   /** directory to serve the static web app from (same origin as the ws + /rooms); default GAMES_STATIC_DIR */
   staticDir?: string;
+  /** delay between AI seat moves in ms (default BOT_DELAY_MS env or 5000) */
+  botDelayMs?: number;
 }
 
 export function createGamesServer(port = Number(process.env.PORT) || 8096, opts: GamesServerOpts = {}) {
@@ -268,7 +270,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
   }
   /** Pacing: AI seats act one move per tick after a short think delay, so humans can follow the play.
   *  Each bot move is saved + broadcast like a human intent. */
-  const BOT_DELAY_MS = Number(process.env.BOT_DELAY_MS ?? 600);
+  const BOT_DELAY_MS = opts.botDelayMs ?? Number(process.env.BOT_DELAY_MS ?? 5000);
   function scheduleBots(r: Room, delay = BOT_DELAY_MS): void {
     if (r.botTimer) return;
     if (!r.bots.some(Boolean)) return;

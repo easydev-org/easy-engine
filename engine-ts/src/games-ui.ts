@@ -180,6 +180,16 @@ function renderMembers() {
   }
 }
 
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+/** Short-lived toast for rejected moves / rule errors. */
+function showToast(msg: string): void {
+  let el = document.getElementById('gameToast');
+  if (!el) { el = document.createElement('div'); el.id = 'gameToast'; el.className = 'game-toast'; document.body.appendChild(el); }
+  el.textContent = msg; el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el?.classList.remove('show'); }, 1800);
+}
+
 function initLogToggle() {
   const btn = document.getElementById('toggleLog');
   const logBox = logEl.closest('.panel') as HTMLElement | null;
@@ -465,7 +475,7 @@ async function start() {
     let botTimer: ReturnType<typeof setTimeout> | undefined;
     // AI PACING: bots think for a short, readable moment (~0.45–0.8s) before each move so the human can
     // follow what happened (an instant AI reply looked like a frozen/glitched screen).
-    const AI_THINK_MS = 520;
+    const AI_THINK_MS = 5000; // AI opponents wait ~5s between moves (readable, like a human thinking)
     // Decide the next AI seat that can move right now, or undefined when it is the human's turn / game over.
     type LocalHostAi = { viewFor?: (s: number) => GameView; sendAs?: (s: number, m: Record<string, unknown>) => boolean };
     const nextBotMove = (h: LocalHostAi): { botSeat: number; view: GameView; action: Record<string, unknown>; event: ActionEvent } | undefined => {
@@ -511,7 +521,7 @@ async function start() {
     };
     const host = await loadWasmGame(packUrl, { seed, seats, seat: activeSeat }, {
       onView: (v) => { view = v; refreshLocalRoom(); render(); },
-      onError: (e) => log('错误: ' + e),
+      onError: (e) => { log('错误: ' + e); showToast('不能这样出牌：' + e); },
       onClose: () => log('关闭'),
     });
     localHost = host as unknown as typeof localHost;
@@ -522,8 +532,11 @@ async function start() {
       host.send(m);
       events.push(buildEvent(pre, activeSeat, m));
       if (events.length > 400) events.splice(0, events.length - 400);
-      // after a human move it is the AI seats' turn: let them play (UNO / Love Letter / all AI games)
-      if (bots.some(Boolean)) scheduleBot(320);
+      // after a human move it is the AI seats' turn: let them play after a full 5s think pause
+      if (bots.some(Boolean)) {
+        if (botTimer !== undefined) { clearTimeout(botTimer); botTimer = undefined; }
+        scheduleBot(AI_THINK_MS);
+      }
     };
     function refreshLocalRoom(): void {
       if (!isLocalRoom) return; // direct seat view: no local room panel
@@ -542,7 +555,7 @@ async function start() {
       get aiMode() { return isAiMode; },
       get bots() { return bots.slice(); },
       joinSeat: (seat: number, name?: string) => { if (!isLocalRoom || seat < 0 || seat >= seats || joined[seat]) return false; joined[seat] = name || activeSession().name; refreshLocalRoom(); return true; },
-      setActiveSeat: (seat: number) => { if (!isLocalRoom || seat < 0 || seat >= seats || !joined[seat] || bots[seat]) return false; activeSeat = seat; host.setSeat?.(seat); refreshLocalRoom(); if (bots.some(Boolean)) scheduleBot(320); return true; },
+      setActiveSeat: (seat: number) => { if (!isLocalRoom || seat < 0 || seat >= seats || !joined[seat] || bots[seat]) return false; activeSeat = seat; host.setSeat?.(seat); refreshLocalRoom(); if (bots.some(Boolean)) scheduleBot(AI_THINK_MS); return true; },
     };
     restartGame = () => {
       // fresh round: re-create from scratch (new seed not required), clear AI history, let AI seats act
@@ -551,12 +564,12 @@ async function start() {
       else if (host.replay) host.replay([]);
       try { view = (host as unknown as { viewFor?: (s: number) => GameView }).viewFor?.(activeSeat) ?? view; } catch { /* */ }
       refreshLocalRoom(); render();
-      if (bots.some(Boolean)) scheduleBot(700);
+      if (bots.some(Boolean)) scheduleBot(AI_THINK_MS);
     };
     refreshLocalRoom();
     if (isAiMode) log('单机对战 AI：你是座位 1，其余座位由启发式 AI 控制');
     else log('本地房间 ' + room + ' 已创建，等待玩家加入（点上方空位加入，然后切换视角）');
-    if (bots.some(Boolean)) scheduleBot(700);
+    if (bots.some(Boolean)) scheduleBot(AI_THINK_MS);
     return;
   }
   serverUrl = params.get('server') || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`;

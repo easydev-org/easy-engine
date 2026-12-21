@@ -72,7 +72,17 @@ export const uno: GameModule = {
       table: [{ uid: top.id, name: top.name, suit: colorOf(g, top.id)[0]?.toUpperCase(), note: colorOf(g, top.id) }],
       chips: [`弃牌堆 ${discard(g).length}`, `牌堆 ${g.shared.shoe!.items.length}`, `方向 ${g.vars.dir === -1 ? '←' : '→'}`, `当前色 ${activeColor(g)}`],
       turn: { actor: g.flow.actor ?? null, step: '出牌', round: 1 },
-      prompt: isTurn ? { yours: true, text: '选一张能出的牌，或摸牌', actions: [{ type: 'draw', label: '摸牌' }] } : null,
+      prompt: isTurn ? (() => {
+        const hand = inArea(g, viewer!, 'hand');
+        const legalIds = hand.filter((e) => legal(g, e.id)).map((e) => e.id);
+        const actions: NonNullable<GameView['prompt']>['actions'] = [{ type: 'play', label: '出牌', select: { from: 'hand', min: 1, max: 1 }, choices: legalIds }];
+        for (const e of hand) {
+          if (String(entity(g, e.id)!.data.color) !== 'wild') continue;
+          for (const col of COLORS) actions.push({ type: 'play', label: col, select: { from: 'hand', min: 1, max: 1 }, choices: [e.id], payload: { color: col } });
+        }
+        actions.push({ type: 'draw', label: '摸牌' });
+        return { yours: true, text: '选一张能出的牌，或摸牌', actions };
+      })() : null,
       over: g.over ? { winner: g.over.winner as never, text: g.over.winner === 'draw' ? '平局' : `${g.players[g.over.winner as number]?.name} 胜` } : null,
     };
   },

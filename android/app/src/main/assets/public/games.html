@@ -210,6 +210,11 @@ body.fs .table-stage{width:min(100%, calc(100dvh * var(--design-w,1600) / var(--
 body.fs .table-stage canvas.pixi-layer{position:absolute!important;inset:0;width:100%!important;height:100%!important}
 body.fs .chips{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:500}
 #fsBtn.active{color:var(--c-accent);background:var(--c-accent-soft)}
+.game-toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translate(-50%,-8px);z-index:100003;padding:9px 18px;border-radius:var(--r-pill);background:var(--c-bad);color:#fff;font-weight:800;font-size:14px;box-shadow:var(--sh-3);opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;max-width:calc(100vw - 32px);text-align:center}
+.game-toast.show{opacity:1;transform:translate(-50%,0)}
+.unit.dragging{opacity:.35}
+.unit.drop-hover{outline:3px solid var(--c-accent);outline-offset:2px;border-radius:10px}
+.drag-ghost{border-radius:10px;box-shadow:var(--sh-3);opacity:.92}
 .board-wrap{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:stretch}
 /* landscape phones: compact bar, board fills the height */
 @media (orientation:landscape) and (max-height:520px){

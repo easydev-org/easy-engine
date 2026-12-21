@@ -10,7 +10,7 @@ import { SqliteRoomStore } from '../dist/room-store.js';
 import { connect } from './_wire.mjs';
 
 async function withServer(fn, opts = {}) {
-  const s = createGamesServer(0, opts);
+  const s = createGamesServer(0, { botDelayMs: 20, ...opts });
   await s.ready;
   const port = s.server.address().port;
   try { await fn(port, s); } finally { s.wss.clients.forEach((c) => c.close()); s.server.close(); try { s.store.close?.(); } catch { /* */ } }

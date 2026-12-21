@@ -13,7 +13,7 @@ import type { ActionView } from './presentation.js';
 export interface PixiUiState { selected: Set<number>; target: number | null; activeAction: string | null }
 
 interface StageCtx { solved: SolvedTable; view: GameView; ui: PixiUiState; actions: (ActionView | { type: string; label: string })[]; selectAction?: ActionView; targetAction?: ActionView }
-interface Stage { app: Application; canvas: HTMLCanvasElement; container: Container; live: boolean; gen: number; last?: StageCtx; raf?: number; sig?: string }
+interface Stage { app: Application; canvas: HTMLCanvasElement; container: Container; live: boolean; gen: number; last?: StageCtx; raf?: number; sig?: string; prev?: Map<string, { x: number; y: number; w: number; h: number }>; animRaf?: number; animStart?: number }
 const stages = new WeakMap<HTMLElement, Stage>();
 const texReady = new Map<string, unknown>();
 const texCache = new Map<string, Promise<unknown>>();
@@ -88,6 +88,10 @@ export function renderPixi(root: HTMLElement, stageEl: HTMLElement, solved: Solv
     }).catch(() => { root.classList.add('pixi-failed'); });
   }
   const s: Stage = st!;
+  // keep the previous item positions for the "card flies to the discard pile / hand" animation
+  const prev = new Map<string, { x: number; y: number; w: number; h: number }>();
+  if (s.last) for (const it of s.last.solved.items) prev.set(`${it.kind}:${it.uid}:${it.seat ?? ''}:${it.zone ?? ''}`, { x: it.x, y: it.y, w: it.w, h: it.h });
+  s.prev = prev; s.animStart = typeof performance !== 'undefined' ? performance.now() : 0;
   s.last = { solved, view, ui, actions: actions as (ActionView | { type: string; label: string })[], ...(selectAction ? { selectAction } : {}), ...(targetAction ? { targetAction } : {}) };
   // move the canvas into the fresh stage element (it is re-created on every render)
   stageEl.appendChild(s.canvas);
@@ -104,6 +108,9 @@ function scheduleDraw(st: Stage): void {
     if (!st.live || !st.last) return;
     const host = st.canvas.parentElement;
     if (!host || !host.isConnected) return;
+    // Play animation: cards whose position changed since the previous frame are interpolated over 300ms.
+    const m = movedCards(st);
+    if (m.length) { animate(st, m); return; }
     draw(st, st.last);
     // When freshly attached, layout may settle on the next frame: compare the stage size next frame
     // (only re-draw if it changed, so a steady board never redraws continuously).
@@ -116,6 +123,53 @@ function scheduleDraw(st: Stage): void {
       });
     }
   });
+}
+
+interface MoveAnim { key: string; from: { x: number; y: number }; to: { x: number; y: number }; }
+
+/** Cards that changed position between the last two solves (e.g. played from hand to the discard pile). */
+function movedCards(st: Stage): MoveAnim[] {
+  if (!st.last || !st.prev) return [];
+  const out: MoveAnim[] = [];
+  for (const it of st.last.solved.items) {
+    if (it.kind !== 'card') continue;
+    const key = `${it.kind}:${it.uid}:${it.seat ?? ''}:${it.zone ?? ''}`;
+    const pr = st.prev.get(key);
+    const nx = it.x + it.w / 2, ny = it.y + it.h / 2;
+    if (pr) {
+      const px = pr.x + pr.w / 2, py = pr.y + pr.h / 2;
+      if (Math.abs(px - nx) > 0.01 || Math.abs(py - ny) > 0.01) out.push({ key, from: { x: px, y: py }, to: { x: nx, y: ny } });
+    } else if (it.zone === 'table' || it.zone === 'table' || it.zone === 'discard') {
+      // new card appeared in the centre (played from a hand or deck): fly in from the bottom centre
+      out.push({ key, from: { x: 0.5, y: 0.98 }, to: { x: nx, y: ny } });
+    }
+  }
+  return out.slice(0, 12);
+}
+
+function animate(st: Stage, moves: MoveAnim[]): void {
+  const DURATION = 320;
+  const start = performance.now();
+  if (st.animRaf !== undefined) cancelAnimationFrame(st.animRaf);
+  const tick = () => {
+    if (!st.live || !st.last) { st.animRaf = undefined; return; }
+    const t = Math.min(1, (performance.now() - start) / DURATION);
+    const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    // shift the solved items temporarily towards their interpolated positions, draw, then restore
+    const items = st.last.solved.items;
+    const saved = items.map((it) => ({ x: it.x, y: it.y }));
+    for (const mv of moves) {
+      const it = items.find((i) => `${i.kind}:${i.uid}:${i.seat ?? ''}:${i.zone ?? ''}` === mv.key);
+      if (!it) continue;
+      const cx = mv.from.x + (mv.to.x - mv.from.x) * ease, cy = mv.from.y + (mv.to.y - mv.from.y) * ease;
+      it.x = cx - it.w / 2; it.y = cy - it.h / 2;
+    }
+    draw(st, st.last);
+    for (let i = 0; i < items.length; i++) { items[i]!.x = saved[i]!.x; items[i]!.y = saved[i]!.y; }
+    if (t < 1) st.animRaf = requestAnimationFrame(tick);
+    else { st.animRaf = undefined; st.prev = undefined; }
+  };
+  st.animRaf = requestAnimationFrame(tick);
 }
 
 function draw(st: Stage, ctx: StageCtx): void {
