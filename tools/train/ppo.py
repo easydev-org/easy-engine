@@ -53,6 +53,40 @@ def batch_tensors(batch: Batch, device: str):
     return board, slots
 
 
+def _concat_batches(parts, obs_base_dim: int, cand_feats: int) -> Batch:
+    """Concatenate per-episode Batch objects (different K / board sizes)."""
+    parts = [p for p in parts if p is not None and p.n > 0]
+    if not parts:
+        return Batch(0, np.zeros((0, obs_base_dim), np.float32), np.zeros((0, 0, cand_feats), np.float32),
+                     np.zeros(0, np.int32), np.zeros(0, np.int64), np.zeros(0, np.float32), np.zeros(0, np.float32),
+                     np.zeros(0, np.float32), np.zeros(0, np.int32), [])
+    K = max(p.cands.shape[1] for p in parts)
+    n = sum(p.n for p in parts)
+    states = np.concatenate([p.states for p in parts], axis=0)
+    cands = np.zeros((n, K, cand_feats), dtype=np.float32)
+    off = 0
+    for p in parts:
+        cands[off:off + p.n, :p.cands.shape[1]] = p.cands
+        off += p.n
+    boards = np.concatenate([p.boards for p in parts], axis=0) if parts[0].boards is not None else None
+    slots = None
+    if parts[0].slots is not None:
+        slots = np.full((n, K), -1, dtype=np.int64)
+        off = 0
+        for p in parts:
+            slots[off:off + p.n, :p.slots.shape[1]] = p.slots
+            off += p.n
+    return Batch(n=n, states=states, cands=cands,
+                 counts=np.concatenate([p.counts for p in parts]),
+                 actions=np.concatenate([p.actions for p in parts]),
+                 logps=np.concatenate([p.logps for p in parts]),
+                 values=np.concatenate([p.values for p in parts]),
+                 returns=np.concatenate([p.returns for p in parts]),
+                 seats=np.concatenate([p.seats for p in parts]),
+                 episodes=[e for p in parts for e in p.episodes],
+                 boards=boards, slots=slots)
+
+
 def ppo_update(model, optimizer, batch: Batch, device: str, *, clip: float = 0.2, epochs: int = 4,
                minibatch: int = 128, value_coef: float = 0.5, ent_coef: float = 0.01, board: Any = None,
                slots: Any = None) -> dict[str, float]:
@@ -117,6 +151,10 @@ def main() -> None:
     ap.add_argument("--out", default=None, help="checkpoint path (.pt)")
     ap.add_argument("--opponent", default="", help="comma-separated per-seat bot or 'self' (e.g. 'self,random,random')")
     ap.add_argument("--opponent-pool", default="", help="comma-separated opponent bots mixed in per episode (e.g. 'random,heuristic'); empty = pure self-play")
+    ap.add_argument("--opponent-pool-prob", type=float, default=0.5, help="per-seat probability a pool bot controls a seat")
+    ap.add_argument("--ent-coef", type=float, default=0.003)
+    ap.add_argument("--epochs", type=int, default=6)
+    ap.add_argument("--minibatch", type=int, default=128)
     ap.add_argument("--eval-every", type=int, default=0)
     ap.add_argument("--eval-games", type=int, default=20)
     ap.add_argument("--eval-opponents", default="random,heuristic")
@@ -156,15 +194,39 @@ def main() -> None:
         parts = args.opponent.split(",")
         fixed_bots = [parts[i] if i < len(parts) and parts[i] else "self" for i in range(seats)]
     pool_bots = [b for b in args.opponent_pool.split(",") if b]
+    pool_p = args.opponent_pool_prob
+    rng = np.random.default_rng(args.seed)
     t0 = time.time()
     for u in range(args.updates):
-        batch = pool.rollout(count=args.episodes, seed_base=args.seed * 1000003 + u * 10007 + 1,
-                             max_steps=args.max_steps, opponents=fixed_bots)
+        if fixed_bots is not None:
+            opps = fixed_bots
+            batch = pool.rollout(count=args.episodes, seed_base=args.seed * 1000003 + u * 10007 + 1,
+                                 max_steps=args.max_steps, opponents=opps)
+        elif pool_bots:
+            # mixed opponent pool: every episode draws per-seat opponents (a bot from the pool, or self)
+            eps = []
+            for e in range(args.episodes):
+                opps = ["self"] * seats
+                for s in range(seats):
+                    if rng.random() < pool_p:
+                        opps[s] = pool_bots[int(rng.integers(0, len(pool_bots)))]
+                if all(o == "self" for o in opps):
+                    opps[int(rng.integers(0, seats))] = pool_bots[int(rng.integers(0, len(pool_bots)))]
+                eps.append(opps)
+            # run episodes individually (each has its own opponent assignment)
+            parts = []
+            for e, opps in enumerate(eps):
+                parts.append(pool.rollout(count=1, seed_base=args.seed * 1000003 + u * 10007 + e * 7919 + 1,
+                                          max_steps=args.max_steps, opponents=opps))
+            batch = _concat_batches(parts, pool.obs_base_dim, pool.cand_feats)
+        else:
+            batch = pool.rollout(count=args.episodes, seed_base=args.seed * 1000003 + u * 10007 + 1,
+                                 max_steps=args.max_steps, opponents=None)
         done_n = sum(1 for e in batch.episodes if e["done"])
         if batch.n == 0:
             print(f"[{u:03d}] no samples"); continue
         board, slots = batch_tensors(batch, device)
-        stats = ppo_update(model, optimizer, batch, device, board=board, slots=slots)
+        stats = ppo_update(model, optimizer, batch, device, board=board, slots=slots, ent_coef=args.ent_coef, epochs=args.epochs, minibatch=args.minibatch)
         msg = (f"[{u:03d}] samples={batch.n} done={done_n}/{args.episodes} "
                f"pg={stats['pg']:.3f} v={stats['v']:.3f} ent={stats['ent']:.3f} kl={stats['kl']:.4f} ({time.time() - t0:.1f}s)")
         if args.eval_every and (u + 1) % args.eval_every == 0:

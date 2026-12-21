@@ -24,6 +24,17 @@ Rules:
 
 ## [Unreleased]
 
+### Added — observation v5 (candidate rank histogram) + trainer opponent pool / smoke test
+- Candidate features now 32 floats (`CAND_FEATS=32`, `OBS_VERSION=5`, `OBS_DIM=8127`): the 12 scalar
+  features plus a 20-dim rank histogram of the candidate's selected cards — the generic action encoding
+  (DouZero-style) for card games; empty for non-card actions.
+- Trainer: `--opponent-pool` now actually mixes per-seat pool bots into rollouts (probability
+  `--opponent-pool-prob`), plus `--ent-coef`, `--epochs`, `--minibatch`. Added `smoke_policy.py`
+  (torch end-to-end: 1 update → export `.policy` → eval).
+- Trained checkpoints (CPU, 4 workers): `gomoku` conv(32,32) 330K params 80 updates → beats random 40/40
+  (vs heuristic 0/40, undertrained); `doudizhu` MLP 411K params 120 updates → ≈ random baseline (≈1/3 vs
+  all-random) — pipeline works, sample efficiency is the bottleneck.
+
 ### Added — generic event history in the observation (observation v4): card counting for every game
 - `GameEnv` now records a generic accepted-action **event log** (`events: ActionEvent[]`): seat, intent
   type, the selected items resolved from the actor's pre-action view (name/rank/suit/kind), target and

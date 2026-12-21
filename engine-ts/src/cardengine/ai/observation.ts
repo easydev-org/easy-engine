@@ -1,4 +1,4 @@
-// GENERIC OBSERVATION v4 — turn a per-seat GameView (already masked: opponent hands are absent) into a
+// GENERIC OBSERVATION v5 — turn a per-seat GameView (already masked: opponent hands are absent) into a
 // fixed-size numeric vector plus a schema version. One encoder for every game; no per-game code.
 //
 // v3 state block (OBS_BASE_DIM floats, see below) is compact and rank-aware:
@@ -19,15 +19,16 @@
 // Board games (cells present) get an extra spatial tensor from `boardObserve`:
 //   [C=4, 15, 15] planes = [my pieces, opponent pieces, legal candidate cells, valid cells].
 // Candidates are expanded generically from the prompt DSL (+ per-game hints) and encoded as:
-//   CAND_FEATS=12 floats per candidate ([type hash, pass/end, play-like, card count, target, rank,
-//   guess/value, present, max rank, min rank, distinct ranks, slot]) + a MAX_CAND mask.
+//   CAND_FEATS=32 floats per candidate: 12 scalars ([type hash, pass/end, play-like, card count, target,
+//   rank, guess/value, present, max rank, min rank, distinct ranks, slot]) + a 20-dim rank histogram of the
+//   candidate's selected cards (same encoding as the hand histogram — generic action encoding) + MAX_CAND mask.
 import type { GameView } from '../games/module.js';
 import { actionKey, promptActions, expandAction, dedupe, type Candidate } from './actions.js';
 import { hintsFor } from './hints.js';
 
-export const OBS_VERSION = 4;
+export const OBS_VERSION = 5;
 export const MAX_SEATS = 6, MAX_HAND = 20, MAX_TABLE = 24, MAX_CAND = 225; // 225 = 15×15 board cells
-export const CAND_FEATS = 12;
+export const CAND_FEATS = 12 + 20; // 12 scalars + full rank histogram of the candidate's cards (20)
 export const RANK_SLOTS = 20;
 export const BOARD_SIZE = 15, BOARD_CHANNELS = 4;
 export const MAX_HISTORY = 8;
@@ -267,6 +268,11 @@ export function observe(view: GameView, candidates?: Candidate[], events?: Actio
     put(Math.min(1, (vals.length ? Math.min(...vals) : 0) / 20));
     put(Math.min(1, distinct / 10));
     put(slot !== undefined ? Math.min(1, slot / (BOARD_SIZE * BOARD_SIZE)) : 0);
+    // full rank histogram of the candidate's selected cards (DouZero-style action encoding; empty for
+    // non-card actions like pass/end/place)
+    const candHist = new Float32Array(RANK_SLOTS);
+    for (const u of uids) { const s = rankSlot(rankByUid.get(u)); candHist[s] = Math.min(1, (candHist[s] ?? 0) + 0.25); }
+    for (let k = 0; k < RANK_SLOTS; k++) put(candHist[k]!);
   }
   for (let i = 0; i < MAX_CAND; i++) put(i < cands.length ? 1 : 0);
   return o;

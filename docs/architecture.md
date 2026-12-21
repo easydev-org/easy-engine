@@ -154,7 +154,7 @@ is no per-game AI code; only optional per-game hints.
   payload merged). DOM-free, so UI and AI share one definition.
 - `hints.ts` — optional per-game extras: 斗地主 combinations, 情书 Guard guesses, 炉石 `actor` + attack targets,
   三国杀 `sg:*` card actions, 自走棋 buy, 狼人杀 phase actions, 钓鱼 (rank × target), 五子棋 win/block score.
-- `observation.ts` — one fixed-size encoder for all games: `Float32Array(OBS_DIM=3627)`, `OBS_VERSION=4`.
+- `observation.ts` — one fixed-size encoder for all games: `Float32Array(OBS_DIM=8127)`, `OBS_VERSION=5`.
   State block `[0:702]`: bias, turn, seat one-hot, chip hashes + numbers, own-hand rank histogram
   (3..2/小王/大王) + card hashes, table, per-seat status one-hot, prompt summary, and the **history block**
   (last `MAX_HISTORY=8` accepted-action events, `EVENT_FEATS=31` each: seat one-hot, type hash, count/10,

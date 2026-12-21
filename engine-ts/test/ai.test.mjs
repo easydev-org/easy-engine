@@ -19,11 +19,11 @@ const META = Object.fromEntries(readdirSync(PACKS).filter((f) => f.endsWith('.me
 const ALL_IDS = Object.keys(META).sort();
 
 test('ai: observation vector is fixed-size, finite and versioned', () => {
-  assert.equal(ai.OBS_VERSION, 4);
+  assert.equal(ai.OBS_VERSION, 5);
   const base = 1 + 4 + 4 + ai.MAX_SEATS + (4 + 1 + 6) + (ai.RANK_SLOTS + 1) + ai.MAX_HAND * 4 + ai.MAX_TABLE * 4
     + ai.MAX_SEATS * (5 + 8) + (4 + 8) + ai.MAX_HISTORY * ai.EVENT_FEATS + ai.MAX_SEATS * ai.RANK_SLOTS + ai.RANK_SLOTS + 1;
   assert.equal(ai.OBS_BASE_DIM, base);
-  assert.equal(ai.CAND_FEATS, 12);
+  assert.equal(ai.CAND_FEATS, 32);
   assert.equal(ai.MAX_CAND, 225);
   assert.equal(ai.CAND_OFFSET, base);
   assert.equal(ai.MASK_OFFSET, base + ai.MAX_CAND * ai.CAND_FEATS);
@@ -49,7 +49,7 @@ test('ai: observation vector is fixed-size, finite and versioned', () => {
 
 test('ai: schema descriptor matches observation dimension', () => {
   const s = ai.GameEnv.schema();
-  assert.deepEqual(s, { obsVersion: 4, obsDim: ai.OBS_DIM });
+  assert.deepEqual(s, { obsVersion: 5, obsDim: ai.OBS_DIM });
 });
 
 test('ai: generic prompt expansion mirrors the renderer fire() mapping', () => {
