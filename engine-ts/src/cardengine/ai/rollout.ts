@@ -22,6 +22,7 @@ import { GameEnv } from './env.js';
 import { getBot, rng, type Bot } from './bots.js';
 import { observe, boardObserve, OBS_DIM, OBS_VERSION, OBS_BASE_DIM, CAND_FEATS, MAX_CAND, BOARD_SIZE, BOARD_CHANNELS } from './observation.js';
 import { PolicyNet, pickFromLogits, slotsOf } from './policy.js';
+import { hintsFor } from './hints.js';
 import type { Candidate } from './actions.js';
 import '../games/register-all.js';
 
@@ -41,6 +42,8 @@ function b64f32(v: Float32Array): string { return Buffer.from(v.buffer, v.byteOf
 
 export interface RolloutSample {
   state: Float32Array; cand: Float32Array; seat: number; action: number; logp: number; value: number; ret: number;
+  /** per-position policy id (hints.position(view, seat); 0 for generic games) */
+  pos: number;
   /** conv (board) policies only: C*S*S board planes + board slot per candidate (-1 = not a cell) */
   board?: Float32Array; slots?: Int32Array;
 }
@@ -59,6 +62,8 @@ export function runEpisode(
   }
   const samples: RolloutSample[] = [];
   const perSeat: RolloutSample[][] = Array.from({ length: seats }, () => []);
+  const hints = hintsFor(mod.id);
+  const posOf = (seat: number): number => (hints.position ? hints.position(env.view(seat), seat) : 0);
   const r = rng((seed * 7919 + 17) >>> 0);
   let steps = 0;
   while (!env.done() && steps < maxSteps) {
@@ -95,7 +100,7 @@ export function runEpisode(
         }
         if (!res.ok) continue;
         const logp = -Math.log(K);
-        const smp: RolloutSample = { state, cand: cf, seat, action: index, logp, value: 0, ret: 0 };
+        const smp: RolloutSample = { state, cand: cf, seat, action: index, logp, value: 0, ret: 0, pos: posOf(seat) };
         samples.push(smp); perSeat[seat]!.push(smp);
         steps++; progressed = true;
         continue;
@@ -110,7 +115,8 @@ export function runEpisode(
       const conv = arch.mode === 'conv';
       const board = conv ? boardData(view, cands) : null;
       const slots = conv ? slotsOf(cands) : null;
-      const { logits, value } = net.forward(state, cf, board, slots);
+      const pos = posOf(seat);
+      const { logits, value } = net.forward(state, cf, board, slots, pos);
       let { index } = pickFromLogits(logits, { sample: !greedy, seed: (seed * 104729 + steps * 31 + seat + 1) >>> 0 });
       if (epsilon > 0 && r() < epsilon) index = Math.floor(r() * K);
       let chosen = index;
@@ -129,7 +135,7 @@ export function runEpisode(
       let max = -Infinity; for (let i = 0; i < K; i++) if (logits[i]! > max) max = logits[i]!;
       let sum = 0; for (let i = 0; i < K; i++) sum += Math.exp(logits[i]! - max);
       const logp = logits[chosen]! - max - Math.log(sum);
-      const smp: RolloutSample = { state: state.slice(), cand: cf.slice(), seat, action: chosen, logp, value, ret: 0 };
+      const smp: RolloutSample = { state: state.slice(), cand: cf.slice(), seat, action: chosen, logp, value, ret: 0, pos };
       if (conv && board && slots) {
         smp.board = board.slice();
         smp.slots = slots.slice(0, K);
@@ -151,7 +157,7 @@ function boardData(view: GameView, cands: Candidate[]): Float32Array {
   return boardObserve(view, cands).data;
 }
 
-interface RolloutBatch { ok: boolean; episodes: { done: boolean; steps: number; rewards: number[] }[]; samples: { n: number; states: string; cands: string; counts: number[]; actions: number[]; logps: number[]; values: number[]; returns: number[]; seats: number[]; boards?: string; slots?: number[] } }
+interface RolloutBatch { ok: boolean; episodes: { done: boolean; steps: number; rewards: number[] }[]; samples: { n: number; states: string; cands: string; counts: number[]; actions: number[]; logps: number[]; values: number[]; returns: number[]; seats: number[]; positions: number[]; boards?: string; slots?: number[] } }
 
 function runBatch(mod: GameModule, net: PolicyNet | null, count: number, seedBase: number, maxSteps: number, opponents: string[], seats: number, greedy: boolean, epsilon = 0): RolloutBatch {
   const all: RolloutSample[] = [];
@@ -165,13 +171,13 @@ function runBatch(mod: GameModule, net: PolicyNet | null, count: number, seedBas
   const states = new Float32Array(n * OBS_BASE_DIM);
   let totalCand = 0; for (const s of all) totalCand += s.cand.length;
   const cands = new Float32Array(totalCand);
-  const counts: number[] = [], actions: number[] = [], logps: number[] = [], values: number[] = [], returns: number[] = [], seatList: number[] = [];
+  const counts: number[] = [], actions: number[] = [], logps: number[] = [], values: number[] = [], returns: number[] = [], seatList: number[] = [], posList: number[] = [];
   let sp = 0, cp = 0;
   for (const s of all) {
     states.set(s.state, sp); sp += s.state.length;
     cands.set(s.cand, cp); cp += s.cand.length;
     counts.push(s.cand.length / CAND_FEATS);
-    actions.push(s.action); logps.push(s.logp); values.push(s.value); returns.push(s.ret); seatList.push(s.seat);
+    actions.push(s.action); logps.push(s.logp); values.push(s.value); returns.push(s.ret); seatList.push(s.seat); posList.push(s.pos ?? 0);
   }
   const hasBoard = all.length > 0 && !!all[0]!.board;
   let boardsB64: string | undefined; let slotsFlat: number[] | undefined;
@@ -187,13 +193,15 @@ function runBatch(mod: GameModule, net: PolicyNet | null, count: number, seedBas
     }
     boardsB64 = b64f32(allBoards);
   }
-  return { ok: true, episodes, samples: { n, states: b64f32(states), cands: b64f32(cands), counts, actions, logps, values, returns, seats: seatList,
+  return { ok: true, episodes, samples: { n, states: b64f32(states), cands: b64f32(cands), counts, actions, logps, values, returns, seats: seatList, positions: posList,
     ...(hasBoard ? { boards: boardsB64, slots: slotsFlat } : {}) } };
 }
 
 function runEval(mod: GameModule, net: PolicyNet | null, count: number, opponent: string, seedBase: number, maxSteps: number, seats: number): Record<string, unknown> {
   let wins = 0, draws = 0, losses = 0, finished = 0, stepsTotal = 0;
   const perSeat: number[][] = Array.from({ length: seats }, () => [0, 0, 0]);
+  const perPos: Record<string, number[]> = {};
+  const hints = hintsFor(mod.id);
   for (let g = 0; g < count; g++) {
     const mySeat = seats < 2 ? 0 : g % seats;
     const opponents: string[] = new Array(seats).fill(opponent);
@@ -201,13 +209,17 @@ function runEval(mod: GameModule, net: PolicyNet | null, count: number, opponent
     const ep = runEpisode(mod, net, (seedBase + g * 7919) >>> 0, seats, opponents, maxSteps, true);
     stepsTotal += ep.steps;
     const r = ep.rewards[mySeat] ?? 0;
+    // position of the policy seat in this game (from the first sample it took, or the hints on a fresh env)
+    const pos = ep.samples.length ? ep.samples[0]!.pos : 0;
+    void hints;
+    perPos[pos] = perPos[pos] ?? [0, 0, 0];
     if (ep.done) finished++;
-    if (ep.done && r > 0) { wins++; perSeat[mySeat]![0]!++; }
-    else if (ep.done && r < 0) { losses++; perSeat[mySeat]![2]!++; }
-    else if (ep.done) { draws++; perSeat[mySeat]![1]!++; }
-    else { losses++; perSeat[mySeat]![2]!++; }
+    if (ep.done && r > 0) { wins++; perSeat[mySeat]![0]!++; perPos[pos]![0]!++; }
+    else if (ep.done && r < 0) { losses++; perSeat[mySeat]![2]!++; perPos[pos]![2]!++; }
+    else if (ep.done) { draws++; perSeat[mySeat]![1]!++; perPos[pos]![1]!++; }
+    else { losses++; perSeat[mySeat]![2]!++; perPos[pos]![2]!++; }
   }
-  return { games: count, finished, wins, draws, losses, winRate: wins / Math.max(1, count), avgSteps: stepsTotal / Math.max(1, count), perSeat };
+  return { games: count, finished, wins, draws, losses, winRate: wins / Math.max(1, count), avgSteps: stepsTotal / Math.max(1, count), perSeat, perPos };
 }
 
 async function main(): Promise<void> {

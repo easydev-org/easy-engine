@@ -65,7 +65,7 @@ class Policy(nn.Module):
             self.arch = {"mode": "mlp", "stateDim": state_dim, "candIn": cand_feats, "candHidden": cand_hidden,
                          "trunk": self.trunk_dims, "conv": None, "head": hd, "critic": cd, "patch": 0}
 
-    def forward(self, state, cand, mask, board=None, slots=None):
+    def forward(self, state, cand, mask, board=None, slots=None, pos=None):
         if self.mode == "conv":
             x = board
             for layer in self.conv:
@@ -106,3 +106,49 @@ def build_model(meta: dict, **kw) -> Policy:
 
 def param_count(model: Policy) -> int:
     return sum(p.numel() for p in model.parameters())
+
+
+class MultiPosition(nn.Module):
+    """One Policy network per game position (e.g. 斗地主 landlord=0 / farmer=1). `positions` is a list of
+    meta dicts; the forward dispatches by a per-sample `pos` tensor (long [B]) and returns logits/value
+    for all samples (each computed by its position's network)."""
+    def __init__(self, metas: list[dict]):
+        super().__init__()
+        self.metas = metas
+        self.nets = nn.ModuleList([build_model(meta) for meta in metas])
+
+    def forward(self, state, cand, mask, board=None, slots=None, pos=None):
+        # state [B,D], cand [B,K,F], mask [B,K], pos [B] long
+        out_logits = None
+        out_value = None
+        if pos is None:
+            return self.nets[0](state, cand, mask, board, slots)
+        logits_list = []; value_list = []
+        # compute each position's subset and scatter back in original order
+        idx_all = torch.arange(state.shape[0], device=state.device)
+        logits = torch.zeros(state.shape[0], cand.shape[1], device=state.device)
+        value = torch.zeros(state.shape[0], device=state.device)
+        for p, net in enumerate(self.nets):
+            sel = idx_all[pos == p]
+            if sel.numel() == 0:
+                continue
+            b = board[sel] if board is not None else None
+            sl = slots[sel] if slots is not None else None
+            l, v = net(state[sel], cand[sel], mask[sel], b, sl)
+            logits[sel] = l
+            value[sel] = v
+        return logits, value
+
+
+def build_multi(meta: dict, positions: int, **kw) -> MultiPosition:
+    metas = []
+    for _ in range(max(1, positions)):
+        mm = dict(meta)
+        mm["mode"] = meta.get("mode", "mlp")
+        mm["conv"] = kw.get("conv", meta.get("conv"))
+        mm["hidden"] = kw.get("hidden", meta.get("hidden", 256))
+        mm["candHidden"] = kw.get("cand_hidden", meta.get("candHidden", 64))
+        mm["boardSize"] = meta.get("boardSize", 15)
+        mm["boardChannels"] = meta.get("boardChannels", 4)
+        metas.append(mm)
+    return MultiPosition(metas)

@@ -45,9 +45,11 @@ def main() -> None:
         for opp in [o for o in args.opponents.split(",") if o]:
             ev = pool.eval(args.games, opp, 90000, args.max_steps)
             per = " ".join(f"s{i}:{w}W/{d}D/{l}L" for i, (w, d, l) in enumerate(ev["perSeat"])) if pool.seats > 1 else ""
+            pos = ev.get("perPos") or {}
+            perpos = " ".join(f"p{k}:{v[0]}W/{v[1]}D/{v[2]}L" for k, v in sorted(pos.items())) if len(pos) > 1 else ""
             print(f"{args.game} [{label}] vs {opp:9s}: winRate={ev['winRate']:.2f} "
                   f"({ev['wins']}W/{ev['draws']}D/{ev['losses']}L, avgSteps={ev['avgSteps']:.0f})"
-                  + (f" | per-seat {per}" if per else ""))
+                  + (f" | per-seat {per}" if per else "") + (f" | per-pos {perpos}" if perpos else ""))
 
 
 if __name__ == "__main__":

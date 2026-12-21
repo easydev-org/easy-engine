@@ -34,6 +34,7 @@ class Batch:
     values: np.ndarray        # float32 [n]
     returns: np.ndarray       # float32 [n]
     seats: np.ndarray         # int32 [n]
+    positions: np.ndarray     # int32 [n]  per-position policy id (hints.position; 0 for generic games)
     episodes: list[dict[str, Any]]
     # conv (board) policies only (None otherwise):
     boards: np.ndarray | None = None     # float32 [n, C, S, S]
@@ -70,6 +71,7 @@ def _decode(resp: dict[str, Any], obs_base_dim: int, cand_feats: int, board_chan
                  counts=counts, actions=np.asarray(s["actions"], dtype=np.int64),
                  logps=np.asarray(s["logps"], dtype=np.float32), values=np.asarray(s["values"], dtype=np.float32),
                  returns=np.asarray(s["returns"], dtype=np.float32), seats=np.asarray(s["seats"], dtype=np.int32),
+                 positions=np.asarray(s.get("positions") or [0] * n, dtype=np.int32),
                  episodes=list(resp.get("episodes") or []), boards=boards, slots=slots)
 
 
@@ -177,7 +179,7 @@ class RolloutPool:
         if not parts:
             return Batch(0, np.zeros((0, self.obs_base_dim), np.float32), np.zeros((0, 0, self.cand_feats), np.float32),
                          np.zeros(0, np.int32), np.zeros(0, np.int64), np.zeros(0, np.float32), np.zeros(0, np.float32),
-                         np.zeros(0, np.float32), np.zeros(0, np.int32), [])
+                         np.zeros(0, np.float32), np.zeros(0, np.int32), np.zeros(0, np.int32), [])
         K = max(p.cands.shape[1] for p in parts)
         states = np.concatenate([p.states for p in parts], axis=0)
         cands = np.zeros((sum(p.n for p in parts), K, self.cand_feats), dtype=np.float32)
@@ -201,6 +203,7 @@ class RolloutPool:
             values=np.concatenate([p.values for p in parts]),
             returns=np.concatenate([p.returns for p in parts]),
             seats=np.concatenate([p.seats for p in parts]),
+            positions=np.concatenate([p.positions for p in parts]),
             episodes=[e for p in parts for e in p.episodes],
             boards=boards, slots=slots,
         )

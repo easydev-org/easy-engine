@@ -24,6 +24,19 @@ Rules:
 
 ## [Unreleased]
 
+### Added — per-position policies (landlord/farmer networks), multi-position `.policy` export
+- `ai/hints.ts`: optional `AiHints.position(view, seat)` (斗地主: landlord=0, farmer=1 from public status);
+  `ai/policy.ts` v3 header gains `positions` (+ optional `positionMap`), `PolicyNet` loads one network per
+  position and `forward(..., pos)` / `chooseIndex` dispatch by the seat's position; `rollout.ts` records
+  `pos` per sample and evaluates per-position (`perPos`); `worker.ts` unchanged.
+- `tools/train/model.py`: `MultiPosition` (ModuleList of Policy nets) + `build_multi`; `export_policy.py`
+  writes `positions` in the header; `ppo.py`/`dmc.py` gain `--positions N`; `eval_policy.py` prints
+  per-position W/D/L.
+- Verified PyTorch vs TS `PolicyNet` forward parity for mlp, multi-position and conv modes (max |Δ| = 0).
+- 斗地主 experiment with `--positions 2` (DMC+replay, 192×2 MLP): 24 updates → 0.12 vs random / 0.38 vs
+  heuristic; 49 updates → 0.08 / 0.20 (best checkpoint saved at 0.25 mean). Still far from DouZero;
+  per-position alone does not fix the instability within CPU-scale training.
+
 ### Added — DMC trainer with replay buffer + opponent pool
 - `tools/train/dmc.py`: replay buffer (default 120k transitions), `--grad-steps` gradient steps per update
   sampled from the buffer, `--opponent-pool`/`--opponent-pool-prob` mixed opponents, `--epsilon` linear

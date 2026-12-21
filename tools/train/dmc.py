@@ -30,7 +30,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from export_policy import export as export_policy  # noqa: E402
-from model import build_model, param_count  # noqa: E402
+from model import build_model, build_multi, param_count  # noqa: E402
 from ppo import pick_device  # noqa: E402
 from rollout import Batch, RolloutPool  # noqa: E402
 
@@ -45,6 +45,7 @@ class Replay:
         self.actions = np.zeros(cap, dtype=np.int64)
         self.returns = np.zeros(cap, dtype=np.float32)
         self.seats = np.zeros(cap, dtype=np.int32)
+        self.positions = np.zeros(cap, dtype=np.int32)
         self.n = 0; self.ptr = 0
 
     def add_batch(self, b: Batch) -> None:
@@ -60,13 +61,14 @@ class Replay:
             self.actions[j] = b.actions[i]
             self.returns[j] = b.returns[i]
             self.seats[j] = b.seats[i]
+            self.positions[j] = b.positions[i] if hasattr(b, "positions") else 0
             self.ptr = (self.ptr + 1) % self.cap
             self.n = min(self.cap, self.n + 1)
         void = K; del void
 
     def sample(self, rng: np.random.Generator, n: int):
         idx = rng.integers(0, self.n, size=n)
-        return self.states[idx], self.cands[idx], self.counts[idx], self.actions[idx], self.returns[idx]
+        return self.states[idx], self.cands[idx], self.counts[idx], self.actions[idx], self.returns[idx], self.positions[idx]
 
 
 def dmc_update(model, optimizer, replay: Replay, rng, device: str, *, steps: int = 8, minibatch: int = 256,
@@ -75,14 +77,15 @@ def dmc_update(model, optimizer, replay: Replay, rng, device: str, *, steps: int
     import torch.nn.functional as F
     total = 0.0
     for _ in range(steps):
-        s, c, cnt, act, ret = replay.sample(rng, minibatch)
+        s, c, cnt, act, ret, pos_np = replay.sample(rng, minibatch)
         K = int(cnt.max())
         s_t = torch.from_numpy(s).to(device)
         c_t = torch.from_numpy(c[:, :K]).to(device)
         mask = torch.arange(K, device=device).unsqueeze(0) < torch.from_numpy(cnt).to(device).unsqueeze(1)
         a_t = torch.from_numpy(act).to(device)
         r_t = torch.from_numpy(ret).to(device)
-        logits, value = model(s_t, c_t, mask)
+        pos = torch.from_numpy(pos_np).to(device)
+        logits, value = model(s_t, c_t, mask, None, None, pos)
         q = logits.gather(1, a_t.unsqueeze(1)).squeeze(1)
         loss_q = F.mse_loss(q, r_t)
         loss_v = F.mse_loss(value, r_t)
@@ -105,6 +108,7 @@ def main() -> None:
     ap.add_argument("--hidden", type=int, default=256)
     ap.add_argument("--trunk", default=None)
     ap.add_argument("--cand-hidden", type=int, default=128)
+    ap.add_argument("--positions", type=int, default=1, help="per-position networks (e.g. 2 for 斗地主 landlord/farmer)")
     ap.add_argument("--conv", default=None)
     ap.add_argument("--batch-episodes", type=int, default=24, help="episodes collected per update")
     ap.add_argument("--updates", type=int, default=300)
@@ -138,8 +142,11 @@ def main() -> None:
     meta = {"game": args.game, "obsVersion": int(info["obsVersion"]), "obsDim": int(info["obsDim"]),
             "obsBaseDim": pool.obs_base_dim, "candFeats": pool.cand_feats, "hidden": args.hidden,
             "candHidden": args.cand_hidden, "seats": seats, "boardSize": pool.board_size,
-            "boardChannels": pool.board_channels, "mode": "conv" if conv else "mlp", "conv": conv}
-    model = build_model(meta, hidden=args.hidden, trunk=trunk, cand_hidden=args.cand_hidden, conv=conv).to(device)
+            "boardChannels": pool.board_channels, "mode": "conv" if conv else "mlp", "conv": conv, "positions": args.positions}
+    if args.positions > 1:
+        model = build_multi(meta, args.positions, hidden=args.hidden, cand_hidden=args.cand_hidden, conv=conv).to(device)
+    else:
+        model = build_model(meta, hidden=args.hidden, trunk=trunk, cand_hidden=args.cand_hidden, conv=conv).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     replay = Replay(args.replay, pool.obs_base_dim, pool.cand_feats)
     print(f"game={args.game} seats={seats} mode={meta['mode']} params={param_count(model):,} device={device} workers={args.workers}", flush=True)

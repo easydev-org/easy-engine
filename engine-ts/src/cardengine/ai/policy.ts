@@ -17,6 +17,7 @@ import type { PlayerId } from '../core.js';
 import type { GameView } from '../games/module.js';
 import { observe, boardObserve, CAND_FEATS, OBS_BASE_DIM, OBS_VERSION, BOARD_SIZE, BOARD_CHANNELS, candidateSlot } from './observation.js';
 import { rng } from './bots.js';
+import { hintsFor } from './hints.js';
 
 export interface PolicyArch {
   mode: 'mlp' | 'conv';
@@ -34,6 +35,10 @@ export interface PolicyHeader {
   version: 3;
   meta: { game: string; obsVersion: number; obsBaseDim: number; candFeats: number; boardSize: number; boardChannels: number; hidden: number; seats: number };
   arch: PolicyArch;
+  /** number of per-position networks (default 1). Position p's weights follow position 0's in the file. */
+  positions?: number;
+  /** optional position-id -> network index mapping (JSON object with numeric-string keys); identity if absent */
+  positionMap?: Record<string, number>;
 }
 
 type Mat = { w: Float32Array; b: Float32Array; out: number; in: number };
@@ -51,47 +56,68 @@ function linear(m: Mat, x: Float32Array, out?: Float32Array): Float32Array {
   return o;
 }
 
+interface NetWeights {
+  trunk: Mat[];
+  conv: Conv[];
+  cellHead: Mat | null;
+  stateTrunk: Mat[];
+  poolFc: Mat | null;
+  cand: Mat | null;
+  head: Mat[];
+  critic: Mat[];
+}
+
+function readNet(header: PolicyHeader, weights: Float32Array, pRef: { p: number }): NetWeights {
+  const a = header.arch;
+  const takeMat = (out: number, inp: number): Mat => {
+    const n = out * inp; const w = weights.subarray(pRef.p, pRef.p + n); pRef.p += n;
+    const b = weights.subarray(pRef.p, pRef.p + out); pRef.p += out;
+    return { w, b, out, in: inp };
+  };
+  const nw: NetWeights = { trunk: [], conv: [], cellHead: null, stateTrunk: [], poolFc: null, cand: null, head: [], critic: [] };
+  if (a.mode === 'conv' && a.conv) {
+    let cin = header.meta.boardChannels;
+    for (const cout of a.conv) {
+      const n = cout * cin * 9; const w = weights.subarray(pRef.p, pRef.p + n); pRef.p += n;
+      const b = weights.subarray(pRef.p, pRef.p + cout); pRef.p += cout;
+      nw.conv.push({ w, b, cin, cout });
+      cin = cout;
+    }
+    nw.cellHead = takeMat(1, cin);
+    { let prev = a.stateDim; for (const h of a.trunk) { nw.stateTrunk.push(takeMat(h, prev)); prev = h; } }
+    // critic[0] is the pooling layer (pool_in -> hidden); the remaining layers form the critic MLP
+    nw.poolFc = takeMat(a.critic[1]!, a.critic[0]!);
+    for (let i = 1; i + 1 < a.critic.length; i++) nw.critic.push(takeMat(a.critic[i + 1]!, a.critic[i]!));
+  } else {
+    { let prev = a.stateDim; for (const h of a.trunk) { nw.trunk.push(takeMat(h, prev)); prev = h; } }
+    nw.cand = takeMat(a.candHidden, a.candIn);
+    for (let i = 0; i + 1 < a.head.length; i++) nw.head.push(takeMat(a.head[i + 1]!, a.head[i]!));
+    for (let i = 0; i + 1 < a.critic.length; i++) nw.critic.push(takeMat(a.critic[i + 1]!, a.critic[i]!));
+  }
+  return nw;
+}
+
 export class PolicyNet {
   readonly header: PolicyHeader;
-  private trunk: Mat[] = [];
-  private conv: Conv[] = [];
-  private cellHead: Mat | null = null;       // conv mode: 1×1 conv → [1, cout, 1, 1] as a mat [cout → 1]
-  private stateTrunk: Mat[] = [];            // conv mode: state → hidden
-  private poolFc: Mat | null = null;         // conv mode: [convLast + hidden] → hidden
-  private cand: Mat | null = null;           // mlp mode
-  private head: Mat[] = [];
-  private critic: Mat[] = [];
+  readonly positions: number;
+  private nets: NetWeights[] = [];
 
   constructor(header: PolicyHeader, weights: Float32Array) {
     if (header.kind !== 'easy-engine-policy' || header.version !== 3) throw new Error('unsupported policy header');
     if (header.meta.obsVersion !== OBS_VERSION) throw new Error(`policy obsVersion ${header.meta.obsVersion} != ${OBS_VERSION}`);
     this.header = header;
-    const a = header.arch;
-    let p = 0;
-    const takeMat = (out: number, inp: number): Mat => {
-      const n = out * inp; const w = weights.subarray(p, p + n); p += n;
-      const b = weights.subarray(p, p + out); p += out;
-      return { w, b, out, in: inp };
-    };
-    if (a.mode === 'conv' && a.conv) {
-      let cin = header.meta.boardChannels;
-      for (const cout of a.conv) {
-        const n = cout * cin * 9; const w = weights.subarray(p, p + n); p += n;
-        const b = weights.subarray(p, p + cout); p += cout;
-        this.conv.push({ w, b, cin, cout });
-        cin = cout;
-      }
-      this.cellHead = takeMat(1, cin);
-      { let prev = a.stateDim; for (const h of a.trunk) { this.stateTrunk.push(takeMat(h, prev)); prev = h; } }
-      // critic[0] is the pooling layer (pool_in -> hidden); the remaining layers form the critic MLP
-      this.poolFc = takeMat(a.critic[1]!, a.critic[0]!);
-      for (let i = 1; i + 1 < a.critic.length; i++) this.critic.push(takeMat(a.critic[i + 1]!, a.critic[i]!));
-    } else {
-      { let prev = a.stateDim; for (const h of a.trunk) { this.trunk.push(takeMat(h, prev)); prev = h; } }
-      this.cand = takeMat(a.candHidden, a.candIn);
-      for (let i = 0; i + 1 < a.head.length; i++) this.head.push(takeMat(a.head[i + 1]!, a.head[i]!));
-      for (let i = 0; i + 1 < a.critic.length; i++) this.critic.push(takeMat(a.critic[i + 1]!, a.critic[i]!));
-    }
+    this.positions = Math.max(1, header.positions ?? 1);
+    const pRef = { p: 0 };
+    for (let i = 0; i < this.positions; i++) this.nets.push(readNet(header, weights, pRef));
+    if (pRef.p > weights.length + 4) throw new Error(`policy weights truncated: need ${pRef.p}, got ${weights.length}`);
+  }
+
+  /** Network index for a game position id (identity unless header.positionMap maps it). */
+  private netFor(pos?: number): NetWeights {
+    if (this.positions <= 1) return this.nets[0]!;
+    const id = pos ?? 0;
+    const mapped = this.header.positionMap?.[String(id)];
+    return this.nets[Math.max(0, Math.min(this.positions - 1, mapped ?? id))]!;
   }
 
   static load(path: string): PolicyNet {
@@ -112,32 +138,32 @@ export class PolicyNet {
     return new PolicyNet(j.header, weights);
   }
 
-  private mlpForward(state: Float32Array, candFeats: Float32Array): { logits: Float32Array; value: number } {
+  private mlpForward(nw: NetWeights, state: Float32Array, candFeats: Float32Array): { logits: Float32Array; value: number } {
     const a = this.header.arch;
     let h = state;
-    for (const m of this.trunk) h = relu(linear(m, h));
+    for (const m of nw.trunk) h = relu(linear(m, h));
     let v = h;
-    for (let i = 0; i + 1 < this.critic.length; i++) v = relu(linear(this.critic[i]!, v));
-    const value = linear(this.critic[this.critic.length - 1]!, v)[0]!;
+    for (let i = 0; i + 1 < nw.critic.length; i++) v = relu(linear(nw.critic[i]!, v));
+    const value = linear(nw.critic[nw.critic.length - 1]!, v)[0]!;
     const K = Math.floor(candFeats.length / CAND_FEATS);
     const logits = new Float32Array(K);
     const joint = new Float32Array(h.length + a.candHidden);
     joint.set(h, 0);
     for (let i = 0; i < K; i++) {
       const cf = candFeats.subarray(i * CAND_FEATS, (i + 1) * CAND_FEATS);
-      const e = relu(linear(this.cand!, cf));
+      const e = relu(linear(nw.cand!, cf));
       joint.set(e, h.length);
       let z: Float32Array = joint;
-      for (const m of this.head) z = relu(linear(m, z));
+      for (let hi = 0; hi < nw.head.length; hi++) z = hi + 1 < nw.head.length ? relu(linear(nw.head[hi]!, z)) : linear(nw.head[hi]!, z);
       logits[i] = z[0]!;
     }
     return { logits, value };
   }
 
-  private convForward(state: Float32Array, board: Float32Array, slots: Int32Array): { logits: Float32Array; value: number } {
+  private convForward(nw: NetWeights, state: Float32Array, board: Float32Array, slots: Int32Array): { logits: Float32Array; value: number } {
     const S = this.header.meta.boardSize, C = this.header.meta.boardChannels;
     let cur = board; let cc = C;
-    for (const cv of this.conv) {
+    for (const cv of nw.conv) {
       const out = new Float32Array(cv.cout * S * S);
       for (let oc = 0; oc < cv.cout; oc++) {
         const wBase = oc * cv.cin * 9;
@@ -161,32 +187,34 @@ export class PolicyNet {
     // 1×1 conv cell logits
     const cells = new Float32Array(S * S);
     for (let idx = 0; idx < S * S; idx++) {
-      let s = this.cellHead!.b[0]!;
-      for (let ch = 0; ch < cc; ch++) s += this.cellHead!.w[ch]! * cur[ch * S * S + idx]!;
+      let s = nw.cellHead!.b[0]!;
+      for (let ch = 0; ch < cc; ch++) s += nw.cellHead!.w[ch]! * cur[ch * S * S + idx]!;
       cells[idx] = s;
     }
     // value: mean-pool conv features + state trunk
     const pooled = new Float32Array(cc);
     for (let ch = 0; ch < cc; ch++) { let sum = 0; const off = ch * S * S; for (let i = 0; i < S * S; i++) sum += cur[off + i]!; pooled[ch] = sum / (S * S); }
     let hs = state;
-    for (const m of this.stateTrunk) hs = relu(linear(m, hs));
+    for (const m of nw.stateTrunk) hs = relu(linear(m, hs));
     const cat = new Float32Array(cc + hs.length); cat.set(pooled, 0); cat.set(hs, cc);
-    let v = relu(linear(this.poolFc!, cat));
-    for (let i = 0; i + 1 < this.critic.length; i++) v = relu(linear(this.critic[i]!, v));
-    const value = linear(this.critic[this.critic.length - 1]!, v)[0]!;
+    let v = relu(linear(nw.poolFc!, cat));
+    for (let i = 0; i + 1 < nw.critic.length; i++) v = relu(linear(nw.critic[i]!, v));
+    const value = linear(nw.critic[nw.critic.length - 1]!, v)[0]!;
     const K = slots.length;
     const logits = new Float32Array(K);
     for (let i = 0; i < K; i++) { const sl = slots[i]!; logits[i] = sl >= 0 && sl < S * S ? cells[sl]! : 0; }
     return { logits, value };
   }
 
-  /** Forward pass for one decision. `slots` is only needed for conv (board) mode. */
-  forward(state: Float32Array, candFeats: Float32Array, board: Float32Array | null, slots: Int32Array | null): { logits: Float32Array; value: number } {
+  /** Forward pass for one decision. `slots` is only needed for conv (board) mode; `pos` selects the
+   *  per-position network when the policy was trained with positions (e.g. 斗地主 landlord=0 / farmer=1). */
+  forward(state: Float32Array, candFeats: Float32Array, board: Float32Array | null, slots: Int32Array | null, pos?: number): { logits: Float32Array; value: number } {
+    const nw = this.netFor(pos);
     if (this.header.arch.mode === 'conv') {
       if (!board || !slots) throw new Error('conv policy needs board planes + candidate slots');
-      return this.convForward(state, board, slots);
+      return this.convForward(nw, state, board, slots);
     }
-    return this.mlpForward(state, candFeats);
+    return this.mlpForward(nw, state, candFeats);
   }
 
   /** Greedy/sampled candidate index for an env + seat (also returns logp/value/logits). */
@@ -201,7 +229,9 @@ export class PolicyNet {
     const conv = this.header.arch.mode === 'conv';
     const board = conv ? boardObserve(view, cands).data : null;
     const slots = conv ? slotsOf(cands) : null;
-    const { logits, value } = this.forward(state, cf, board, slots);
+    const hints = hintsFor(this.header.meta.game);
+    const pos = hints.position ? hints.position(view, seat) : 0;
+    const { logits, value } = this.forward(state, cf, board, slots, pos);
     return { ...pickFromLogits(logits, opts), cands, value, logits };
   }
 }

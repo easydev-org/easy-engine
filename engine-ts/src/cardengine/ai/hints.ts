@@ -12,6 +12,9 @@ export interface AiHints {
   extraActions?(view: GameView, generic: Candidate[], events?: ActionEvent[]): Candidate[];
   /** lightweight prior score for ranking candidates (does not have to be perfect) */
   scoreAction?(view: GameView, action: Record<string, unknown>): number;
+  /** asymmetric-role games (e.g. 斗地主 landlord vs farmers): map a seat to a position id so the policy can
+   *  keep separate networks/heads per position. Purely optional; generic games use position 0. */
+  position?(view: GameView, seat: number): number;
 }
 
 function c(action: Record<string, unknown>): Candidate { return { action, key: actionKey(action) }; }
@@ -23,6 +26,11 @@ const HINTS: Record<string, AiHints> = {
   // history: the last non-pass play, unless the two most recent events are passes). Pass is always first
   // when responding. The engine itself only validates; hints just enumerate candidates.
   doudizhu: {
+    // position id for per-position policies: 0 = landlord, 1 = farmer (public: status[0] === '地主')
+    position(view, seat) {
+      const s = view.seats.find((x) => x.seat === seat);
+      return String(s?.status?.[0] ?? '') === '地主' ? 0 : 1;
+    },
     extraActions(view, generic, events) {
       const hand = view.seats[view.you]?.hand ?? [];
       if (!hand.length) return generic;

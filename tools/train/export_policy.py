@@ -32,10 +32,15 @@ def export(ckpt_path: str, out_path: str) -> dict:
 
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     meta = ckpt["meta"]
-    model = build_model(meta)
+    positions = int(meta.get("positions", 1))
+    if positions > 1:
+        from model import build_multi
+        model = build_multi(meta, positions)
+    else:
+        model = build_model(meta)
     model.load_state_dict(ckpt["state_dict"])
     model.eval()
-    arch = model.arch
+    arch = model.arch if positions <= 1 else model.nets[0].arch
     parts: list[torch.Tensor] = []
 
     def add_linear_seq(seq) -> None:
@@ -43,18 +48,25 @@ def export(ckpt_path: str, out_path: str) -> dict:
             if isinstance(m, torch.nn.Linear):
                 parts.append(m.weight); parts.append(m.bias)
 
-    if model.mode == "conv":
-        for layer in model.conv.modules():
-            if isinstance(layer, torch.nn.Conv2d):
-                parts.append(layer.weight); parts.append(layer.bias)
-        parts.append(model.cell_head.weight); parts.append(model.cell_head.bias)
-        add_linear_seq(model.state_trunk)
-        add_linear_seq(model.critic)
+    def add_net(net) -> None:
+        if net.mode == "conv":
+            for layer in net.conv.modules():
+                if isinstance(layer, torch.nn.Conv2d):
+                    parts.append(layer.weight); parts.append(layer.bias)
+            parts.append(net.cell_head.weight); parts.append(net.cell_head.bias)
+            add_linear_seq(net.state_trunk)
+            add_linear_seq(net.critic)
+        else:
+            add_linear_seq(net.trunk)
+            add_linear_seq(net.cand)
+            add_linear_seq(net.head)
+            add_linear_seq(net.critic)
+
+    if positions > 1:
+        for net in model.nets:
+            add_net(net)
     else:
-        add_linear_seq(model.trunk)
-        add_linear_seq(model.cand)
-        add_linear_seq(model.head)
-        add_linear_seq(model.critic)
+        add_net(model)
 
     flat = torch.cat([p.detach().cpu().float().reshape(-1) for p in parts]).contiguous()
     header = {
@@ -64,6 +76,7 @@ def export(ckpt_path: str, out_path: str) -> dict:
                  "boardChannels": meta.get("boardChannels", 4), "hidden": meta.get("hidden", 256),
                  "seats": meta["seats"]},
         "arch": arch,
+        **({"positions": positions} if positions > 1 else {}),
     }
     hb = json.dumps(header, separators=(",", ":")).encode("utf-8")
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)

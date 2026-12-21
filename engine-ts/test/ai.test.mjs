@@ -397,3 +397,34 @@ test('ai: event history is copied by clone() and survives replay (wasm)', async 
   assert.equal(branch.events.length, 1, 'clone keeps events');
   assert.equal(branch.events[0].slot, env.events[0].slot);
 });
+
+test('ai: PolicyNet loads a multi-position policy (斗地主 landlord/farmer networks) and picks by position', () => {
+  const mk = (positions) => {
+    const lin = (a, b) => a * b + b;
+    const meta = { game: 'doudizhu', obsVersion: ai.OBS_VERSION, obsBaseDim: ai.OBS_BASE_DIM, candFeats: ai.CAND_FEATS, boardSize: 15, boardChannels: 4, hidden: 8, seats: 3 };
+    const arch = { mode: 'mlp', stateDim: ai.OBS_BASE_DIM, candIn: ai.CAND_FEATS, candHidden: 4, trunk: [8], conv: null,
+      head: [12, 8, 1], critic: [8, 8, 1], patch: 0 };
+    const perNet = lin(ai.OBS_BASE_DIM, 8) + lin(ai.CAND_FEATS, 4) + lin(12, 8) + lin(8, 1) + lin(8, 8) + lin(8, 1);
+    const header = { kind: 'easy-engine-policy', version: 3, meta, arch, ...(positions > 1 ? { positions } : {}) };
+    return { header, weights: Buffer.alloc(perNet * positions * 4).toString('base64') };
+  };
+  // 斗地主 position mapping: landlord (status[0] === '地主') → 0, farmer → 1
+  const { hintsFor } = ai;
+  const view = (status0) => ({ game: 'doudizhu', title: '', you: 0, seats: [{ seat: 0, name: 'P1', alive: true, status: [status0, '剩 17'], handCount: 17, hand: [] }], table: [], chips: [], turn: { actor: 0, step: '出牌', round: 1 }, prompt: null, over: null });
+  assert.equal(hintsFor('doudizhu').position(view('地主'), 0), 0);
+  assert.equal(hintsFor('doudizhu').position(view('农民'), 0), 1);
+  assert.equal(hintsFor('gomoku').position, undefined, 'generic games have no position function');
+  const tmp = path.join(os.tmpdir(), `ee-pos-test-${process.pid}.json`);
+  for (const positions of [1, 2]) {
+    writeFileSync(tmp, JSON.stringify(mk(positions)));
+    const net = ai.PolicyNet.load(tmp);
+    assert.equal(net.positions, positions);
+    const state = new Float32Array(ai.OBS_BASE_DIM);
+    const cf = new Float32Array(2 * ai.CAND_FEATS);
+    const a = net.forward(state, cf, null, null, 0);
+    const b = net.forward(state, cf, null, null, 1);
+    assert.ok(Array.from(a.logits).every(Number.isFinite) && Number.isFinite(a.value));
+    assert.ok(Array.from(b.logits).every(Number.isFinite) && Number.isFinite(b.value));
+  }
+  rmSync(tmp, { force: true });
+});

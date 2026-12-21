@@ -28,7 +28,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from export_policy import export as export_policy  # noqa: E402
-from model import build_model, param_count  # noqa: E402
+from model import build_model, build_multi, param_count  # noqa: E402
 from rollout import Batch, RolloutPool  # noqa: E402
 
 BOARD_CHANNELS, BOARD_SIZE = 4, 15
@@ -59,7 +59,7 @@ def _concat_batches(parts, obs_base_dim: int, cand_feats: int) -> Batch:
     if not parts:
         return Batch(0, np.zeros((0, obs_base_dim), np.float32), np.zeros((0, 0, cand_feats), np.float32),
                      np.zeros(0, np.int32), np.zeros(0, np.int64), np.zeros(0, np.float32), np.zeros(0, np.float32),
-                     np.zeros(0, np.float32), np.zeros(0, np.int32), [])
+                     np.zeros(0, np.float32), np.zeros(0, np.int32), np.zeros(0, np.int32), [])
     K = max(p.cands.shape[1] for p in parts)
     n = sum(p.n for p in parts)
     states = np.concatenate([p.states for p in parts], axis=0)
@@ -83,6 +83,7 @@ def _concat_batches(parts, obs_base_dim: int, cand_feats: int) -> Batch:
                  values=np.concatenate([p.values for p in parts]),
                  returns=np.concatenate([p.returns for p in parts]),
                  seats=np.concatenate([p.seats for p in parts]),
+                 positions=np.concatenate([p.positions for p in parts]),
                  episodes=[e for p in parts for e in p.episodes],
                  boards=boards, slots=slots)
 
@@ -111,7 +112,8 @@ def ppo_update(model, optimizer, batch: Batch, device: str, *, clip: float = 0.2
             mb = perm[start:start + minibatch]
             b = board[mb] if board is not None else None
             sl = slots[mb] if slots is not None else None
-            logits, value = model(states[mb], cand[mb], mask[mb], b, sl)
+            pos = torch.from_numpy(batch.positions).to(device)[mb]
+            logits, value = model(states[mb], cand[mb], mask[mb], b, sl, pos)
             dist = torch.distributions.Categorical(logits=logits)
             new_logp = dist.log_prob(actions[mb])
             ratio = (new_logp - old_logp[mb]).exp()
@@ -142,6 +144,7 @@ def main() -> None:
     ap.add_argument("--hidden", type=int, default=256)
     ap.add_argument("--trunk", default=None, help="comma-separated hidden sizes, e.g. 512,512")
     ap.add_argument("--cand-hidden", type=int, default=64)
+    ap.add_argument("--positions", type=int, default=1, help="per-position networks (e.g. 2 for 斗地主 landlord/farmer)")
     ap.add_argument("--conv", default=None, help="comma-separated conv channels for board games, e.g. 32,32")
     ap.add_argument("--updates", type=int, default=10)
     ap.add_argument("--episodes", type=int, default=8, help="episodes per update (split across workers)")
@@ -176,8 +179,11 @@ def main() -> None:
     meta = {"game": args.game, "obsVersion": int(info["obsVersion"]), "obsDim": int(info["obsDim"]),
             "obsBaseDim": pool.obs_base_dim, "candFeats": pool.cand_feats, "hidden": args.hidden,
             "candHidden": args.cand_hidden, "seats": seats, "boardSize": pool.board_size,
-            "boardChannels": pool.board_channels, "mode": mode, "conv": conv}
-    model = build_model(meta, hidden=args.hidden, trunk=trunk, cand_hidden=args.cand_hidden, conv=conv).to(device)
+            "boardChannels": pool.board_channels, "mode": mode, "conv": conv, "positions": args.positions}
+    if args.positions > 1:
+        model = build_multi(meta, args.positions, hidden=args.hidden, cand_hidden=args.cand_hidden, conv=conv).to(device)
+    else:
+        model = build_model(meta, hidden=args.hidden, trunk=trunk, cand_hidden=args.cand_hidden, conv=conv).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     if args.resume:
         ck = torch.load(args.resume, map_location="cpu", weights_only=False)
