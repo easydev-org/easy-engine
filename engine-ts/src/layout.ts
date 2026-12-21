@@ -132,12 +132,14 @@ function collectSource(view: GameView, src: RegionSource | undefined): { seat?: 
   return seats.map((s) => {
     if (zone === 'hand') {
       const cards = s.hand?.length ? s.hand.slice() : [];
-      // Opponent/other hands: only TWO-PLAYER games show the other player's full hand (as card backs).
-      // In 3+ player games other hands are hidden — only the hand COUNT is shown (on the seat plate).
-      if (cards.length === 0 && s.seat !== view.you && s.handCount > 0) {
+      // Other players' hands: ONLY two-player games show the other hand (as card backs). In 3+ player
+      // games other hands are hidden — only the hand COUNT is shown on the seat plate. This is enforced
+      // here regardless of whether the view exposes the cards, so no hidden info leaks into the DOM.
+      if (s.seat !== view.you) {
         if (view.seats.length === 2) {
+          const n = Math.min(Math.max(s.handCount, cards.length), 24);
           const backs: (CardView & { faceDown?: boolean })[] = [];
-          for (let i = 0; i < Math.min(s.handCount, 24); i++) backs.push({ uid: -1000 - s.seat * 100 - i, name: '?', faceDown: true });
+          for (let i = 0; i < n; i++) backs.push({ uid: -1000 - s.seat * 100 - i, name: '?', faceDown: true });
           return { seat: s.seat, zone, cards: backs };
         }
         return { seat: s.seat, zone, cards: [] };
@@ -149,14 +151,19 @@ function collectSource(view: GameView, src: RegionSource | undefined): { seat?: 
 }
 
 /** Solve a table layout against a view. Pure function: same inputs -> same output. */
-export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
+export function solveTable(view: GameView, layout: TableLayout, hostAspect?: number): SolvedTable {
+  // The stage is always uniformly scaled from the design canvas (same aspect ratio), so layout math
+  // runs in design-pixel space; hostAspect is accepted for callers but does not distort coordinates.
+  const designAspect = layout.design.w / Math.max(1, layout.design.h);
+  const AS = hostAspect && Number.isFinite(hostAspect) && hostAspect > 0 ? hostAspect : designAspect;
+  void AS;
   const regions: SolvedRegion[] = [];
   const items: SolvedItem[] = [];
   const grids: SolvedGrid[] = [];
   let autoZ = 0;
 
   function placeCards(cards: (CardView & { faceDown?: boolean })[], seat: number | undefined, zone: string,
-    rAbs: Rect, regionZ: number, lay: RegionLayout | undefined, style: ItemStyle | undefined, design?: { w: number; h: number }) {
+    rAbs: Rect, regionZ: number, lay: RegionLayout | undefined, style: ItemStyle | undefined, _design?: { w: number; h: number }) {
     let list: (Record<string, unknown> & { __card: CardView & { faceDown?: boolean } })[] = cards.map((c) => ({ ...(c as unknown as Record<string, unknown>), __card: c as CardView & { faceDown?: boolean } }));
     list = sortItems(list, lay?.sortBy);
     const n = list.length;
@@ -186,7 +193,7 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
         const n2 = Math.max(2, n - 1);
         const totalDeg = Math.min(46, (lay?.arc ?? 6) * n2);   // total fan spread, capped at 46°
         const half = totalDeg * Math.PI / 360;
-        const Wpx = rAbs.w * (design?.w ?? 1600), Hpx = rAbs.h * (design?.h ?? 900);
+        const Wpx = rAbs.w * AS, Hpx = rAbs.h;
         const chord = Math.max(1e-6, (1 - lwN) * Wpx);
         const R = half > 1e-4 ? (chord / 2) / Math.sin(half) : 1e9; // arc radius in px
         const Rrel = R / Math.max(1e-6, Wpx);                      // radius in local-width units
@@ -230,14 +237,14 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
       // Keep cards from distorting: in design pixels a card is ~0.70 aspect (w/h). Fit the longer side
       // and keep the centre, so a card is never stretched into a tall/squat rectangle by its region.
       if (shape === 'card') {
-        const dw = design?.w ?? 1600, dh = design?.h ?? 900;
-        const pxW = w * dw, pxH = h * dh; const target = 0.70;
+        // in stage pixels: x spans AS units, y spans 1 unit
+        const pxW = w * AS, pxH = h; const target = 0.70;
         let nW = pxW, nH = pxH;
         if (pxH > 0) nW = pxH * target;
         if (nW > pxW) { nW = pxW; nH = pxW / target; }
         if (nH > pxH) { nH = pxH; nW = pxH * target; }
         const cx = x + w / 2, cy = y + h / 2;
-        w = nW / dw; h = nH / dh; x = cx - w / 2; y = cy - h / 2;
+        w = nW / AS; h = nH; x = cx - w / 2; y = cy - h / 2;
       }
       // z: region z + index, plus optional data zField (layout or item style)
       const zf = lay?.zField ?? style?.zField;
@@ -286,7 +293,9 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
   }
 
   function walk(region: Region, parentAbs: Rect, parentZ: number) {
-    const rAbs: Rect = { x: parentAbs.x + region.rect.x * parentAbs.w, y: parentAbs.y + region.rect.y * parentAbs.h, w: region.rect.w * parentAbs.w, h: region.rect.h * parentAbs.h };
+    const rect = region.rect;
+    const item = region.item;
+    const rAbs: Rect = { x: parentAbs.x + rect.x * parentAbs.w, y: parentAbs.y + rect.y * parentAbs.h, w: rect.w * parentAbs.w, h: rect.h * parentAbs.h };
     const z = region.z ?? parentZ + (autoZ += 0.01);
     regions.push({ id: region.id ?? `r${regions.length}`, ...(region.label ? { label: region.label } : {}), ...rAbs, z });
 
@@ -326,7 +335,7 @@ export function solveTable(view: GameView, layout: TableLayout): SolvedTable {
             faceDown: false,
           });
         } else {
-          placeCards(g.cards, g.seat, g.zone, rAbs, z, region.layout, region.item, layout.design);
+          placeCards(g.cards, g.seat, g.zone, rAbs, z, region.layout, item, layout.design);
         }
       }
     }
@@ -441,7 +450,7 @@ export const GAME_TABLE_LAYOUTS: Record<string, TableLayout> = {
   loveletter: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
     { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.07 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
     { id: 'table', rect: { x: 0.30, y: 0.14, w: 0.40, h: 0.32 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.20, h: 0.80 } },
-    { id: 'others', rect: { x: 0.30, y: 0.50, w: 0.40, h: 0.20 }, z: 2.5, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row' }, item: { shape: 'card', faceDown: true, w: 0.22, h: 0.85 } },
+    { id: 'others', rect: { x: 0.20, y: 0.48, w: 0.60, h: 0.21 }, z: 2.5, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row', gap: 0.10 }, item: { shape: 'card', faceDown: true, w: 0.16, h: 0.98 } },
     { id: 'my-hand', rect: { x: 0.24, y: 0.68, w: 0.52, h: 0.28 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'row', gap: 0.15 }, item: { shape: 'card', w: 0.22, h: 0.85 } },
   ] } },
   doudizhu: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
@@ -475,6 +484,7 @@ export const GAME_TABLE_LAYOUTS: Record<string, TableLayout> = {
   ] } },
   sanguosha: { design: { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children: [
     { id: 'seats', rect: { x: 0.02, y: 0.012, w: 0.96, h: 0.09 }, z: 1, source: { kind: 'seatInfo', seat: 'each' }, item: { shape: 'plate' } },
+    { id: 'others', rect: { x: 0.20, y: 0.13, w: 0.60, h: 0.18 }, z: 2.4, source: { kind: 'seat', seat: 'other', zone: 'hand' }, layout: { type: 'row', gap: 0.10 }, item: { shape: 'card', faceDown: true, w: 0.10, h: 0.95 } },
     { id: 'my-equip', rect: { x: 0.72, y: 0.20, w: 0.26, h: 0.32 }, z: 2, source: { kind: 'seat', seat: 'self', zone: '装备' }, layout: { type: 'grid', cols: 2 }, item: { shape: 'card', w: 0.9, h: 0.46 } },
     { id: 'my-hand', rect: { x: 0.04, y: 0.52, w: 0.92, h: 0.44 }, z: 3, source: { kind: 'seat', seat: 'self', zone: 'hand' }, layout: { type: 'fan', arc: 10 }, item: { shape: 'card', w: 0.09, h: 0.80 } },
   ] } },

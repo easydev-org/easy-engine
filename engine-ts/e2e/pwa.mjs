@@ -2,7 +2,7 @@
 //  · manifest.webmanifest (standalone, 3 icons) + icons are served; service worker registers & controls
 //  · shell shows the install bar when beforeinstallprompt fires (simulated)
 //  · game page fullscreen button enters pseudo-fullscreen (body.fs), hides the bar, shows an exit button
-//  · landscape phone: board fills height; portrait phone: rotate hint shown
+//  · landscape phone: board fills height; portrait phone: page is forced to landscape (no rotate hint)
 import http from 'node:http'; import path from 'node:path'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
 import { chromium, devices } from 'playwright';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -50,9 +50,10 @@ try {
     await p.goto(`${base}/ts-games/games.html?pack=./packs/chess.wasm&seat=0&seats=2&localroom=1&room=pwa-1`, { waitUntil: 'networkidle' });
     await p.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
     await p.waitForTimeout(700);
-    ok(await p.locator('#rotateHint').isVisible(), 'portrait phone shows the rotate-to-landscape hint');
-    const stage = await p.evaluate(() => { const r = document.querySelector('.table-stage').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
-    ok(stage.w > 300 && stage.h > 450, `game stage fills the phone screen (${stage.w}×${stage.h})`);
+    ok(await p.locator('#rotateHint').count() === 0, 'no rotate hint — every game is forced landscape instead');
+    const stage = await p.evaluate(() => { const r = document.querySelector('.table-stage').getBoundingClientRect(); const b = document.body.getBoundingClientRect(); const cs = getComputedStyle(document.body); return { w: Math.round(r.width), h: Math.round(r.height), bw: Math.round(b.width), bh: Math.round(b.height), tf: cs.transform }; });
+    ok(stage.tf !== 'none' && stage.bw > stage.bh, `portrait phone rotates the page to forced landscape (body ${stage.bw}×${stage.bh}, ${stage.tf})`);
+    ok(stage.w > stage.h, `game stage is landscape inside the rotated page (${stage.w}×${stage.h})`);
     await p.click('#fsBtn');
     await p.waitForTimeout(300);
     ok(await p.evaluate(() => document.body.classList.contains('fs')), 'fullscreen button enters fullscreen (body.fs)');
@@ -71,7 +72,7 @@ try {
     await p.goto(`${base}/ts-games/games.html?pack=./packs/gomoku.wasm&seat=0&seats=2&localroom=1&room=pwa-2`, { waitUntil: 'networkidle' });
     await p.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
     await p.waitForTimeout(700);
-    ok(!(await p.locator('#rotateHint').isVisible()), 'landscape phone hides the rotate hint');
+    ok(await p.locator('#rotateHint').count() === 0, 'landscape phone has no rotate hint');
     const st = await p.evaluate(() => { const r = document.querySelector('.table-stage').getBoundingClientRect(); const bar = document.querySelector('.gbar').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), vh: innerHeight, barH: Math.round(bar.height) }; });
     ok(st.h > st.vh - 120, `landscape: board stage fills the viewport height below the slim bar (${st.h} of ${st.vh}, bar ${st.barH})`);
     await p.click('#fsBtn');

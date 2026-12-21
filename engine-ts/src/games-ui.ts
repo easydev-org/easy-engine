@@ -202,6 +202,11 @@ function initFullscreen(): void {
   });
   ensureFloat(); syncFloat();
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && isFs()) void exit(); if (ev.key === 'f' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); if (isFs()) void exit(); else void enter(); } });
+  // Forced landscape: on a phone held upright, the page is shown rotated by CSS; the first touch also
+  // asks the OS to lock the orientation to landscape (works where supported; silently ignored elsewhere).
+  const tryLock = () => { try { const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> }; if (so?.lock && window.matchMedia?.('(orientation: portrait) and (max-width: 900px)').matches) void so.lock('landscape').catch(() => {}); } catch { /* */ } };
+  window.addEventListener('pointerdown', tryLock, { once: true });
+  window.addEventListener('touchstart', tryLock, { once: true, passive: true });
   setUi();
 }
 

@@ -20,9 +20,30 @@ export function unregisterRenderer(gameId: string): void { renderers.delete(game
 export function getRenderer(gameId: string): Renderer | undefined { return renderers.get(gameId); }
 
 /** Per-root UI state (selection/target) that survives re-renders. */
-interface UiState extends PixiUiState { hover: number | null }
+interface UiState extends PixiUiState { hover: number | null; aspect?: number; lastView?: GameView; lastSend?: (msg: Record<string, unknown>) => void }
 const uiState = new WeakMap<HTMLElement, UiState>();
-function stateOf(root: HTMLElement): UiState { let s = uiState.get(root); if (!s) { s = { selected: new Set(), target: null, hover: null, activeAction: null }; uiState.set(root, s); } return s; }
+function stateOf(root: HTMLElement): UiState {
+  let s = uiState.get(root);
+  if (!s) {
+    s = { selected: new Set(), target: null, hover: null, activeAction: null };
+    uiState.set(root, s);
+    if (typeof window !== 'undefined') {
+      // Stage aspect changes with rotation / resize (phones): re-solve the layout against the new aspect
+      // so cards stay undistorted.
+      window.addEventListener('resize', () => {
+        const cur = uiState.get(root);
+        if (!cur || !cur.lastView || !cur.lastSend) return;
+        const stEl = root.querySelector('.table-stage') as HTMLElement | null;
+        if (!stEl) return;
+        const sw = stEl.clientWidth, sh = stEl.clientHeight;
+        if (sw < 8 || sh < 8) return;
+        const a = sw / sh;
+        if (cur.aspect && Math.abs(a - cur.aspect) / cur.aspect > 0.03) renderGeneric(root, cur.lastView, cur.lastSend);
+      });
+    }
+  }
+  return s;
+}
 
 /** Draw the solved table with Pixi and build the transparent hit layer + menus. */
 export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Record<string, unknown>) => void): void {
@@ -34,18 +55,25 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
   const layout: TableLayout = view.layout && (view.layout as unknown as TableLayout).root
     ? (view.layout as unknown as TableLayout)
     : tableLayoutFor(view.game);
-  const solved = solveTable(view, layout);
-  const D = solved.design;
+  const D = layout.design;
 
   root.innerHTML = '';
   const stage = document.createElement('div');
   stage.className = 'table-stage pixi-mode';
   stage.style.setProperty('--design-w', String(D.w));
   stage.style.setProperty('--design-h', String(D.h));
+
+  // Attach the stage BEFORE solving/drawing: its CSS box determines the ACTUAL aspect ratio (phones use
+  // a full-height stage, not 16:9), and cards are solved against that aspect so they are never stretched.
+  root.appendChild(stage);
+  // Uniform scale (Unity CanvasScaler style): the stage always has the design aspect ratio, so the
+  // solved layout uses the design aspect and Pixi maps normalized coords to the stage box 1:1 in x/y.
+  const aspect = D.w / D.h;
+  st.aspect = aspect; st.lastView = view; st.lastSend = send;
+  const solved = solveTable(view, layout, aspect);
   // debug stats for tests (how many items the Pixi layer drew)
   stage.dataset.items = String(solved.items.length);
   stage.dataset.gridLines = String((solved.grids ?? []).filter((g) => g.kind === 'line').length);
-
   // Pixi draws everything (creates/attaches its canvas)
   renderPixi(root, stage, solved, view, st, actions, selectAction, targetAction);
 
@@ -107,7 +135,6 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     }
     stage.appendChild(el);
   }
-  root.appendChild(stage);
 
   // ---- Hearthstone-style interaction: hover a card -> action buttons appear; pick an action ->
   //      a dashed arrow follows the pointer to pick a target; click target to fire. ----

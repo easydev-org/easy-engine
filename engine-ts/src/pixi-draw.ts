@@ -77,10 +77,13 @@ export function renderPixi(root: HTMLElement, stageEl: HTMLElement, solved: Solv
       s.live = true;
       root.classList.add('pixi-ready');
       if (s.last) draw(s, s.last);
+      // The canvas moves between fresh .table-stage elements on every render; observe ROOT (the stable
+      // #board) and redraw at the current host size. A ResizeObserver on the stage element itself would
+      // fire '0x0' when the old stage is detached (and stop observing the new one) — that is what made
+      // the canvas stay at the 800x450 init size after a click.
       try {
         const ro = new ResizeObserver(() => { if (s.last && s.live) draw(s, s.last); });
-        const host = s.canvas.parentElement;
-        if (host) ro.observe(host);
+        ro.observe(root);
       } catch { /* */ }
     }).catch(() => { root.classList.add('pixi-failed'); });
   }
@@ -89,42 +92,35 @@ export function renderPixi(root: HTMLElement, stageEl: HTMLElement, solved: Solv
   // move the canvas into the fresh stage element (it is re-created on every render)
   stageEl.appendChild(s.canvas);
   if (s.live) draw(s, s.last!);
+  // the stage element was just attached to the DOM: its box is only measurable on the next frame
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (s.live && s.last) draw(s, s.last); });
 }
 
 function draw(st: Stage, ctx: StageCtx): void {
   const { app, container, canvas } = st;
   const { solved, view, ui, selectAction, targetAction } = ctx;
   const host = canvas.parentElement;
-  const rc = (host ?? canvas).getBoundingClientRect();
-  const W = Math.max(1, Math.round(rc.width || host?.clientWidth || 800)); const H = Math.max(1, Math.round(rc.height || host?.clientHeight || 450));
-  if (W < 8 || H < 8) return;
-  if (app.screen.width !== W || app.screen.height !== H) {
-    app.renderer.resize(W, H);
-    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-  }
+  if (!host || !host.isConnected) return; // detached stage (a newer render replaced it)
+  // Layout box (clientWidth/Height): getBoundingClientRect() is swapped by the forced-landscape CSS
+  // rotation on portrait phones and would size the WebGL backing store to the wrong orientation.
+  const W = Math.max(1, host.clientWidth); const H = Math.max(1, host.clientHeight);
+  if (W < 8 || H < 8) { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (st.live && st.last) draw(st, st.last); }); return; }
+  // Size the WebGL backing store to the stage box, but never set inline pixel width/height on the
+  // canvas: the stylesheet keeps it at inset:0 / 100% of the stage, so it can never grow past its box
+  // (an inline px size from an earlier, larger layout used to stick and misalign drawing vs hit boxes).
+  if (app.screen.width !== W || app.screen.height !== H) app.renderer.resize(W, H);
+  if (canvas.style.width) canvas.style.width = '';
+  if (canvas.style.height) canvas.style.height = '';
   container.removeChildren().forEach((c) => c.destroy({ children: true }));
   st.gen += 1;
   const gen = st.gen;
   let needsRedraw = false;
   const P = palette();
-  // PHONE CAMERA: on narrow portrait screens, zoom the container to the bounding box of the content
-  // (board cells or all items) so the board/cards fill the available area (Chogan .ch-fit behaviour).
-  const phone = W <= 700;
-  if (phone && solved.items.length) {
-    const useCells = solved.items.some((it) => it.kind === 'cell');
-    const its = useCells ? solved.items.filter((it) => it.kind === 'cell') : solved.items;
-    let x0 = W, y0 = H, x1 = 0, y1 = 0;
-    for (const it of its) { x0 = Math.min(x0, it.x * W); y0 = Math.min(y0, it.y * H); x1 = Math.max(x1, (it.x + it.w) * W); y1 = Math.max(y1, (it.y + it.h) * H); }
-    const padN = Math.min(W, H) * 0.02;
-    x0 -= padN; y0 -= padN; x1 += padN; y1 += padN;
-    const bw = Math.max(1, x1 - x0), bh = Math.max(1, y1 - y0);
-    const s = Math.min(W / bw, H / bh) * 0.98;
-    container.scale.set(s, s);
-    container.position.set((W - bw * s) / 2 - x0 * s, (H - bh * s) / 2 - y0 * s);
-  } else {
-    container.scale.set(1, 1);
-    container.position.set(0, 0);
-  }
+  // The Pixi canvas and the DOM hit layer share the SAME stage coordinates (0..1 of the stage box), so
+  // the canvas must never apply an extra camera transform: any zoom here would make the drawn board
+  // drift away from the clickable hit boxes (and "grow" after a re-render on phones).
+  container.scale.set(1, 1);
+  container.position.set(0, 0);
   const r = (x: number, y: number, w: number, h: number, rad: number) => Math.min(rad, w / 2, h / 2);
 
   // ---- board backing panel (gomoku / reversi / connect4): a soft card so the grid reads on any theme ----
