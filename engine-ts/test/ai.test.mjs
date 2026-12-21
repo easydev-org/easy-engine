@@ -428,3 +428,26 @@ test('ai: PolicyNet loads a multi-position policy (斗地主 landlord/farmer net
   }
   rmSync(tmp, { force: true });
 });
+
+test('ai: every game has a heuristic scoreAction and heuristic beats random on at least some games', () => {
+  // all 15 games expose a scoreAction prior (the heuristic bot is never a plain random pick)
+  for (const id of ALL_IDS) {
+    const hints = ai.hintsFor(id);
+    assert.equal(typeof hints.scoreAction, 'function', `${id} has scoreAction`);
+  }
+  // heuristic vs random sanity: gomoku (win/block scoring) and holdem (card strength) should dominate
+  for (const id of ['gomoku', 'holdem', 'autochess']) {
+    const mod = getGame(id);
+    let hw = 0, rw = 0, n = 0;
+    for (let s = 0; s < 6; s++) {
+      const hSeat = s % mod.minSeats;
+      const bots = Array.from({ length: mod.minSeats }, (_, i) => (i === hSeat ? 'heuristic' : 'random'));
+      const ep = ai.playEpisode(mod, { seed: 500 + s * 37, bots, maxSteps: 500 });
+      if (!ep.done || ep.winner === 'draw' || typeof ep.winner !== 'number') continue;
+      n++;
+      if (ep.winner === hSeat) hw++; else rw++;
+    }
+    assert.ok(n >= 3, `${id} finished games`);
+    assert.ok(hw > rw, `${id} heuristic wins more than random (${hw} vs ${rw})`);
+  }
+});

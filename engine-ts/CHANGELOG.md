@@ -24,6 +24,25 @@ Rules:
 
 ## [Unreleased]
 
+### Added — heuristic AI for every game (scoreAction priors in `ai/hints.ts`)
+- Every one of the 15 games now has a `scoreAction` prior so the `heuristic` bot is meaningful everywhere
+  (previously doudizhu/hearthstone/sanguosha/autochess/werewolf/gofish/gomoku/connect4 only):
+  - 情书: card-value + Guard guess preference + target low-hand opponent;
+  - 炉石: play cards / attack enemy minions or hero (only ready board units), lethal-aware;
+  - 三国杀: response-window aware (`sg:shan`/`sg:tao`/`sg:duelSha`), sha/duel low-hp targets, tao when hurt;
+  - 自走棋: buy by stats/cost, refresh only when rich, ready when broke;
+  - 狼人杀: role-aware (heal/check/kill/vote/shoot with deterministic target spread);
+  - 钓鱼: ask ranks with most copies, book-aware, avoid immediately repeating a failed ask;
+  - UNO: dump action/high cards, save wilds, prefer finishing when ≤2 cards;
+  - 德州: hole-card strength (pair/suited/high) → fold/call/raise;
+  - 21点: stand 17+, hit <12, double 10/11;
+  - 五子棋: win/block scoring + centre bias; 四子棋: centre columns + adjacency; 黑白棋: corner/edge;
+  - 国际象棋/中国象棋: piece-value capture bonus + centre control;
+  - 斗地主: bid by hand, play combos, pass when weak.
+- `scoreAction(view, action, events)` now receives the generic event history; `heuristicBot` passes it.
+- `test/ai.test.mjs` 22 tests (every game has scoreAction; heuristic > random on gomoku/holdem/autochess);
+  total 294 unit tests.
+
 ### Added — per-position policies (landlord/farmer networks), multi-position `.policy` export
 - `ai/hints.ts`: optional `AiHints.position(view, seat)` (斗地主: landlord=0, farmer=1 from public status);
   `ai/policy.ts` v3 header gains `positions` (+ optional `positionMap`), `PolicyNet` loads one network per

@@ -32,7 +32,8 @@ export const heuristicBot = (seed = 1): Bot => {
       const c = env.candidates(seat); if (!c.length) return undefined;
       const hints = hintsFor(env.mod.id);
       const view = env.view(seat);
-      const scored = c.map((cand) => ({ cand, s: (hints.scoreAction ? hints.scoreAction(view, cand.action) : 0) + genericScore(cand.action) + r() * 0.01 }));
+      const events = env.events;
+      const scored = c.map((cand) => ({ cand, s: (hints.scoreAction ? hints.scoreAction(view, cand.action, events) : 0) + genericScore(cand.action) + r() * 0.01 }));
       scored.sort((a, b) => b.s - a.s);
       return scored[0]!.cand;
     },

@@ -121,6 +121,7 @@ def main() -> None:
     ap.add_argument("--minibatch", type=int, default=256)
     ap.add_argument("--opponent-pool", default="", help="comma-separated bots mixed in for some episodes")
     ap.add_argument("--opponent-pool-prob", type=float, default=0.5)
+    ap.add_argument("--resume", default=None, help="checkpoint (.pt) to start from")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--eval-every", type=int, default=20)
     ap.add_argument("--eval-games", type=int, default=40)
@@ -147,6 +148,19 @@ def main() -> None:
         model = build_multi(meta, args.positions, hidden=args.hidden, cand_hidden=args.cand_hidden, conv=conv).to(device)
     else:
         model = build_model(meta, hidden=args.hidden, trunk=trunk, cand_hidden=args.cand_hidden, conv=conv).to(device)
+    if args.resume:
+        ck = torch.load(args.resume, map_location="cpu", weights_only=False)
+        # meta from the checkpoint wins for architecture (hidden/trunk/positions must match)
+        cm = ck.get("meta", {})
+        for k in ("hidden", "candHidden", "positions", "conv", "mode"):
+            if k in cm:
+                meta[k] = cm[k]
+        if int(cm.get("positions", 1)) > 1:
+            model = build_multi(meta, int(cm["positions"]), hidden=int(cm.get("hidden", args.hidden)), cand_hidden=int(cm.get("candHidden", args.cand_hidden)), conv=cm.get("conv")).to(device)
+        else:
+            model = build_model(meta, hidden=int(cm.get("hidden", args.hidden)), cand_hidden=int(cm.get("candHidden", args.cand_hidden)), conv=cm.get("conv")).to(device)
+        model.load_state_dict(ck["state_dict"])
+        print(f"resumed from {args.resume} (positions={meta.get('positions', 1)}, hidden={meta.get('hidden')})", flush=True)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     replay = Replay(args.replay, pool.obs_base_dim, pool.cand_feats)
     print(f"game={args.game} seats={seats} mode={meta['mode']} params={param_count(model):,} device={device} workers={args.workers}", flush=True)
