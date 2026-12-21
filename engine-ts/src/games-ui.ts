@@ -29,7 +29,10 @@ let roomName = '';
 let replayMode = false;
 let localHost: { getLog?: () => { seat: number; msg: Record<string, unknown> }[]; replay?: (log: { seat: number; msg: Record<string, unknown> }[]) => void; close?: () => void } | undefined;
 let lastReplay: { game: string; seed: number; seats: number; names: (string | null)[]; log: { seat: number; msg: Record<string, unknown> }[] } | undefined;
+let restartGame: (() => void) | undefined;
 const sendIntent = (msg: Record<string, unknown>) => {
+  // "restart" is not a game intent: it asks the authority (local host or server room) for a fresh round.
+  if (msg.type === 'restart') { restartGame?.(); return; }
   if (net) { net.send({ type: 'intent', msg }); return; }
   const g = (window as any).__game;
   if (g && typeof g.send === 'function') g.send(msg);
@@ -209,13 +212,20 @@ function initFullscreen(): void {
   // On a portrait phone the CSS already shows the page rotated 90° (forced landscape); body.fs then
   // hides the top bar too, leaving only the table + a small exit/back affordance.
   const isPhone = () => { try { return window.matchMedia?.('(max-width: 900px), (pointer: coarse)').matches ?? false; } catch { return false; } };
+  // Android shell bridge: the game page is landscape + immersive full-screen; library/room stay portrait.
+  type NativeShell = { setGameMode?: (on: boolean) => void };
+  const nativeShell = (window as unknown as { EasyShell?: NativeShell }).EasyShell;
   const autoFullscreen = () => {
+    if (nativeShell?.setGameMode) { nativeShell.setGameMode(true); return; }
     if (!isPhone() || isFs()) return;
     try { const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> }; if (so?.lock) void so.lock('landscape').catch(() => {}); } catch { /* */ }
     void enter();
   };
   window.addEventListener('pointerdown', autoFullscreen, { once: true, capture: true });
   window.addEventListener('touchstart', autoFullscreen, { once: true, passive: true, capture: true });
+  if (nativeShell?.setGameMode) nativeShell.setGameMode(true);
+  // leaving the game page (back link to the library): restore portrait + system bars
+  window.addEventListener('pagehide', () => { try { nativeShell?.setGameMode?.(false); } catch { /* */ } });
   setUi();
 }
 
@@ -522,6 +532,15 @@ async function start() {
       joinSeat: (seat: number, name?: string) => { if (!isLocalRoom || seat < 0 || seat >= seats || joined[seat]) return false; joined[seat] = name || activeSession().name; refreshLocalRoom(); return true; },
       setActiveSeat: (seat: number) => { if (!isLocalRoom || seat < 0 || seat >= seats || !joined[seat] || bots[seat]) return false; activeSeat = seat; host.setSeat?.(seat); refreshLocalRoom(); if (bots.some(Boolean)) scheduleBot(320); return true; },
     };
+    restartGame = () => {
+      // fresh round: re-create from scratch (new seed not required), clear AI history, let AI seats act
+      events.length = 0;
+      if (host.restart) host.restart();
+      else if (host.replay) host.replay([]);
+      try { view = (host as unknown as { viewFor?: (s: number) => GameView }).viewFor?.(activeSeat) ?? view; } catch { /* */ }
+      refreshLocalRoom(); render();
+      if (bots.some(Boolean)) scheduleBot(700);
+    };
     refreshLocalRoom();
     if (isAiMode) log('单机对战 AI：你是座位 1，其余座位由启发式 AI 控制');
     else log('本地房间 ' + room + ' 已创建，等待玩家加入（点上方空位加入，然后切换视角）');
@@ -546,6 +565,7 @@ async function start() {
     onClose: () => log('断开'),
   }, undefined, { autoReconnect: true, jitter: 0.3 });
   net.connect();
+  restartGame = () => { net?.send({ type: 'restart' } as never); log('重新开始…'); };
   (window as any).__game = { get view() { return view; }, get spectating() { return spectating; }, get session() { return activeSession(); }, send: (m: any) => net!.send(m), reconnectAsSession, requestReplay: requestServerReplay, loadReplay, openSettings, get replay() { return lastReplay; }, registerRenderer, draw };
 }
 start();

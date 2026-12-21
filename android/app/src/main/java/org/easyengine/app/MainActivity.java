@@ -51,6 +51,8 @@ public class MainActivity extends Activity {
     private long lastBackPress = 0L;
     private boolean showingFallback = false;
     private String remoteUrl;
+    /** true only while the game table is shown: landscape + immersive full-screen (library/room stay portrait). */
+    private boolean gameMode = false;
 
     private static final Map<String, String> MIME = new HashMap<>();
     static {
@@ -85,7 +87,8 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(Color.parseColor("#FBF6EF"));
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        goImmersive();
+        setPortraitChrome();
+        web.addJavascriptInterface(new ShellBridge(), "EasyShell");
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String saved = prefs.getString(PREF_URL, null);
@@ -124,20 +127,19 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri u = request.getUrl();
-                String scheme = u.getScheme() == null ? "" : u.getScheme();
-                if (scheme.equals("http") || scheme.equals("https")) return false;
-                return true;
-            }
-
-            @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri u = request.getUrl();
                 if (u != null && LOCAL_ORIGIN.equals(u.getScheme() + "://" + u.getHost())) {
                     return serveAsset(u.getPath());
                 }
                 return null;
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                String scheme = u.getScheme() == null ? "" : u.getScheme();
+                return !(scheme.equals("http") || scheme.equals("https"));
             }
 
             @Override
@@ -156,8 +158,8 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                // Keep the web app on a phone-friendly viewport; the web app itself handles fullscreen.
-                hideSystemBars();
+                // Orientation follows the page: only the game table (games.html) is landscape + immersive.
+                applyModeForUrl(url);
             }
         });
 
@@ -224,7 +226,43 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** Library / room pages: portrait, normal system bars. */
+    private void setPortraitChrome() {
+        gameMode = false;
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            w.setDecorFitsSystemWindows(true);
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) c.show(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+        } else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        }
+    }
+
+    /** Game table: landscape + immersive full-screen (status/navigation bars hidden). */
+    private void setGameChrome() {
+        gameMode = true;
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        hideSystemBars();
+    }
+
+    private void applyModeForUrl(String url) {
+        String u = url == null ? "" : url;
+        if (u.contains("/games.html")) setGameChrome();
+        else setPortraitChrome();
+    }
+
+    /** JS bridge exposed as window.EasyShell (the game page calls setGameMode(true)). */
+    private final class ShellBridge {
+        @android.webkit.JavascriptInterface
+        public void setGameMode(final boolean on) {
+            runOnUiThread(() -> { if (on) setGameChrome(); else setPortraitChrome(); });
+        }
+    }
+
     private void goImmersive() {
+        if (!gameMode) return;
         Window w = getWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             w.setDecorFitsSystemWindows(false);
@@ -245,13 +283,13 @@ public class MainActivity extends Activity {
     }
 
     private void hideSystemBars() {
-        goImmersive();
+        if (gameMode) goImmersive();
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) goImmersive();
+        if (hasFocus && gameMode) goImmersive();
     }
 
     @Override
@@ -264,7 +302,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
-        goImmersive();
+        if (gameMode) goImmersive();
     }
 
     @Override

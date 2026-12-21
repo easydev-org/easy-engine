@@ -172,7 +172,9 @@ main{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
 
 /* chips, over banner, generic panels (used when a view has no board) */
 .chips{font-size:13px;font-weight:700;color:var(--c-text-dim);background:var(--c-surface);border:1px solid var(--c-line);border-radius:var(--r-pill);padding:5px 16px;box-shadow:var(--sh-1);text-align:center}
-.over{padding:12px 18px;border-radius:var(--r-pill);background:var(--c-good-soft);border:0;color:var(--c-good);font-weight:800;font-size:15px;box-shadow:var(--sh-1);text-align:center}
+.over{padding:10px 12px 10px 18px;border-radius:var(--r-pill);background:var(--c-good-soft);border:0;color:var(--c-good);font-weight:800;font-size:15px;box-shadow:var(--sh-2);text-align:center;display:inline-flex;align-items:center;gap:10px;justify-content:center;pointer-events:auto}
+.over__msg{white-space:nowrap}
+.over .over__again{min-height:34px;padding:0 14px;font-size:13px;pointer-events:auto;cursor:pointer}
 .muted,.waiting{color:var(--c-text-dim);font-size:13px}
 .seat{border:1px solid var(--c-line);background:var(--c-surface);border-radius:var(--r-md);padding:8px 10px;box-shadow:var(--sh-1)}
 .seat.you{border-left:3px solid var(--c-accent)}.seat.active{border-color:var(--c-accent)}.seat.dead{opacity:.4}

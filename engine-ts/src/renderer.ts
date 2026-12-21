@@ -305,7 +305,12 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     const o = document.createElement('div'); o.className = 'over';
     const w = view.over.winner;
     const wName = typeof w === 'number' && w >= 0 ? (view.seats.find((x) => x.seat === w)?.name ?? `P${w + 1}`) : '';
-    o.textContent = wName ? `${wName} 获胜` : (view.over.text === 'done' ? '平局' : view.over.text);
+    const msg = document.createElement('span'); msg.className = 'over__msg';
+    msg.textContent = wName ? `${wName} 获胜` : (view.over.text === 'done' ? '平局' : view.over.text);
+    o.appendChild(msg);
+    const again = document.createElement('button'); again.className = 'btn btn--primary btn--sm over__again'; again.textContent = '再来一局';
+    again.onclick = (ev) => { ev.stopPropagation(); send({ type: 'restart' }); };
+    o.appendChild(again);
     root.appendChild(o);
   }
   void hoverMenu; void hideArrow;

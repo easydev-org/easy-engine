@@ -32,6 +32,8 @@ export interface EngineHost {
   sendAs?(seat: PlayerId, msg: Record<string, unknown>): boolean;
   /** replay helper: rebuild this local game from scratch and apply the given log */
   replay?(log: { seat: number; msg: Record<string, unknown> }[]): void;
+  /** start a fresh round with a new seed (local authority) */
+  restart?(seed?: number): void;
   close(): void;
 }
 
@@ -160,6 +162,13 @@ export function createWasmHost(instance: WebAssembly.Instance, opts: { seed: num
       gid = ex.create(opts.seed >>> 0, opts.seats);
       log.length = 0;
       for (const e of entries) { if (ex.intent(gid, e.seat, enc(JSON.stringify(e.msg))) === 0) log.push({ seat: e.seat, msg: e.msg }); }
+      emit();
+    },
+    restart(seed) {
+      if (closed) return;
+      const nextSeed = (seed ?? Math.floor(Math.random() * 0xffffffff)) >>> 0;
+      gid = ex.create(nextSeed, opts.seats);
+      log.length = 0;
       emit();
     },
     close() { closed = true; handlers.onClose?.(); },

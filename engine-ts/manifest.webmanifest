@@ -6,7 +6,7 @@
   "start_url": "./shell.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "landscape-primary",
+  "orientation": "any",
   "background_color": "#FBF6EF",
   "theme_color": "#E07A5F",
   "icons": [
