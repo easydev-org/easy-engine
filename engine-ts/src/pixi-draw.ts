@@ -13,7 +13,7 @@ import type { ActionView } from './presentation.js';
 export interface PixiUiState { selected: Set<number>; target: number | null; activeAction: string | null }
 
 interface StageCtx { solved: SolvedTable; view: GameView; ui: PixiUiState; actions: (ActionView | { type: string; label: string })[]; selectAction?: ActionView; targetAction?: ActionView }
-interface Stage { app: Application; canvas: HTMLCanvasElement; container: Container; live: boolean; gen: number; last?: StageCtx }
+interface Stage { app: Application; canvas: HTMLCanvasElement; container: Container; live: boolean; gen: number; last?: StageCtx; raf?: number; sig?: string }
 const stages = new WeakMap<HTMLElement, Stage>();
 const texReady = new Map<string, unknown>();
 const texCache = new Map<string, Promise<unknown>>();
@@ -76,13 +76,13 @@ export function renderPixi(root: HTMLElement, stageEl: HTMLElement, solved: Solv
       app.stage.addChild(container);
       s.live = true;
       root.classList.add('pixi-ready');
-      if (s.last) draw(s, s.last);
+      if (s.last) scheduleDraw(s);
       // The canvas moves between fresh .table-stage elements on every render; observe ROOT (the stable
       // #board) and redraw at the current host size. A ResizeObserver on the stage element itself would
       // fire '0x0' when the old stage is detached (and stop observing the new one) — that is what made
       // the canvas stay at the 800x450 init size after a click.
       try {
-        const ro = new ResizeObserver(() => { if (s.last && s.live) draw(s, s.last); });
+        const ro = new ResizeObserver(() => { if (s.last && s.live) scheduleDraw(s); });
         ro.observe(root);
       } catch { /* */ }
     }).catch(() => { root.classList.add('pixi-failed'); });
@@ -91,9 +91,31 @@ export function renderPixi(root: HTMLElement, stageEl: HTMLElement, solved: Solv
   s.last = { solved, view, ui, actions: actions as (ActionView | { type: string; label: string })[], ...(selectAction ? { selectAction } : {}), ...(targetAction ? { targetAction } : {}) };
   // move the canvas into the fresh stage element (it is re-created on every render)
   stageEl.appendChild(s.canvas);
-  if (s.live) draw(s, s.last!);
-  // the stage element was just attached to the DOM: its box is only measurable on the next frame
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (s.live && s.last) draw(s, s.last); });
+  // Coalesce redraws into the next animation frame: rapid state updates (AI ticks, pointer moves, resize
+  // bursts) then cost one WebGL draw per frame instead of many — this is what made board games flicker.
+  scheduleDraw(s);
+}
+
+function scheduleDraw(st: Stage): void {
+  if (!st.live || !st.last) return;
+  if (st.raf !== undefined) return;
+  st.raf = requestAnimationFrame(() => {
+    st.raf = undefined;
+    if (!st.live || !st.last) return;
+    const host = st.canvas.parentElement;
+    if (!host || !host.isConnected) return;
+    draw(st, st.last);
+    // When freshly attached, layout may settle on the next frame: compare the stage size next frame
+    // (only re-draw if it changed, so a steady board never redraws continuously).
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        const h = st.canvas.parentElement;
+        if (!st.live || !st.last || !h || !h.isConnected) return;
+        const W = Math.max(1, h.clientWidth), H = Math.max(1, h.clientHeight);
+        if (W >= 8 && H >= 8 && (st.app.screen.width !== W || st.app.screen.height !== H)) scheduleDraw(st);
+      });
+    }
+  });
 }
 
 function draw(st: Stage, ctx: StageCtx): void {
@@ -104,7 +126,7 @@ function draw(st: Stage, ctx: StageCtx): void {
   // Layout box (clientWidth/Height): getBoundingClientRect() is swapped by the forced-landscape CSS
   // rotation on portrait phones and would size the WebGL backing store to the wrong orientation.
   const W = Math.max(1, host.clientWidth); const H = Math.max(1, host.clientHeight);
-  if (W < 8 || H < 8) { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (st.live && st.last) draw(st, st.last); }); return; }
+  if (W < 8 || H < 8) { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (st.live && st.last) scheduleDraw(st); }); return; }
   // Size the WebGL backing store to the stage box, but never set inline pixel width/height on the
   // canvas: the stylesheet keeps it at inset:0 / 100% of the stage, so it can never grow past its box
   // (an inline px size from an earlier, larger layout used to stick and misalign drawing vs hit boxes).
@@ -151,7 +173,7 @@ function draw(st: Stage, ctx: StageCtx): void {
 
   // preload card-face textures that are not in memory yet (async; redraw once loaded)
   for (const it of solved.items) {
-    if (it.kind === 'card' && !it.faceDown) { const u = cardArt(it); if (u && !texReady.has(u)) { void loadTex(u).then(() => { if (st.gen === gen && st.last) draw(st, st.last); }); } }
+    if (it.kind === 'card' && !it.faceDown) { const u = cardArt(it); if (u && !texReady.has(u)) { void loadTex(u).then(() => { if (st.last) scheduleDraw(st); }); } }
   }
   // ---- items ----
   for (const it of solved.items) {
@@ -331,7 +353,7 @@ function draw(st: Stage, ctx: StageCtx): void {
           g.roundRect(-halfW, -halfH, w, h, cardR).fill({ color: 0xFFFFFF }).stroke({ color: 0xCBBFA8, width: 1 });
           holder.addChild(g);
           if (void 0, texReady.has(art)) addSpriteNow(holder, texReady.get(art) as never, w, h, -halfW, -halfH, cardR);
-          else { needsRedraw = true; void loadTex(art).then(() => { if (st.gen === gen && st.last) draw(st, st.last); }); }
+          else { needsRedraw = true; void loadTex(art).then(() => { if (st.last) scheduleDraw(st); }); }
         } else {
           g.roundRect(-halfW, -halfH, w, h, cardR).fill({ color: P.surface }).stroke({ color: P.line, width: 1.2 });
           holder.addChild(g);

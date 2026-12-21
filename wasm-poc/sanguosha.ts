@@ -449,6 +449,15 @@ export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
     if (G_.promptPlayer >= 0 && G_.promptPlayer == seat) return perform(seat, 'pass', heroIdOf(seat), 0, -1, -1);
     return 92;
   }
+  if (topType == 'sg:sha' || topType == 'sg:duel') {
+    const uid = getInt(raw, 'uid', -1);
+    const target = getInt(raw, 'target', -1);
+    return perform(seat, topType, uid, 2, target, -1);
+  }
+  if (topType == 'sg:tao' || topType == 'sg:shan' || topType == 'sg:duelSha') {
+    const uid = getInt(raw, 'uid', -1);
+    return perform(seat, topType, uid, 0, -1, -1);
+  }
   if (topType == 'act') {
     // parse nested action object
     const ak = raw.indexOf('"action"'); if (ak < 0) return 93;
@@ -477,20 +486,70 @@ export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
   return 94;
 }
 
-function identityName(i: i32): string { return i == 0 ? 'lord' : i == 1 ? 'loyalist' : 'rebel'; }
+function identityName(i: i32): string { return i == 0 ? '主公' : i == 1 ? '忠臣' : '反贼'; }
+function identityKey(i: i32): string { return i == 0 ? 'lord' : i == 1 ? 'loyalist' : 'rebel'; }
+
+function cardUidsOfKind(seat: i32, kind: string): string {
+  let out = '';
+  const h = G_.hand[seat];
+  for (let i = 0; i < h.length; i++) { const c = cardIdx(h[i]); if (c == null) continue; if (c!.kind == kind) { if (out.length) out += ','; out += c!.id.toString(); } }
+  return out;
+}
+function allowLabel(allow: string): string {
+  if (allow == 'sg:shan') return '出 闪';
+  if (allow == 'sg:tao') return '出 桃';
+  if (allow == 'sg:duelSha') return '出 杀';
+  return allow;
+}
+
+/** Generic prompt DSL for the human seat: play-phase card actions + response windows + end turn. */
+function promptJson(seat: i32): string {
+  if (G_.over != -2) return 'null';
+  if (G_.promptPlayer >= 0) {
+    if (G_.promptPlayer != seat) return '{"yours":false,"text":"等待其他玩家响应","actions":[]}';
+    const allow = G_.promptAllow;
+    let uids = '';
+    if (allow == 'sg:shan') uids = cardUidsOfKind(seat, 'shan');
+    else if (allow == 'sg:tao') uids = cardUidsOfKind(seat, 'tao');
+    else if (allow == 'sg:duelSha') uids = cardUidsOfKind(seat, 'sha');
+    let out = '{"yours":true,"text":"' + allow + '","actions":[';
+    if (uids.length > 0) out += '{"type":"' + allow + '","label":"' + allowLabel(allow) + '","select":{"from":"hand","min":1,"max":1},"choices":[' + uids + ']},';
+    out += '{"type":"pass","label":"放弃"}]}';
+    return out;
+  }
+  if (seat != G_.turnActive) return 'null';
+  const sha = cardUidsOfKind(seat, 'sha');
+  const tao = cardUidsOfKind(seat, 'tao');
+  const duel = cardUidsOfKind(seat, 'trick');
+  let tgts = '';
+  let allOthers = '';
+  for (let s = 0; s < G_.n; s++) {
+    if (s == seat || !heroIsAlive(s)) continue;
+    if (allOthers.length) allOthers += ',';
+    allOthers += s.toString();
+    if (inRange(seat, s)) { if (tgts.length) tgts += ','; tgts += s.toString(); }
+  }
+  let acts = '';
+  if (sha.length > 0 && tgts.length > 0) acts += '{"type":"sg:sha","label":"杀","select":{"from":"hand","min":1,"max":1},"choices":[' + sha + '],"target":{"kind":"player","targets":[' + tgts + ']}}';
+  if (duel.length > 0 && allOthers.length > 0) { if (acts.length) acts += ','; acts += '{"type":"sg:duel","label":"决斗","select":{"from":"hand","min":1,"max":1},"choices":[' + duel + '],"target":{"kind":"player","targets":[' + allOthers + ']}}'; }
+  if (tao.length > 0 && hpOf(seat) < G_.maxHp[seat]) { if (acts.length) acts += ','; acts += '{"type":"sg:tao","label":"桃","select":{"from":"hand","min":1,"max":1},"choices":[' + tao + ']}'; }
+  if (acts.length) acts += ',';
+  acts += '{"type":"end","label":"结束回合"}';
+  return '{"yours":true,"text":"出牌阶段","actions":[' + acts + ']}';
+}
 
 export function gview(gid: i32, seat: i32): usize {
   let out = '{"game":"sanguosha","title":"三国杀","you":' + seat.toString() + ',"seats":[';
   for (let s = 0; s < G_.n; s++) {
     if (s) out += ',';
     out += '{"seat":' + s.toString() + ',"name":"' + identityName(G_.identity[s]) + (s + 1).toString() + '","alive":' + (heroAlive[s] && hpOf(s) > 0 ? 'true' : 'false') + ',"status":["' + hpOf(s).toString() + '/' + G_.maxHp[s].toString() + '","' + identityName(G_.identity[s]) + '"],"handCount":' + G_.hand[s].length.toString() + ',"hand":[';
-    if (s == seat) { for (let i = 0; i < G_.hand[s].length; i++) { const c = cardIdx(G_.hand[s][i])!; if (i) out += ','; out += '{"uid":' + c.id.toString() + ',"name":"' + c.key + '","kind":"' + c.kind + '","suit":"' + c.suit + '","rank":"' + c.rank.toString() + '"}'; } }
+    if (s == seat) { for (let i = 0; i < G_.hand[s].length; i++) { const c = cardIdx(G_.hand[s][i])!; if (i) out += ','; out += '{"uid":' + c.id.toString() + ',"name":"' + defName(c.key) + '","kind":"' + c.kind + '","suit":"' + c.suit + '","rank":"' + c.rank.toString() + '"}'; } }
     out += '],"zones":{"装备":[';
     for (let i = 0; i < G_.equip[s].length; i++) { if (i) out += ','; const e = cardIdx(G_.equip[s][i])!; out += '{"uid":' + e.id.toString() + ',"name":"' + e.key + '"}'; }
     out += '],"英雄":[{"uid":' + (9000000 - s).toString() + ',"name":"' + identityName(G_.identity[s]) + '","rank":"' + hpOf(s).toString() + '/' + G_.maxHp[s].toString() + '"}]}}';
   }
   out += '],"table":[],"chips":["回合 ' + G_.turnNumber.toString() + '","阶段 ' + G_.phase + '"],"turn":{"actor":' + G_.turnActive.toString() + ',"step":"' + G_.phase + '","round":' + G_.turnNumber.toString() + '},"prompt":';
-  out += G_.promptPlayer >= 0 ? '{"yours":' + (G_.promptPlayer == seat ? 'true' : 'false') + ',"text":"' + G_.promptReason + '","actions":[]}' : 'null';
+  out += promptJson(seat);
   out += ',"over":';
   out += G_.over == -2 ? 'null' : '{"winner":' + (G_.over == -1 ? '-1' : G_.over.toString()) + ',"text":"done"}';
   // rich internal state for parity

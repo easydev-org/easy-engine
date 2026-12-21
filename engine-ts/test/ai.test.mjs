@@ -255,7 +255,7 @@ test('ai: hints expose real game actions (doudizhu combos, loveletter guesses, s
     const env = new ai.GameEnv(mod, { seed: 1, seats: 4 });
     const cands = env.candidates(0);
     assert.ok(cands.some((c) => c.action.type === 'end'), 'end turn candidate');
-    assert.ok(cands.some((c) => c.action.type === 'act'), 'card action candidate');
+    assert.ok(cands.some((c) => String(c.action.type).startsWith('sg:')), 'card action candidate (prompt DSL sg:*)');
   }
 });
 

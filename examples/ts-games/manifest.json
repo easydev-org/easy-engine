@@ -1,6 +1,6 @@
 {
   "app": {
-    "version": "2a29e8ddfc3f653d"
+    "version": "6ab17c559ad614cf"
   },
   "art": {
     "version": "177e7002d4d65808",
@@ -3256,14 +3256,14 @@
       "title": "三国杀",
       "minSeats": 4,
       "maxSeats": 4,
-      "version": "e2cb0efe8c24593d.177e7002",
+      "version": "13c4fa0ebdd0573c.177e7002",
       "logic": {
-        "version": "e2cb0efe8c24593d",
+        "version": "13c4fa0ebdd0573c",
         "files": [
           {
             "path": "packs/sanguosha.wasm",
-            "sha256": "e7fdee10661f9856c7e0badedd6767dd697fc3581f4ed8c310cf484372b28d96",
-            "bytes": 36949
+            "sha256": "02767290db1fd716d00121a7e008d5781a7c77f390042690c295746c8778681b",
+            "bytes": 40819
           },
           {
             "path": "packs/sanguosha.meta.json",

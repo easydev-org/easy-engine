@@ -20,7 +20,7 @@ export function unregisterRenderer(gameId: string): void { renderers.delete(game
 export function getRenderer(gameId: string): Renderer | undefined { return renderers.get(gameId); }
 
 /** Per-root UI state (selection/target) that survives re-renders. */
-interface UiState extends PixiUiState { hover: number | null; aspect?: number; lastView?: GameView; lastSend?: (msg: Record<string, unknown>) => void }
+interface UiState extends PixiUiState { hover: number | null; aspect?: number; lastView?: GameView; lastSend?: (msg: Record<string, unknown>) => void; sig?: string }
 const uiState = new WeakMap<HTMLElement, UiState>();
 function stateOf(root: HTMLElement): UiState {
   let s = uiState.get(root);
@@ -56,6 +56,10 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
     ? (view.layout as unknown as TableLayout)
     : tableLayoutFor(view.game, view.seats?.length, view.you >= 0 ? view.you : 0);
   const D = layout.design;
+  // signature of the visible state: if the same view/selection renders again, skip the DOM rebuild+redraw
+  const sig = JSON.stringify([(view as unknown as { seq?: number }).seq ?? '', view.turn, view.prompt?.actions, view.over, [...st.selected], st.target, st.activeAction, view.lastPlays ?? null, view.seats.map((s) => [s.handCount, s.alive, s.status]), (view.table ?? []).map((c) => c.uid), (view.cells ?? []).length]);
+  if (sig === st.sig && root.querySelector('.table-stage')) return;
+  st.sig = sig;
 
   root.innerHTML = '';
   const stage = document.createElement('div');

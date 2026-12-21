@@ -192,7 +192,9 @@ function initLogToggle() {
 function initFullscreen(): void {
   const btn = document.getElementById('fsBtn');
   const isFs = () => document.body.classList.contains('fs');
-  const setUi = () => { btn?.classList.toggle('active', isFs()); if (btn) btn.textContent = isFs() ? '⤢' : '⛶'; if (btn) btn.title = isFs() ? '退出全屏' : '全屏'; try { const f = document.getElementById('fsExit'); if (f) f.style.display = isFs() ? 'flex' : 'none'; } catch { /* */ } };
+  // No floating "exit fullscreen" affordance: once in the game the table stays fullscreen; leaving is
+  // done only through the top-bar back button / settings menu (or the system back key in the app shell).
+  const setUi = () => { btn?.classList.toggle('active', isFs()); if (btn) btn.textContent = '⛶'; if (btn) btn.title = '全屏'; };
   const lockLandscape = () => { try { const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> }; if (so?.lock) void so.lock('landscape').catch(() => {}); } catch { /* */ } };
   const enter = async () => {
     document.body.classList.add('fs'); setUi();
@@ -201,30 +203,21 @@ function initFullscreen(): void {
     // let the layout settle then redraw the Pixi canvas at the new size
     try { window.dispatchEvent(new Event('resize')); } catch { /* */ }
   };
-  const exit = async () => {
+  const exit = async () => { // eslint-disable-line @typescript-eslint/no-unused-vars
     document.body.classList.remove('fs'); setUi();
     try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* */ }
     try { const so = screen.orientation as unknown as { unlock?: () => void }; so?.unlock?.(); } catch { /* */ }
     try { window.dispatchEvent(new Event('resize')); } catch { /* */ }
   };
-  // floating exit button shown only in fullscreen (the bar is hidden there)
-  let floatBtn: HTMLButtonElement | null = null;
-  const ensureFloat = () => {
-    if (floatBtn) return floatBtn;
-    floatBtn = document.createElement('button');
-    floatBtn.id = 'fsExit'; floatBtn.textContent = '⤢ 退出全屏'; floatBtn.title = '退出全屏 (Esc)';
-    floatBtn.onclick = () => void exit();
-    document.body.appendChild(floatBtn);
-    return floatBtn;
-  };
-  if (btn) btn.onclick = () => { if (isFs()) void exit(); else void enter(); };
-  const syncFloat = () => { const f = ensureFloat(); f.style.display = isFs() ? 'flex' : 'none'; };
+  if (btn) btn.onclick = () => { void enter(); };
   document.addEventListener('fullscreenchange', () => {
-    // leaving fullscreen with Esc/back must also drop pseudo-fs state
-    if (!document.fullscreenElement && document.body.classList.contains('fs') && !('ontouchstart' in window)) { document.body.classList.remove('fs'); setUi(); }
+    // the user pressed Esc / system back: browsers force-leave real fullscreen — mirror the state
+    if (!document.fullscreenElement && document.body.classList.contains('fs')) {
+      if (!('ontouchstart' in window)) { document.body.classList.remove('fs'); setUi(); }
+      else void enter(); // phone: immediately re-enter fullscreen
+    }
   });
-  ensureFloat(); syncFloat();
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && isFs()) void exit(); if (ev.key === 'f' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); if (isFs()) void exit(); else void enter(); } });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'f' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); void enter(); } });
   // Forced landscape: on a phone held upright, the page is shown rotated by CSS; the first touch also
   // asks the OS to lock the orientation to landscape (works where supported; silently ignored elsewhere).
   // On phones the game must be full-screen: the first user gesture (the only moment browsers allow

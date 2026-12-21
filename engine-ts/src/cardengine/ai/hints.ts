@@ -312,66 +312,25 @@ const HINTS: Record<string, AiHints> = {
       return 1;
     },
   },
-  // 三国杀: real action names are sg:sha / sg:shan / sg:tao / sg:duel and go through `act`. The wasm/TS
-  // view has no prompt during the play phase, so candidates are built from the hand + `end` / `pass`.
+  // 三国杀: the view's prompt now uses the generic DSL (select card + target player + {type:'sg:sha'} …),
+  // so candidates come from the prompt itself; only the response window needs our card choice filter
+  // (the prompt already narrows `choices` to legal cards, so nothing extra is required here).
   sanguosha: {
-    extraActions(view, generic) {
-      const out = generic.slice();
-      const hand = view.seats[view.you]?.hand ?? [];
-      const others = view.seats.filter((s) => s.seat !== view.you && s.alive);
-      const inResponse = !!view.prompt?.yours;
-      if (inResponse) out.push(c({ type: 'pass' }));
-      const want = inResponse ? String(view.prompt?.text ?? '') : '';
-      for (const card of hand) {
-        const kind = String(card.kind ?? '');
-        const name = String(card.name ?? '');
-        const shan = kind === 'shan' || name === '闪';
-        const sha = kind === 'sha' || name === '杀';
-        const tao = kind === 'tao' || name === '桃';
-        const duel = kind === 'trick' || name === '决斗';
-        if (inResponse) {
-          // response window: only the requested card type is legal
-          if (want === 'sg:shan' && shan) out.push(c({ type: 'act', action: { type: 'sg:shan', actor: card.uid } }));
-          else if (want === 'sg:tao' && tao) out.push(c({ type: 'act', action: { type: 'sg:tao', actor: card.uid } }));
-          else if (want === 'sg:duelSha' && sha) out.push(c({ type: 'act', action: { type: 'sg:duelSha', actor: card.uid } }));
-          continue;
-        }
-        if (sha) {
-          for (const t of others) out.push(c({ type: 'act', action: { type: 'sg:sha', actor: card.uid, target: { kind: 'player', id: t.seat } } }));
-        } else if (tao) {
-          out.push(c({ type: 'act', action: { type: 'sg:tao', actor: card.uid } }));
-        } else if (duel) {
-          for (const t of others) out.push(c({ type: 'act', action: { type: 'sg:duel', actor: card.uid, target: { kind: 'player', id: t.seat } } }));
-        }
-      }
-      return out;
-    },
-    // scoreAction: honour response windows (prompt.text is the required card type: sg:shan / sg:tao /
-    // sg:duelSha): play the matching card if we hold one, otherwise pass. In our own turn: sha/duel on
-    // low-hp enemies, tao when hurt, otherwise end.
+    extraActions(_view, generic) { return generic; },
     scoreAction(view, a) {
-      const act = (a as { action?: { type?: string; target?: { id?: number } } }).action;
       const me = view.seats.find((s) => s.seat === view.you);
-      const myHp = Number(String(me?.status?.[0] ?? '0/1').split('/')[0]) || 1;
-      const myMax = Number(String(me?.status?.[0] ?? '0/1').split('/')[1]) || 1;
-      const inResponse = !!view.prompt?.yours;
-      const want = inResponse ? String(view.prompt?.text ?? '') : '';
-      if (inResponse) {
-        if (a.type === 'pass') return 0.5;
-        if (act && want && act.type === want) return 6;
-        if (act && act.type === 'sg:tao' && want === 'sg:tao') return 6;
-        return -3;
-      }
-      if (act?.type === 'sg:shan') return -1;
-      if (act?.type === 'sg:tao') return myHp < myMax ? 6 : -1;
-      if (act?.type === 'sg:sha' || act?.type === 'sg:duel') {
-        const tid = Number(act?.target?.id ?? -1);
-        const tgt = view.seats.find((s) => s.seat === tid);
-        const hp = Number(String(tgt?.status?.[0] ?? '9/9').split('/')[0]) || 9;
-        return 3 + (hp <= 1 ? 6 : 0);
-      }
-      if (a.type === 'pass') return -2;
-      if (a.type === 'end') return 0;
+      const hp = Number(String(me?.status?.[0] ?? '0/1').split('/')[0]) || 1;
+      const max = Number(String(me?.status?.[0] ?? '0/1').split('/')[1]) || 1;
+      const t = String(a.type ?? '');
+      if (t === 'pass') return view.prompt?.yours ? 0.5 : -2;
+      if (t === 'end') return 0;
+      const target = a.target !== undefined ? view.seats.find((s) => s.seat === Number(a.target)) : undefined;
+      const thp = Number(String(target?.status?.[0] ?? '9/9').split('/')[0]) || 9;
+      if (t === 'sg:sha') return 3 + (thp <= 1 ? 6 : 0);
+      if (t === 'sg:duel') return 2.5 + (thp <= 1 ? 5 : 0);
+      if (t === 'sg:tao') return hp < max ? 6 : -1;
+      if (t === 'sg:shan') return 5;
+      if (t === 'sg:duelSha') return 5;
       return 1;
     },
   },

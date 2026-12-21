@@ -57,10 +57,8 @@ try {
     await p.click('#fsBtn');
     await p.waitForTimeout(300);
     ok(await p.evaluate(() => document.body.classList.contains('fs')), 'fullscreen button enters fullscreen (body.fs)');
-    ok(await p.locator('#fsExit').isVisible(), 'a floating exit-fullscreen button appears in fullscreen');
-    await p.click('#fsExit');
-    await p.waitForTimeout(200);
-    ok(!(await p.evaluate(() => document.body.classList.contains('fs'))), 'exit button leaves fullscreen');
+    ok(await p.locator('#fsExit').count() === 0, 'no floating exit-fullscreen button (leaving is via the top-bar menu/back only)');
+    ok(await p.locator('#fsBtn').isVisible(), 'top-bar fullscreen button stays in fullscreen');
     ok(errs.length === 0, `portrait phone: no page errors (${errs.length})`);
     await p.close(); await ctx.close();
   }
