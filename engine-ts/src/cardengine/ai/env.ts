@@ -1,0 +1,139 @@
+// GameEnv — the ONE environment interface every game exposes to AI: random bots, heuristic bots, search
+// (MCTS/minimax) and RL training all drive the same `reset / observe / candidates / step` loop.
+//
+// A game is FX-seat views: `view(g, seat)` is the masked observation for the agent to move; actions come
+// from the prompt DSL (generic) + optional per-game hints; `intent(g, msg, seat)` applies and validates.
+// A GameEnv wraps a GameModule + a private GameState; clone() is used by search bots that need branching.
+import type { GameState, PlayerId } from '../core.js';
+import type { GameModule, GameView } from '../games/module.js';
+import { serialize, deserialize } from '../persist.js';
+import { expandAction, promptActions, actionKey, dedupe, type Candidate } from './actions.js';
+import { hintsFor } from './hints.js';
+import { observe, OBS_DIM } from './observation.js';
+
+export interface StepResult {
+  /** agent index (game seat id) that must act next, or null if done */
+  agent: PlayerId | null;
+  done: boolean;
+  /** per-seat reward (only meaningful when done; 0 otherwise) */
+  rewards: number[];
+  /** whether the action was accepted by the game rules */
+  ok: boolean;
+  error?: string;
+}
+
+export interface GameEnvOpts {
+  seed?: number;
+  seats?: number;
+  /** use TS modules (true) or whatever GameModule is passed in; the env only needs create/view/intent */
+  /** when true, clone() uses JSON snapshots (TS rules); wasm modules are re-created from seed+log instead */
+  stateful?: boolean;
+}
+
+export class GameEnv {
+  readonly mod: GameModule;
+  readonly seed: number;
+  readonly seats: number;
+  g: GameState;
+  log: { seat: number; msg: Record<string, unknown> }[] = [];
+  private cloneHint: boolean;
+
+  constructor(mod: GameModule, opts: GameEnvOpts = {}) {
+    this.mod = mod;
+    this.seed = (opts.seed ?? 1) >>> 0;
+    this.seats = Math.max(mod.minSeats, Math.min(mod.maxSeats, opts.seats ?? mod.minSeats));
+    this.g = mod.create(this.seed, this.seats);
+    this.cloneHint = opts.stateful ?? true;
+  }
+
+  /** Identity of the seat that must act now, or null (over / also non-turn actors like werewolf phases). */
+  currentActor(view?: GameView): PlayerId | null {
+    const v = view ?? this.view(0);
+    if (v.over) return null;
+    if (typeof v.turn?.actor === 'number') return v.turn.actor;
+    return null;
+  }
+
+  /** Seats that currently have a prompt ("yours") — handles simultaneous / multi-actor phases (werewolf). */
+  actors(): PlayerId[] {
+    const out: PlayerId[] = [];
+    for (let s = 0; s < this.seats; s++) { const v = this.mod.view(this.g, s); if (!v.over && v.prompt?.yours) out.push(s); }
+    if (out.length) return out;
+    // Games whose turn prompt is implicit (e.g. Sanguosha play phase exposes no prompt) still have a
+    // turn actor: expose it so the env never stalls. The game's rules validate every action anyway.
+    const v0 = this.view(0);
+    if (!v0.over && typeof v0.turn?.actor === 'number' && v0.turn.actor >= 0 && v0.turn.actor < this.seats) return [v0.turn.actor];
+    return out;
+  }
+
+  view(seat: PlayerId): GameView { return this.mod.view(this.g, seat); }
+  observe(seat: PlayerId): Float32Array { return observe(this.view(seat)); }
+  get obsDim(): number { return OBS_DIM; }
+
+  /** All legal candidate actions for `seat` (from its prompt + hints). */
+  candidates(seat: PlayerId): Candidate[] {
+    const v = this.view(seat);
+    if (v.over) return [];
+    const list: Candidate[] = [];
+    if (v.prompt?.yours) {
+      for (const a of promptActions(v)) {
+        for (const msg of expandAction(v, a as never)) list.push({ action: msg, key: actionKey(msg) });
+      }
+    }
+    let generic = dedupe(list);
+    // implicit turn: no prompt DSL but this seat is the turn actor -> the generic "end turn" action
+    if (!generic.length && !v.prompt?.yours && v.turn?.actor === seat) generic = [{ action: { type: 'end' }, key: actionKey({ type: 'end' }) }];
+    const hints = hintsFor(this.mod.id);
+    if (hints.extraActions) return dedupe(hints.extraActions(v, generic));
+    return generic;
+  }
+
+  /** Apply an intent for `seat`; returns ok/error and the next state info. */
+  step(seat: PlayerId, action: Record<string, unknown> | number): StepResult {
+    let msg: Record<string, unknown>;
+    if (typeof action === 'number') {
+      const cands = this.candidates(seat);
+      if (action < 0 || action >= cands.length) return { agent: this.currentActor(), done: !!this.view(0).over, rewards: this.rewards(), ok: false, error: 'bad action index' };
+      msg = cands[action]!.action;
+    } else msg = action;
+    const err = this.mod.intent(this.g, msg, seat);
+    if (err) return { agent: this.currentActor(), done: !!this.view(0).over, rewards: this.rewards(), ok: false, error: err };
+    this.log.push({ seat, msg });
+    const done = !!this.view(0).over;
+    return { agent: done ? null : this.currentActor(), done, rewards: this.rewards(), ok: true };
+  }
+
+  /** Rewards per seat at the end: +1 winner, -1 losers, 0 draw; all 0 while running. */
+  rewards(): number[] {
+    const v = this.view(0);
+    const r = new Array(this.seats).fill(0);
+    if (!v.over) return r;
+    const w = v.over.winner;
+    // winner must be a real seat; 'draw' or negative sentinels (wasm packs use -1/-2 for draws) -> 0
+    if (typeof w !== 'number' || w < 0 || w >= this.seats) return r;
+    for (let s = 0; s < this.seats; s++) r[s] = s === w ? 1 : -1;
+    return r;
+  }
+
+  done(): boolean { return !!this.view(0).over; }
+
+  /** Branch a copy of the env (search bots). TS modules: JSON snapshot/restore. Fallback: replay log. */
+  clone(): GameEnv {
+    if (this.cloneHint) {
+      let g: GameState | undefined;
+      try { g = deserialize(serialize(this.g)); } catch { g = undefined; }
+      if (g) {
+        const e = new GameEnv(this.mod, { seed: this.seed, seats: this.seats, stateful: true });
+        e.g = g; e.log = this.log.slice();
+        return e;
+      }
+    }
+    const e = new GameEnv(this.mod, { seed: this.seed, seats: this.seats, stateful: false });
+    for (const { seat, msg } of this.log) this.mod.intent(e.g, msg, seat);
+    e.log = this.log.slice();
+    return e;
+  }
+
+  /** JSON-safe observation descriptor for policy packs / trainers. */
+  static schema(): { obsVersion: number; obsDim: number } { return { obsVersion: 1, obsDim: OBS_DIM }; }
+}

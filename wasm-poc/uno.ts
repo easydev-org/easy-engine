@@ -69,6 +69,7 @@ function applyUno(name: string, player: i32): void {
 }
 
 export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
+  inBump = 65536; // reset input arena (host writes the next message at 65536)
   if (G_.over != -2) return 9;
   if (G_.actor != seat) return 1;
   const raw = readStr(msgPtr);

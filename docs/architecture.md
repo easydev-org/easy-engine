@@ -142,4 +142,30 @@ game: the **logic pack** (`packs/<id>.wasm` + `.meta.json`, the authoritative ru
 
 ## 6. CI (`.github/workflows/build.yml`)
 
-typecheck → build → unit tests (255) → Playwright e2e (app shell, multiplayer server, `.wasm` packs).
+typecheck → build → unit tests (`test/*.test.mjs`, incl. AI env/self-play + worker RPC) → Playwright e2e (app shell, multiplayer server, `.wasm` packs).
+
+## 7. AI / RL layer (`engine-ts/src/cardengine/ai/`, `tools/train/`)
+
+Every game is abstracted as one generic loop: **masked view → legal candidates → intent → reward**. There
+is no per-game AI code; only optional per-game hints.
+
+- `actions.ts` — expands a `GameView.prompt.actions` DSL (select / target / payload) into concrete intents,
+  using the **same mapping as the renderer's `fire()`** (select → `uids`/`uid`/`rank`, target → `target`,
+  payload merged). DOM-free, so UI and AI share one definition.
+- `hints.ts` — optional per-game extras: 斗地主 combinations, 情书 Guard guesses, 炉石 `actor` + attack targets,
+  三国杀 `sg:*` card actions, 自走棋 buy, 狼人杀 phase actions, 钓鱼 (rank × target), 五子棋 win/block score.
+- `observation.ts` — one fixed-size encoder for all games: `Float32Array(OBS_DIM)`, `OBS_VERSION=1`
+  (bias, turn, seat summary, chip hashes, own hand cards, table objects, board cells, prompt summary).
+  The input is `view(g, seat)`, so opponent hands are already masked.
+- `env.ts` — `GameEnv { reset/create, actors, view, observe, candidates, step, clone, rewards, done }`
+  over any `GameModule` (TS rules or a shipped `.wasm` pack). `clone()` branches via JSON snapshot for TS
+  modules and via replay log for wasm packs. `rewards()` is `+1` winner / `-1` losers / `0` draw.
+- `bots.ts` — `random`, `heuristic` (hint priors), `search` (1-ply lookahead). Baselines + play-through tests.
+- `arena.ts` — `playEpisode` / `evaluateMatch` (handles multi-actor phases like werewolf, retries rejected
+  hint candidates, optional observation recording for RL rollouts).
+- `worker.ts` — line-delimited JSON RPC process (`reset`/`step`/`step_bot`/`info`/`quit`) that exposes a
+  `GameEnv` to external trainers so Python never re-implements rules/actions/observations.
+- `tools/train/` — Python trainer (PyTorch, device-agnostic `cuda`/`mps`/`cpu`): `env.py` (worker RPC
+  client), `ppo.py` (masked PPO self-play, pointer-style per-candidate logits), `export_onnx.py`
+  (checkpoint → ONNX + meta), `smoke.py` (torch-free plumbing check). The environment runs on CPU in Node
+  with the same `.wasm` packs; only the policy update uses the selected device.

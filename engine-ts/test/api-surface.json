@@ -16,6 +16,7 @@
     "PgRoomStore",
     "RateLimiter",
     "SqliteRoomStore",
+    "ai",
     "applyTheme",
     "cardengine",
     "decodeControl",

@@ -66,6 +66,7 @@ export function create(seed: i32, seats: i32): i32 {
 
 // intent msg: "hit" | "stand" | "double"
 export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
+  inBump = 65536; // reset input arena (host writes the next message at 65536)
   let op = readStr(msgPtr);
   // accept a bare op ("stand") OR a JSON intent ({"type":"stand",...})
   const ti = op.indexOf('"type"');

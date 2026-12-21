@@ -24,6 +24,31 @@ Rules:
 
 ## [Unreleased]
 
+### Added — generic AI / RL layer (`ai` public export) and Python trainer
+- **AI layer** (`src/cardengine/ai/`, exported as `ai` from `src/index.ts`; public API snapshot updated):
+  every game is abstracted as one generic "masked view → legal candidates → intent → reward" loop.
+  - `actions.ts`: expands the `prompt.actions` DSL (select / target / payload) into concrete intents with
+    the same mapping as the renderer's `fire()`; DOM-free.
+  - `hints.ts`: optional per-game extras only (斗地主 combos, 情书 Guard guesses, 炉石 `actor`/attack,
+    三国杀 `sg:*`, 自走棋 buy, 狼人杀 phases, 钓鱼 rank×target, 五子棋 win/block scoring).
+  - `observation.ts`: one fixed-size masked `Float32Array(OBS_DIM=676)` encoder, `OBS_VERSION=1`.
+  - `env.ts`: `GameEnv` over any `GameModule` (TS rules or `.wasm` packs) with `actors()`, `candidates()`,
+    `observe()`, `step()`, `clone()` (snapshot for TS, replay log for wasm), `rewards()` (+1/-1/0).
+  - `bots.ts` (`random`, `heuristic`, `search`), `arena.ts` (`playEpisode`/`evaluateMatch`, multi-actor
+    phases, hint-retry fallback, observation recording), `worker.ts` (JSON-lines RPC for external trainers).
+  - `GameEnv.actors()`/`candidates()` handle games with implicit turns (三国杀 play phase, 狼人杀 night
+    phases); wasm draw sentinels (`-1`/`-2`) map to zero rewards.
+- **Python trainer** (`tools/train/`): `env.py` (RPC client for the Node AI worker), `ppo.py` (masked PPO
+  self-play, pointer-style per-candidate logits, `--device auto` = cuda/mps/cpu), `export_onnx.py`
+  (checkpoint → ONNX + meta), `smoke.py` (torch-free plumbing check), `README.md`.
+- **wasm packs**: game packs are now built with AssemblyScript `--runtime incremental` (real GC) so repeated
+  `intent`/`gview` calls over long self-play episodes no longer exhaust memory (`inBump` input arena reset at
+  the start of every `intent`); parity helper modules stay on `--runtime stub`. All 20 parity checks pass and
+  all 15 packs self-play to completion with random/heuristic bots.
+- Tests: `test/ai.test.mjs` (16 tests: observation, expansion, candidates for all 15 games, self-play over
+  all wasm packs + TS modules, heuristic win-rate, clone determinism, hint coverage, worker RPC); total
+  unit tests 288.
+
 ### Added — standalone room screen, full-table rule, matchmaking queue; 斗地主 hand sorting
 - 斗地主: hand is now shown sorted from high to low (大王 > 小王 > 2 > A > K … > 3, equal values by uid) in both
   the TS module and doudizhu.wasm (parity 5/5 + 5/5); multi-card play works (select pair/triple/straight →

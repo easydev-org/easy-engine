@@ -11,3 +11,5 @@ export * from './presentation.js';
 export * from './layout.js';
 // NOTE: renderer.ts is DOM-only and is bundled by the browser entry (games-ui), not re-exported from the Node API.
 export * as cardengine from './cardengine/index.js';
+// AI layer (generic GameEnv / observation / bots / arena)
+export * as ai from './cardengine/ai/index.js';

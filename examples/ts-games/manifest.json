@@ -313,14 +313,14 @@
       "title": "Blackjack",
       "minSeats": 1,
       "maxSeats": 4,
-      "version": "78d4454d03eedb63.177e7002",
+      "version": "0dfdd5899cfe7512.177e7002",
       "logic": {
-        "version": "78d4454d03eedb63",
+        "version": "0dfdd5899cfe7512",
         "files": [
           {
             "path": "packs/blackjack.wasm",
-            "sha256": "020e23a9148eda88479ae277b1b352c1cbc2bc4f8b771201a3d688ac6f95f166",
-            "bytes": 11786
+            "sha256": "bd4cbdbc4c588130dc1e842b50e23521db913b9d58e1ac382609737fcb18dbc9",
+            "bytes": 20567
           },
           {
             "path": "packs/blackjack.meta.json",
@@ -640,14 +640,14 @@
       "title": "UNO",
       "minSeats": 2,
       "maxSeats": 6,
-      "version": "97eea53b3589a776.177e7002",
+      "version": "f47ace5a2515d799.177e7002",
       "logic": {
-        "version": "97eea53b3589a776",
+        "version": "f47ace5a2515d799",
         "files": [
           {
             "path": "packs/uno.wasm",
-            "sha256": "27c1b93bcba9e1d4916d653c0637fa0ae365dbb4937411416af5302afa46acfb",
-            "bytes": 11133
+            "sha256": "2f9a97a24a378f98742a06645561506527485ecfc9bce2c073ebea89d6ea6904",
+            "bytes": 19372
           },
           {
             "path": "packs/uno.meta.json",
@@ -967,14 +967,14 @@
       "title": "Go Fish",
       "minSeats": 2,
       "maxSeats": 4,
-      "version": "16a0b084e024668a.177e7002",
+      "version": "5947ded2973a5f1d.177e7002",
       "logic": {
-        "version": "16a0b084e024668a",
+        "version": "5947ded2973a5f1d",
         "files": [
           {
             "path": "packs/gofish.wasm",
-            "sha256": "64e8498bf5adf94ceed11d8f7c5773ac8a07c304255a4634dbc0d489043a7bcf",
-            "bytes": 10131
+            "sha256": "e4942140d7fa6e728fd2ec34a5cc64d5c4a2d69922b4da86e472ddbf0e1c9154",
+            "bytes": 17106
           },
           {
             "path": "packs/gofish.meta.json",
@@ -1294,14 +1294,14 @@
       "title": "Love Letter",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "feb54d22fb6bd29c.177e7002",
+      "version": "592af5b300e62c43.177e7002",
       "logic": {
-        "version": "feb54d22fb6bd29c",
+        "version": "592af5b300e62c43",
         "files": [
           {
             "path": "packs/loveletter.wasm",
-            "sha256": "e2bb5db16a6fe465bcedcef6f53729046f4f6d7a0dcf8c067f9edd3f6efecbf7",
-            "bytes": 10715
+            "sha256": "d38ff15f01a94ef5be32527ec1035baece0143ccfc4715ab36f7055edf5a98f4",
+            "bytes": 18514
           },
           {
             "path": "packs/loveletter.meta.json",
@@ -1621,14 +1621,14 @@
       "title": "斗地主",
       "minSeats": 3,
       "maxSeats": 3,
-      "version": "5e535553542ef198.177e7002",
+      "version": "521594bdce0c031b.177e7002",
       "logic": {
-        "version": "5e535553542ef198",
+        "version": "521594bdce0c031b",
         "files": [
           {
             "path": "packs/doudizhu.wasm",
-            "sha256": "a13a59983a4c7c9fce643829fee96b60fcc15e32f10b39a393f6717103dd13d2",
-            "bytes": 17304
+            "sha256": "8540fb67fe51858492b7ca8948b23246a2672e55ca84ab039525e2e9eb354bab",
+            "bytes": 29181
           },
           {
             "path": "packs/doudizhu.meta.json",
@@ -1948,14 +1948,14 @@
       "title": "Texas Hold'em",
       "minSeats": 2,
       "maxSeats": 6,
-      "version": "477360a424290f9d.177e7002",
+      "version": "ab840db63cd26292.177e7002",
       "logic": {
-        "version": "477360a424290f9d",
+        "version": "ab840db63cd26292",
         "files": [
           {
             "path": "packs/holdem.wasm",
-            "sha256": "df913888911866b83e0c616c5a84ca9cd851cc131c6430a226f15b0ea81d39da",
-            "bytes": 15066
+            "sha256": "dad36fab78459640aa83e2acc7c584ec4c187a3e1e90101b378c51b86500460d",
+            "bytes": 27035
           },
           {
             "path": "packs/holdem.meta.json",
@@ -2275,14 +2275,14 @@
       "title": "狼人杀",
       "minSeats": 6,
       "maxSeats": 6,
-      "version": "4d876303cd07df64.177e7002",
+      "version": "073f8ae62c6952b8.177e7002",
       "logic": {
-        "version": "4d876303cd07df64",
+        "version": "073f8ae62c6952b8",
         "files": [
           {
             "path": "packs/werewolf.wasm",
-            "sha256": "55d9df32fc3b3b1b3c5a06bd80846e8cb2b3b2dd41a4f2924d2d3f278f8cabeb",
-            "bytes": 11904
+            "sha256": "3d656a08087e2517867bc9eb2b8aebeec75c14998b1ea4a80cc9607128f31fe6",
+            "bytes": 20467
           },
           {
             "path": "packs/werewolf.meta.json",
@@ -2602,14 +2602,14 @@
       "title": "自走棋",
       "minSeats": 2,
       "maxSeats": 4,
-      "version": "3c587ffc9a18c731.177e7002",
+      "version": "b1033ca90304d2c8.177e7002",
       "logic": {
-        "version": "3c587ffc9a18c731",
+        "version": "b1033ca90304d2c8",
         "files": [
           {
             "path": "packs/autochess.wasm",
-            "sha256": "2feb23f5d704eb98573f060af084f030f7a3e51f20a8ae41091b806d3c1c9d77",
-            "bytes": 15388
+            "sha256": "d3b3f9740aab1a78158db75a35a406ce3f45f7caa75178e191ab6ebc246f3a10",
+            "bytes": 28420
           },
           {
             "path": "packs/autochess.meta.json",
@@ -2929,14 +2929,14 @@
       "title": "炉石传说",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "8a9d921397fbb9c0.177e7002",
+      "version": "d6166db56d135ba1.177e7002",
       "logic": {
-        "version": "8a9d921397fbb9c0",
+        "version": "d6166db56d135ba1",
         "files": [
           {
             "path": "packs/hearthstone.wasm",
-            "sha256": "600fc21893d76079b363bac87751af7b25184c5803470defb0097d7d2711bc32",
-            "bytes": 18275
+            "sha256": "9506dcfeed31de296be518f2315c758081bcce94763b7bae6684364a34a29570",
+            "bytes": 33313
           },
           {
             "path": "packs/hearthstone.meta.json",
@@ -3583,14 +3583,14 @@
       "title": "五子棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "202a8faaded4b52f.177e7002",
+      "version": "765687437b059fa6.177e7002",
       "logic": {
-        "version": "202a8faaded4b52f",
+        "version": "765687437b059fa6",
         "files": [
           {
             "path": "packs/gomoku.wasm",
-            "sha256": "0f8ac812e7180f05cfe3bcff5b5c652256d16b3cea3fc346948b827542663b6b",
-            "bytes": 9820
+            "sha256": "7f3837a3722d4e16bdcd8cad484d7b8b695ab527f0e48ecdf67e6f333f3b8844",
+            "bytes": 16421
           },
           {
             "path": "packs/gomoku.meta.json",
@@ -3910,14 +3910,14 @@
       "title": "黑白棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "3371381f2b542ec1.177e7002",
+      "version": "76ce4132cb755e10.177e7002",
       "logic": {
-        "version": "3371381f2b542ec1",
+        "version": "76ce4132cb755e10",
         "files": [
           {
             "path": "packs/reversi.wasm",
-            "sha256": "b29d402900cb58a25f848c90b44d38de6ef4b58b10f12555252db856b84ce858",
-            "bytes": 10268
+            "sha256": "11cbfce6863654d45b7dd05be2104d9f52ae6d5f9e4f6e40986ba7ce2fe4dd86",
+            "bytes": 17334
           },
           {
             "path": "packs/reversi.meta.json",
@@ -4237,14 +4237,14 @@
       "title": "四子棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "5d1961df27b329fe.177e7002",
+      "version": "6da339cbfca76225.177e7002",
       "logic": {
-        "version": "5d1961df27b329fe",
+        "version": "6da339cbfca76225",
         "files": [
           {
             "path": "packs/connect4.wasm",
-            "sha256": "0d6265708a40856dd1b4a0799713042b70d1fe2ad2b1ae40cdc086ae010021ab",
-            "bytes": 9732
+            "sha256": "31293fb7b05bb0068df0f2eb1dee2c8e29adbbd7305b00a5339c1607c83ee785",
+            "bytes": 16221
           },
           {
             "path": "packs/connect4.meta.json",
@@ -4564,14 +4564,14 @@
       "title": "中国象棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "41f7dc759467b438.177e7002",
+      "version": "d575400395db90ae.177e7002",
       "logic": {
-        "version": "41f7dc759467b438",
+        "version": "d575400395db90ae",
         "files": [
           {
             "path": "packs/xiangqi.wasm",
-            "sha256": "5fd8e5820c130c1979289c8f82061b3595c05847159aa87d5e5b3b45d5f7d7a0",
-            "bytes": 15090
+            "sha256": "9aa2b15976cd250184728f39f52eb4702ee8ad3d8c242680af9c3801519e089f",
+            "bytes": 23374
           },
           {
             "path": "packs/xiangqi.meta.json",
@@ -4891,14 +4891,14 @@
       "title": "国际象棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "8307cbfa2de518d4.177e7002",
+      "version": "8e62e5f737960956.177e7002",
       "logic": {
-        "version": "8307cbfa2de518d4",
+        "version": "8e62e5f737960956",
         "files": [
           {
             "path": "packs/chess.wasm",
-            "sha256": "a38ec34a86d09b9039830496322b641e423dd251427831bd87b50af87c4cecef",
-            "bytes": 15403
+            "sha256": "86caa7e3a44b15ab4a77bbd7759b08ea5f33586167c45872ef6be45434a9b19f",
+            "bytes": 24273
           },
           {
             "path": "packs/chess.meta.json",

@@ -164,6 +164,7 @@ function getStr(raw: string, key: string): string {
 }
 
 export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
+  inBump = 65536; // reset input arena (host writes the next message at 65536)
   if (G_.over != -2) return 9;
   if (G_.actor != seat) return 1;
   if (G_.fold[seat] == 1) return 2;

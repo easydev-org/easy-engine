@@ -14,3 +14,6 @@ export * from './persist.js';
 export * from './combat.js';
 export * from './flow.js';
 export * as sanguosha from './sanguosha.js';
+
+// AI layer (actions/env/observation/bots/arena) — generic for every game
+export * as ai from './ai/index.js';

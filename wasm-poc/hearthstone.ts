@@ -158,6 +158,7 @@ function findInArea(list: i32[], id: i32): i32 { for (let i = 0; i < list.length
 function removeAt(list: i32[], idx: i32): void { const o: i32[] = []; for (let i = 0; i < list.length; i++) if (i != idx) o.push(list[i]); }
 
 export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
+  inBump = 65536; // reset input arena (host writes the next message at 65536)
   checkOver(); if (G_.over != -2) return 9;
   const raw = readStr(msgPtr); const type = getStr(raw, 'type');
   if (type == 'end') {

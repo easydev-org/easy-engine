@@ -1,0 +1,8 @@
+# Trainer dependencies (install with: python3 -m pip install -r tools/train/requirements.txt)
+# CPU-only:  torch --index-url https://download.pytorch.org/whl/cpu
+# GPU (CUDA):torch --index-url https://download.pytorch.org/whl/cu124   (or your CUDA build)
+# Apple:     torch (default wheel, MPS backend)
+torch>=2.2
+numpy>=1.24
+onnx>=1.15
+onnxruntime>=1.17   # optional: only for validating the exported policy locally

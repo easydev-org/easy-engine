@@ -10,8 +10,8 @@ OUT="$ROOT/examples"
 
 cd "$HERE"
 echo "[1/4] typecheck + build"
-npx tsc --noEmit
-rm -rf dist && npx tsc
+./node_modules/.bin/tsc --noEmit
+rm -rf dist && ./node_modules/.bin/tsc
 
 echo "[2/4] assemble demo dir"
 DEMO="$HERE/demo"
@@ -30,7 +30,7 @@ if [ -d "$ROOT/wasm-poc/wasm-packs" ]; then cp "$ROOT/wasm-poc/wasm-packs/"* "$D
 
 echo "[3/4] bundle browser entries (self-contained; msgpack/qrcode are bare modules)"
 bundle_entry() { # src-entry, out-name
-  npx esbuild "dist/$1.js" --bundle --minify --format=esm --target=es2020 \
+  ./node_modules/.bin/esbuild "dist/$1.js" --bundle --minify --format=esm --target=es2020 \
     --outfile="$DEMO/$2" --sourcemap=external --log-level=warning
 }
 bundle_entry games-ui games-ui.js

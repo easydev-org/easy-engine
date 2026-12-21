@@ -1,0 +1,261 @@
+// AI layer tests: generic "see state → act" loop over every game (TS modules + wasm packs).
+// Covers observation shape, candidate expansion, bots, self-play episodes, clone determinism.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ai } from '../dist/index.js';
+import { loadWasmPack } from '../dist/cardengine/games/wasm-registry.js';
+import { getGame, listGames } from '../dist/cardengine/games/module.js';
+import '../dist/cardengine/games/register-all.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PACKS = path.resolve(here, '../../wasm-poc/wasm-packs');
+const META = Object.fromEntries(readdirSync(PACKS).filter((f) => f.endsWith('.meta.json')).map((f) => [f.replace('.meta.json', ''), JSON.parse(readFileSync(path.join(PACKS, f), 'utf8'))]));
+const ALL_IDS = Object.keys(META).sort();
+
+test('ai: observation vector is fixed-size, finite and versioned', () => {
+  assert.equal(ai.OBS_VERSION, 1);
+  assert.equal(ai.OBS_DIM, 10 + 4 + ai.MAX_HAND * 4 + ai.MAX_TABLE * 4 + ai.MAX_CELLS * 2 + ai.MAX_SEATS * 4 + 4 + 8);
+  for (const id of ALL_IDS) {
+    const mod = getGame(id);
+    const g = mod.create(7, mod.minSeats);
+    const v = mod.view(g, 0);
+    const o = ai.observe(v);
+    assert.equal(o.length, ai.OBS_DIM, `${id} obs dim`);
+    for (const x of o) assert.ok(Number.isFinite(x), `${id} obs finite`);
+    assert.equal(o[0], 1, `${id} bias`);
+  }
+});
+
+test('ai: schema descriptor matches observation dimension', () => {
+  const s = ai.GameEnv.schema();
+  assert.deepEqual(s, { obsVersion: 1, obsDim: ai.OBS_DIM });
+});
+
+test('ai: generic prompt expansion mirrors the renderer fire() mapping', () => {
+  const base = { game: 'x', title: 'X', you: 0, seats: [{ seat: 0, name: 'A', alive: true, status: [], handCount: 2, hand: [{ uid: 10, name: 'K', rank: 'K', suit: '♠' }, { uid: 11, name: 'Q', rank: 'Q', suit: '♥' }] }, { seat: 1, name: 'B', alive: true, status: [], handCount: 1, hand: [] }], table: [], turn: { actor: 0, step: 'play', round: 1 }, over: null };
+  const plain = ai.expandAction({ ...base, prompt: { yours: true, text: '', actions: [{ type: 'pass', label: 'pass' }, { type: 'bid', label: '3', payload: { value: 3 } }] } }, { type: 'bid', label: '3', payload: { value: 3 } });
+  assert.deepEqual(plain, [{ type: 'bid', value: 3 }]);
+  const sel = ai.expandAction({ ...base, prompt: null }, { type: 'play', label: 'play', select: { from: 'hand', min: 1, max: 1 } });
+  assert.deepEqual(sel, [
+    { type: 'play', uids: [10], uid: 10, rank: 'K' },
+    { type: 'play', uids: [11], uid: 11, rank: 'Q' },
+  ]);
+  const tgt = ai.expandAction({ ...base, prompt: null }, { type: 'play', label: 'play', select: { from: 'hand', min: 1, max: 1 }, target: { kind: 'player', targets: [1] } });
+  assert.deepEqual(tgt, [
+    { type: 'play', uids: [10], uid: 10, rank: 'K', target: 1 },
+    { type: 'play', uids: [11], uid: 11, rank: 'Q', target: 1 },
+  ]);
+  // table select uses table uids; slot target uses targets as-is
+  const tbl = ai.expandAction({ ...base, table: [{ uid: 10052, name: 'P' }], prompt: null }, { type: 'select', label: 'select', select: { from: 'table', min: 1, max: 1 }, target: { kind: 'slot', targets: [4, 5] } });
+  assert.equal(tbl.length, 2);
+  assert.deepEqual(tbl[0], { type: 'select', uids: [10052], uid: 10052, target: 4 });
+});
+
+test('ai: candidates exist for every game at the opening position', () => {
+  for (const id of ALL_IDS) {
+    const mod = getGame(id);
+    const env = new ai.GameEnv(mod, { seed: 7, seats: mod.minSeats });
+    const actors = env.actors();
+    assert.ok(actors.length >= 1, `${id} has at least one actor`);
+    for (const seat of actors) {
+      const c = env.candidates(seat);
+      assert.ok(c.length >= 1, `${id} seat ${seat} has candidates`);
+      assert.equal(new Set(c.map((x) => x.key)).size, c.length, `${id} candidates are deduped`);
+    }
+  }
+});
+
+test('ai: self-play (random bots) runs every wasm pack without crashing', async () => {
+  for (const id of ALL_IDS) {
+    const mod = await loadWasmPack(path.join(PACKS, `${id}.wasm`), { ...META[id], id });
+    for (const seed of [7, 11]) {
+      const ep = ai.playEpisode(mod, { seed, bots: new Array(mod.minSeats).fill('random'), maxSteps: 300 });
+      assert.equal(ep.game, id);
+      assert.ok(ep.steps > 0 || ep.done, `${id} seed ${seed} progressed (steps=${ep.steps})`);
+      assert.equal(ep.log.length, ep.steps, `${id} log length matches steps`);
+      assert.equal(ep.rewards.length, mod.minSeats, `${id} rewards per seat`);
+      if (ep.done) {
+        const w = ep.winner;
+        if (typeof w === 'number' && w >= 0 && w < mod.minSeats) {
+          assert.equal(ep.rewards[w], 1, `${id} winner reward +1`);
+          assert.equal(ep.rewards.filter((r) => r === -1).length, mod.minSeats - 1, `${id} losers -1`);
+        } else {
+          assert.deepEqual(ep.rewards, new Array(mod.minSeats).fill(0), `${id} draw rewards 0`);
+        }
+      }
+    }
+  }
+});
+
+test('ai: self-play works on TS modules too (register-all)', () => {
+  for (const id of ALL_IDS) {
+    const mod = getGame(id);
+    const ep = ai.playEpisode(mod, { seed: 7, bots: new Array(mod.minSeats).fill('random'), maxSteps: 200 });
+    assert.ok(ep.steps > 0 || ep.done, `${id} TS self-play progressed`);
+  }
+});
+
+test('ai: heuristic bot beats random bot on gomoku (win-rate > 0.5)', () => {
+  for (const id of ['gomoku']) {
+    const mod = getGame(id);
+    let wins = 0, games = 0;
+    for (let i = 0; i < 6; i++) {
+      const seed = 100 + i * 13;
+      // alternate seats to remove first-move bias
+      const bots = i % 2 === 0 ? ['heuristic', 'random'] : ['random', 'heuristic'];
+      const ep = ai.playEpisode(mod, { seed, bots, maxSteps: 400 });
+      if (ep.done) {
+        games++;
+        if (ep.winner === bots.indexOf('heuristic')) wins++;
+      }
+    }
+    assert.ok(games >= 4, `${id} finished enough games (${games})`);
+    assert.ok(wins > games / 2, `${id} heuristic wins ${wins}/${games}`);
+  }
+});
+
+test('ai: search bot chooses a legal action and does not mutate the env', () => {
+  const mod = getGame('gomoku');
+  const env = new ai.GameEnv(mod, { seed: 3, seats: 2 });
+  const before = env.log.length;
+  const bot = ai.getBot('search', 5);
+  const cand = bot.choose(env, 0);
+  assert.ok(cand, 'search bot picked an action');
+  assert.equal(env.log.length, before, 'env untouched by lookahead');
+  const res = env.step(0, cand.action);
+  assert.equal(res.ok, true, 'chosen action is accepted');
+});
+
+test('ai: clone() produces an independent, deterministic branch (TS rules)', () => {
+  const mod = getGame('gomoku');
+  const env = new ai.GameEnv(mod, { seed: 5, seats: 2 });
+  const c = env.candidates(0)[0];
+  assert.ok(c);
+  const a = env.clone();
+  const b = env.clone();
+  const ra = a.step(0, c.action);
+  const rb = b.step(0, c.action);
+  assert.equal(ra.ok, true);
+  assert.equal(rb.ok, true);
+  assert.deepEqual(a.view(0), b.view(0), 'clones diverge identically');
+  assert.equal(env.log.length, 0, 'original env unchanged');
+  assert.notEqual(a.view(0).cells.filter((x) => x.occupied !== undefined).length, env.view(0).cells.filter((x) => x.occupied !== undefined).length, 'branch differs from original');
+});
+
+test('ai: clone() works on wasm modules via replay log', async () => {
+  const mod = await loadWasmPack(path.join(PACKS, 'gomoku.wasm'), { ...META.gomoku, id: 'gomoku' });
+  const env = new ai.GameEnv(mod, { seed: 5, seats: 2 });
+  const c0 = env.candidates(0)[0];
+  assert.ok(env.step(0, c0.action).ok);
+  const c1 = env.candidates(1)[0];
+  const branch = env.clone();
+  assert.equal(branch.log.length, 1, 'clone replayed log');
+  const res = branch.step(1, c1.action);
+  assert.equal(res.ok, true, 'branch accepts action');
+  assert.equal(env.log.length, 1, 'original env untouched');
+  assert.notDeepEqual(branch.view(0).cells, env.view(0).cells, 'branch board differs');
+});
+
+test('ai: playEpisode record mode captures observations for each accepted action', () => {
+  const mod = getGame('connect4');
+  const ep = ai.playEpisode(mod, { seed: 9, bots: ['random', 'random'], maxSteps: 60, record: true });
+  assert.ok(ep.done, 'connect4 finishes');
+  assert.equal(ep.samples.length, ep.steps);
+  for (const s of ep.samples) {
+    assert.equal(s.obs.length, ai.OBS_DIM);
+    assert.ok(s.candidateCount >= 1);
+    assert.ok(typeof s.action.type === 'string');
+  }
+});
+
+test('ai: evaluateMatch aggregates finished games and wins', () => {
+  const mod = getGame('gomoku');
+  const r = ai.evaluateMatch(mod, ['heuristic', 'random'], 4, 21);
+  assert.equal(r.episodes.length, 4);
+  assert.equal(r.finished, 4);
+  assert.equal(r.wins.reduce((a, b) => a + b, 0) + r.draws, r.finished);
+  assert.ok(r.avgSteps > 0);
+});
+
+test('ai: custom bot function is honoured by playEpisode', () => {
+  const mod = getGame('connect4');
+  const seen = [];
+  const ep = ai.playEpisode(mod, { seed: 3, bots: [(env, seat) => { seen.push(seat); return env.candidates(seat)[0]; }, (env, seat) => env.candidates(seat)[0]], maxSteps: 100 });
+  assert.ok(seen.length > 0, 'custom bot called');
+  assert.ok(ep.done, 'game finished');
+});
+
+test('ai: hints expose real game actions (doudizhu combos, loveletter guesses, sanguosha cards)', () => {
+  // doudizhu: bid prompt + combination plays after bidding
+  {
+    const mod = getGame('doudizhu');
+    const env = new ai.GameEnv(mod, { seed: 7, seats: 3 });
+    const bids = env.candidates(0);
+    assert.ok(bids.some((c) => (c.action.type === 'bid' && c.action.value === 3) || c.action.type === 'bid3'), 'bid 3 candidate');
+    const bid3 = bids.find((c) => (c.action.type === 'bid' && c.action.value === 3) || c.action.type === 'bid3');
+    assert.ok(env.step(0, bid3.action).ok, 'bid 3 accepted');
+    const plays = env.candidates(0);
+    assert.ok(plays.some((c) => c.action.type === 'play' && Array.isArray(c.action.uids)), 'play candidates');
+    assert.ok(plays.some((c) => c.action.type === 'pass'), 'pass candidate');
+  }
+  // loveletter: Guard gets guess variants 2..8
+  {
+    const mod = getGame('loveletter');
+    for (let seed = 1; seed < 60; seed++) {
+      const env = new ai.GameEnv(mod, { seed, seats: 2 });
+      const v = env.view(0);
+      const guard = v.seats[0].hand.find((c) => c.name === '守卫');
+      if (!guard) continue;
+      const cands = env.candidates(0).filter((c) => c.action.type === 'play' && c.action.uid === guard.uid);
+      const guesses = new Set(cands.map((c) => c.action.guess));
+      for (let g = 2; g <= 8; g++) assert.ok(guesses.has(g), `guard guess ${g}`);
+      break;
+    }
+  }
+  // sanguosha: play phase has `end` + card actions using real sg:* names
+  {
+    const mod = getGame('sanguosha');
+    const env = new ai.GameEnv(mod, { seed: 1, seats: 4 });
+    const cands = env.candidates(0);
+    assert.ok(cands.some((c) => c.action.type === 'end'), 'end turn candidate');
+    assert.ok(cands.some((c) => c.action.type === 'act'), 'card action candidate');
+  }
+});
+
+test('ai: wasm packs are reproducible (same seed + bot seeds -> same episode log)', async () => {
+  for (const id of ['doudizhu', 'connect4', 'gofish']) {
+    const mod = await loadWasmPack(path.join(PACKS, `${id}.wasm`), { ...META[id], id });
+    const a = ai.playEpisode(mod, { seed: 42, bots: new Array(mod.minSeats).fill('heuristic'), maxSteps: 300 });
+    const b = ai.playEpisode(mod, { seed: 42, bots: new Array(mod.minSeats).fill('heuristic'), maxSteps: 300 });
+    assert.deepEqual(a.log, b.log, `${id} replay identical`);
+    assert.equal(a.winner, b.winner);
+  }
+});
+
+test('ai: worker RPC process drives a full self-play episode (used by tools/train)', async () => {
+  const worker = path.resolve(here, '../dist/cardengine/ai/worker.js');
+  const proc = spawn(process.execPath, [worker, '--game', 'gomoku', '--pack', path.join(PACKS, 'gomoku.wasm')], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const rl = createInterface({ input: proc.stdout });
+  const pending = [];
+  rl.on('line', (l) => { const r = pending.shift(); if (r) r(JSON.parse(l)); });
+  const call = (req) => new Promise((resolve) => { pending.push(resolve); proc.stdin.write(JSON.stringify(req) + '\n'); });
+  const info = await call({ op: 'info' });
+  assert.equal(info.game, 'gomoku');
+  assert.equal(info.obsDim, ai.OBS_DIM);
+  let s = await call({ op: 'reset', seed: 5, seats: 2 });
+  assert.equal(s.actor, 0);
+  assert.equal(s.done, false);
+  assert.equal(Buffer.from(s.obs, 'base64').length, ai.OBS_DIM * 4);
+  assert.ok(s.candidates.length > 0);
+  let guard = 0;
+  while (!s.done && guard++ < 400) s = await call({ op: 'step_bot', seat: s.actor, bot: 'random', seed: guard });
+  assert.equal(s.done, true, 'worker episode finished');
+  assert.equal(s.rewards.filter((r) => r === 1).length, 1);
+  await call({ op: 'quit' });
+  proc.kill();
+});

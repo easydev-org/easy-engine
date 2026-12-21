@@ -8,3 +8,8 @@
 
 # generated production bundles (rebuilt by engine-ts/bundle.sh)
 /examples/ts-*-prod/
+
+# AI trainer outputs
+/tools/train/out/
+__pycache__/
+*.pyc
