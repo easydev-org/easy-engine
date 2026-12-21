@@ -1,6 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-  <rect width="96" height="96" rx="22" fill="#E07A5F"/>
-  <g transform="rotate(-11 48 48)"><rect x="24" y="22" width="34" height="52" rx="6" fill="#F6E7DF" stroke="#B05A44" stroke-width="2"/></g>
-  <g transform="rotate(9 52 48)"><rect x="40" y="20" width="34" height="52" rx="6" fill="#FFFDF7" stroke="#B05A44" stroke-width="2"/></g>
-  <path d="M57 42c-3-4-9-2-9 3 0 5 9 11 9 11s9-6 9-11c0-5-6-7-9-3z" fill="#E07A5F"/>
+  <rect width="96" height="96" rx="21" fill="#E07A5F"/>
+  <!-- back card -->
+  <g transform="rotate(-13 30 45)"><rect x="16" y="22" width="28" height="46" rx="6" fill="#F6E7DF" stroke="#B05A44" stroke-width="3"/></g>
+  <!-- front card with heart -->
+  <g transform="rotate(8 44 42)"><rect x="30" y="19" width="28" height="46" rx="6" fill="#FFFDF7" stroke="#B05A44" stroke-width="3"/>
+    <path d="M44 48c-5-5-10-2-10 2 0 5 7 9 10 12 3-3 10-7 10-12 0-4-5-7-10-2z" fill="#C9644A"/></g>
+  <!-- chess pawn -->
+  <g fill="#FFFDF7" stroke="#B05A44" stroke-width="2.6" stroke-linejoin="round">
+    <circle cx="73" cy="46" r="7.5"/>
+    <rect x="63" y="54" width="20" height="7" rx="3.5"/>
+    <path d="M68 61h10l6 20H62z"/>
+    <rect x="56" y="80" width="34" height="8" rx="4"/>
+  </g>
+  <!-- go stone -->
+  <circle cx="20" cy="80" r="7" fill="#F6E7DF" stroke="#B05A44" stroke-width="2.6"/>
+  <ellipse cx="17.5" cy="77.5" rx="2.2" ry="1.8" fill="#FFFFFF"/>
 </svg>

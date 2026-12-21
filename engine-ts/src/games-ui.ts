@@ -419,15 +419,25 @@ async function start() {
         }
       } catch { /* */ }
       if (!joined.some(Boolean)) joined[0] = me.name;
+      if (isAiMode) {
+        // single-player vs AI always has AI seats: if the saved room state is missing (e.g. direct link,
+        // cleared storage) fill every other seat with a heuristic bot so the game never stalls.
+        joined[0] = joined[0] ?? me.name;
+        for (let i = 1; i < seats; i++) { bots[i] = bots[i] ?? 'heuristic'; joined[i] = joined[i] ?? `AI ${i}`; }
+      }
       const mine = joined.indexOf(me.name);
       if (mine >= 0 && !bots[mine]) activeSeat = mine;
     } else for (let i = 0; i < seats; i++) joined[i] = i === activeSeat ? me.name : `P${i + 1}`;
     const events: ActionEvent[] = [];
     let hostRef: typeof localHost;
+    let botRunning = false;
     const runLocalBots = () => {
       const h = hostRef as unknown as { viewFor?: (s: number) => GameView; sendAs?: (s: number, m: Record<string, unknown>) => boolean } | undefined;
       if (!h?.viewFor || !h?.sendAs) return;
       if (!bots.some(Boolean)) return;
+      if (botRunning) return;
+      botRunning = true;
+      try {
       let guard = 0;
       while (guard++ < 500) {
         const v0 = h.viewFor(activeSeat);
@@ -449,6 +459,9 @@ async function start() {
         } else events.push(buildEvent(vb, botSeat, pick.action));
         if (!ok) break;
       }
+      } finally { botRunning = false; }
+      // a bot move may have opened a new prompt for the human → reflect it in the current view
+      try { const v = h.viewFor(activeSeat); view = v; refreshLocalRoom(); render(); } catch { /* */ }
     };
     const host = await loadWasmGame(packUrl, { seed, seats, seat: activeSeat }, {
       onView: (v) => { view = v; refreshLocalRoom(); render(); },
@@ -463,6 +476,8 @@ async function start() {
       host.send(m);
       events.push(buildEvent(pre, activeSeat, m));
       if (events.length > 400) events.splice(0, events.length - 400);
+      // after a human move it is the AI seats' turn: let them play (UNO / Love Letter / all AI games)
+      if (bots.some(Boolean) && !botRunning) setTimeout(runLocalBots, 120);
     };
     function refreshLocalRoom(): void {
       if (!isLocalRoom) return; // direct seat view: no local room panel
@@ -481,7 +496,7 @@ async function start() {
       get aiMode() { return isAiMode; },
       get bots() { return bots.slice(); },
       joinSeat: (seat: number, name?: string) => { if (!isLocalRoom || seat < 0 || seat >= seats || joined[seat]) return false; joined[seat] = name || activeSession().name; refreshLocalRoom(); return true; },
-      setActiveSeat: (seat: number) => { if (!isLocalRoom || seat < 0 || seat >= seats || !joined[seat] || bots[seat]) return false; activeSeat = seat; host.setSeat?.(seat); refreshLocalRoom(); return true; },
+      setActiveSeat: (seat: number) => { if (!isLocalRoom || seat < 0 || seat >= seats || !joined[seat] || bots[seat]) return false; activeSeat = seat; host.setSeat?.(seat); refreshLocalRoom(); if (bots.some(Boolean)) setTimeout(runLocalBots, 120); return true; },
     };
     refreshLocalRoom();
     if (isAiMode) log('单机对战 AI：你是座位 1，其余座位由启发式 AI 控制');
