@@ -16,7 +16,7 @@ import { loadWasmPack } from '../games/wasm-registry.js';
 import { getGame } from '../games/module.js';
 import { GameEnv } from './env.js';
 import { getBot } from './bots.js';
-import { observe, OBS_DIM, OBS_VERSION } from './observation.js';
+import { observe, OBS_DIM, OBS_VERSION, OBS_BASE_DIM, CAND_FEATS, CAND_OFFSET, MASK_OFFSET } from './observation.js';
 import '../games/register-all.js';
 
 interface Args { game: string; pack?: string; seats?: number; seed?: number }
@@ -56,8 +56,10 @@ async function main(): Promise<void> {
     const obsSeat = actor ?? 0;
     const cands = actor !== null ? env.candidates(actor) : [];
     return {
-      actor, done, obs: f32b64(observe(env.view(obsSeat))), candidates: cands.map((c) => c.key),
+      actor, done, obs: f32b64(observe(env.view(obsSeat), cands)), candidates: cands.map((c) => c.key),
       rewards: env.rewards(), steps: env.log.length, obsDim: OBS_DIM, obsVersion: OBS_VERSION,
+      obsBaseDim: OBS_BASE_DIM, candFeats: CAND_FEATS, candOffset: CAND_OFFSET, maskOffset: MASK_OFFSET,
+      nCandidates: cands.length,
     };
   };
   const rl = createInterface({ input: process.stdin, terminal: false });
@@ -68,7 +70,7 @@ async function main(): Promise<void> {
     try {
       const op = String(req.op ?? '');
       if (op === 'quit') { out({ ok: true }); rl.close(); return; }
-      if (op === 'info') { out({ game: mod.id, minSeats: mod.minSeats, maxSeats: mod.maxSeats, obsDim: OBS_DIM, obsVersion: OBS_VERSION }); return; }
+      if (op === 'info') { out({ game: mod.id, minSeats: mod.minSeats, maxSeats: mod.maxSeats, obsDim: OBS_DIM, obsVersion: OBS_VERSION, obsBaseDim: OBS_BASE_DIM, candFeats: CAND_FEATS, candOffset: CAND_OFFSET, maskOffset: MASK_OFFSET }); return; }
       if (op === 'reset') {
         const seed = Number(req.seed ?? args.seed ?? 1) >>> 0;
         const seats = Number(req.seats ?? args.seats ?? mod.minSeats);
@@ -86,9 +88,19 @@ async function main(): Promise<void> {
         if (!env) { out({ error: 'no env' }); return; }
         const seat = Number(req.seat);
         const bot = getBot(String(req.bot ?? 'random'), Number(req.seed ?? 1));
-        const cand = bot.choose(env, seat);
-        if (!cand) { out({ ...state(), ok: false, error: 'no candidate' }); return; }
-        const res = env.step(seat, cand.action);
+        const cands = env.candidates(seat);
+        const pick = bot.choose(env, seat);
+        if (!pick || !cands.length) { out({ ...state(), ok: false, error: 'no candidate' }); return; }
+        // try the bot's pick first, then the remaining candidates in order (games with hint candidates that
+        // the rules reject, e.g. doudizhu combinations that cannot beat the last hand)
+        let res = env.step(seat, pick.action);
+        if (!res.ok) {
+          for (const c of cands) {
+            if (c.key === pick.key) continue;
+            res = env.step(seat, c.action);
+            if (res.ok) break;
+          }
+        }
         out({ ...state(), ok: res.ok, ...(res.error ? { error: res.error } : {}) }); return;
       }
       out({ error: `unknown op: ${op}` });

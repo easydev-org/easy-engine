@@ -60,7 +60,7 @@ export function playEpisode(mod: GameModule, opts: ArenaOpts = {}): Episode {
       if (env.done()) break;
       const cands = env.candidates(seat);
       if (!cands.length) continue;
-      const obs = samples ? env.observe(seat) : undefined;
+      const obs = samples ? env.observe(seat, cands) : undefined;
       const cand = bots[seat]!.choose(env, seat) ?? (cands[0]);
       if (!cand) continue;
       const res = env.step(seat, cand.action);

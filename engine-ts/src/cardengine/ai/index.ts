@@ -11,3 +11,4 @@ export * from './observation.js';
 export * from './env.js';
 export * from './bots.js';
 export * from './arena.js';
+export * from './policy.js';

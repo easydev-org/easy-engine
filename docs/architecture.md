@@ -154,18 +154,34 @@ is no per-game AI code; only optional per-game hints.
   payload merged). DOM-free, so UI and AI share one definition.
 - `hints.ts` — optional per-game extras: 斗地主 combinations, 情书 Guard guesses, 炉石 `actor` + attack targets,
   三国杀 `sg:*` card actions, 自走棋 buy, 狼人杀 phase actions, 钓鱼 (rank × target), 五子棋 win/block score.
-- `observation.ts` — one fixed-size encoder for all games: `Float32Array(OBS_DIM)`, `OBS_VERSION=1`
-  (bias, turn, seat summary, chip hashes, own hand cards, table objects, board cells, prompt summary).
-  The input is `view(g, seat)`, so opponent hands are already masked.
+- `observation.ts` — one fixed-size encoder for all games: `Float32Array(OBS_DIM=3238)`, `OBS_VERSION=3`.
+  State block `[0:313]`: bias, turn, seat one-hot, chip hashes + numbers, own-hand rank histogram
+  (3..2/小王/大王) + card hashes, table, per-seat status one-hot, prompt summary. Candidate block
+  `[313:313+225*12]`: 12 floats per candidate (type, pass/end, play-like, card count, target, rank,
+  guess/value, present, max/min rank, distinct ranks, board slot). Mask `[..+225]`; `MAX_CAND=225` covers
+  a full 15×15 board. `boardObserve(view, cands)` gives 4×15×15 spatial planes (my pieces, opponent pieces,
+  legal candidate cells, valid cells) for grid games. Input is `view(g, seat)` → opponent hands masked.
 - `env.ts` — `GameEnv { reset/create, actors, view, observe, candidates, step, clone, rewards, done }`
-  over any `GameModule` (TS rules or a shipped `.wasm` pack). `clone()` branches via JSON snapshot for TS
-  modules and via replay log for wasm packs. `rewards()` is `+1` winner / `-1` losers / `0` draw.
+  over any `GameModule` (TS rules or a shipped `.wasm` pack). `actors()` fast path inspects only the turn
+  actor's view (and scans other seats only for simultaneous phases like werewolf); views are cached per
+  state and invalidated on every accepted intent. `clone()` branches via JSON snapshot for TS modules and
+  via replay log for wasm packs. `rewards()` is `+1` winner / `-1` losers / `0` draw.
 - `bots.ts` — `random`, `heuristic` (hint priors), `search` (1-ply lookahead). Baselines + play-through tests.
 - `arena.ts` — `playEpisode` / `evaluateMatch` (handles multi-actor phases like werewolf, retries rejected
   hint candidates, optional observation recording for RL rollouts).
-- `worker.ts` — line-delimited JSON RPC process (`reset`/`step`/`step_bot`/`info`/`quit`) that exposes a
-  `GameEnv` to external trainers so Python never re-implements rules/actions/observations.
-- `tools/train/` — Python trainer (PyTorch, device-agnostic `cuda`/`mps`/`cpu`): `env.py` (worker RPC
-  client), `ppo.py` (masked PPO self-play, pointer-style per-candidate logits), `export_onnx.py`
-  (checkpoint → ONNX + meta), `smoke.py` (torch-free plumbing check). The environment runs on CPU in Node
-  with the same `.wasm` packs; only the policy update uses the selected device.
+- `policy.ts` — zero-dependency inference for exported policies (`EEPN` binary: JSON header + float32
+  weights). Two modes matching the PyTorch trainer: `mlp` (state trunk + candidate encoder + pointer head)
+  and `conv` (3×3 conv trunk over board planes + 1×1 cell head; candidate logits = cell logits at the
+  candidates' slots; global-pooled conv features + state trunk for the critic). `PolicyNet`, `PolicyBot`,
+  `policyBot`, `pickFromLogits`, `slotsOf` are exported. Verified bit-for-bit against PyTorch.
+- `rollout.ts` — **in-Node rollout worker** (JSON-lines RPC): `sync` loads a `.policy`; `rollout` runs a
+  batch of complete episodes (self-play or vs built-in bots) in-process with `PolicyNet`, returning samples
+  (states, candidate features, variable-K counts, actions, logp, value, return; board planes + slots for
+  conv). `eval` runs greedy policy-vs-bot evaluation (per-seat W/D/L). No per-step RPC.
+- `worker.ts` — legacy step-level env RPC (`reset`/`step`/`step_bot`/`info`), kept for single-step
+  debugging and tests.
+- `tools/train/` — Python trainer (PyTorch, device-agnostic `cuda`/`mps`/`cpu`): `rollout.py`
+  (`RolloutPool`/`Worker` parallel Node workers), `model.py` (mlp/conv policy), `ppo.py` (masked PPO:
+  rollout batch → update → export+sync → eval), `export_policy.py` (`.pt` → `.policy`), `eval_policy.py`,
+  `bench_train.py`, `smoke.py` (torch-free). Rules/actions/observations stay in TypeScript; Python only
+  learns. Rollouts run on CPU in Node with the same `.wasm` packs; only the PPO update uses the device.

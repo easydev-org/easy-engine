@@ -9,7 +9,7 @@ import type { GameModule, GameView } from '../games/module.js';
 import { serialize, deserialize } from '../persist.js';
 import { expandAction, promptActions, actionKey, dedupe, type Candidate } from './actions.js';
 import { hintsFor } from './hints.js';
-import { observe, OBS_DIM } from './observation.js';
+import { observe, OBS_DIM, OBS_VERSION } from './observation.js';
 
 export interface StepResult {
   /** agent index (game seat id) that must act next, or null if done */
@@ -37,6 +37,8 @@ export class GameEnv {
   g: GameState;
   log: { seat: number; msg: Record<string, unknown> }[] = [];
   private cloneHint: boolean;
+  /** per-state view cache (views are pure functions of the state; invalidated on every accepted intent) */
+  private viewCache = new Map<PlayerId, GameView>();
 
   constructor(mod: GameModule, opts: GameEnvOpts = {}) {
     this.mod = mod;
@@ -56,18 +58,35 @@ export class GameEnv {
 
   /** Seats that currently have a prompt ("yours") — handles simultaneous / multi-actor phases (werewolf). */
   actors(): PlayerId[] {
+    // Fast path: turn-based games have a single acting seat. Ask the game who is to move (view of that seat
+    // only — views are cached and wasm views are expensive to build/parse), and only scan the other seats
+    // for simultaneous/multi-actor phases (werewolf night/vote) when the actor has no prompt or none exists.
+    const probe = this.view(0);
+    if (probe.over) return [];
+    const actor = typeof probe.turn?.actor === 'number' ? probe.turn.actor : null;
+    if (actor !== null && actor >= 0 && actor < this.seats) {
+      const av = this.view(actor);
+      if (av.prompt?.yours) return [actor];
+      // no prompt on the turn actor: might be a simultaneous phase (werewolf: prompt.yours on role seats)
+      const out: PlayerId[] = [];
+      for (let s = 0; s < this.seats; s++) { const v = this.view(s); if (!v.over && v.prompt?.yours) out.push(s); }
+      if (out.length) return out;
+      // implicit-turn game (e.g. Sanguosha play phase has no prompt): the turn actor can still act
+      return [actor];
+    }
+    // no turn actor (werewolf phases use turn.actor = null): scan seats that have a prompt
     const out: PlayerId[] = [];
-    for (let s = 0; s < this.seats; s++) { const v = this.mod.view(this.g, s); if (!v.over && v.prompt?.yours) out.push(s); }
-    if (out.length) return out;
-    // Games whose turn prompt is implicit (e.g. Sanguosha play phase exposes no prompt) still have a
-    // turn actor: expose it so the env never stalls. The game's rules validate every action anyway.
-    const v0 = this.view(0);
-    if (!v0.over && typeof v0.turn?.actor === 'number' && v0.turn.actor >= 0 && v0.turn.actor < this.seats) return [v0.turn.actor];
+    for (let s = 0; s < this.seats; s++) { const v = this.view(s); if (!v.over && v.prompt?.yours) out.push(s); }
     return out;
   }
 
-  view(seat: PlayerId): GameView { return this.mod.view(this.g, seat); }
-  observe(seat: PlayerId): Float32Array { return observe(this.view(seat)); }
+  view(seat: PlayerId): GameView {
+    let v = this.viewCache.get(seat);
+    if (!v) { v = this.mod.view(this.g, seat); this.viewCache.set(seat, v); }
+    return v;
+  }
+  /** Masked observation vector for `seat` (includes the candidate feature block + mask for its current candidates). */
+  observe(seat: PlayerId, cands?: Candidate[]): Float32Array { return observe(this.view(seat), cands ?? this.candidates(seat)); }
   get obsDim(): number { return OBS_DIM; }
 
   /** All legal candidate actions for `seat` (from its prompt + hints). */
@@ -99,6 +118,7 @@ export class GameEnv {
     const err = this.mod.intent(this.g, msg, seat);
     if (err) return { agent: this.currentActor(), done: !!this.view(0).over, rewards: this.rewards(), ok: false, error: err };
     this.log.push({ seat, msg });
+    this.viewCache.clear();
     const done = !!this.view(0).over;
     return { agent: done ? null : this.currentActor(), done, rewards: this.rewards(), ok: true };
   }
@@ -135,5 +155,5 @@ export class GameEnv {
   }
 
   /** JSON-safe observation descriptor for policy packs / trainers. */
-  static schema(): { obsVersion: number; obsDim: number } { return { obsVersion: 1, obsDim: OBS_DIM }; }
+  static schema(): { obsVersion: number; obsDim: number } { return { obsVersion: OBS_VERSION, obsDim: OBS_DIM }; }
 }

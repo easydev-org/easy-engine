@@ -2,7 +2,8 @@
 // Covers observation shape, candidate expansion, bots, self-play episodes, clone determinism.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
@@ -18,22 +19,37 @@ const META = Object.fromEntries(readdirSync(PACKS).filter((f) => f.endsWith('.me
 const ALL_IDS = Object.keys(META).sort();
 
 test('ai: observation vector is fixed-size, finite and versioned', () => {
-  assert.equal(ai.OBS_VERSION, 1);
-  assert.equal(ai.OBS_DIM, 10 + 4 + ai.MAX_HAND * 4 + ai.MAX_TABLE * 4 + ai.MAX_CELLS * 2 + ai.MAX_SEATS * 4 + 4 + 8);
+  assert.equal(ai.OBS_VERSION, 3);
+  const base = 1 + 4 + 4 + ai.MAX_SEATS + (4 + 1 + 6) + (ai.RANK_SLOTS + 1) + ai.MAX_HAND * 4 + ai.MAX_TABLE * 4
+    + ai.MAX_SEATS * (5 + 8) + (4 + 8);
+  assert.equal(ai.OBS_BASE_DIM, base);
+  assert.equal(ai.CAND_FEATS, 12);
+  assert.equal(ai.MAX_CAND, 225);
+  assert.equal(ai.CAND_OFFSET, base);
+  assert.equal(ai.MASK_OFFSET, base + ai.MAX_CAND * ai.CAND_FEATS);
+  assert.equal(ai.OBS_DIM, ai.MASK_OFFSET + ai.MAX_CAND);
   for (const id of ALL_IDS) {
     const mod = getGame(id);
-    const g = mod.create(7, mod.minSeats);
-    const v = mod.view(g, 0);
-    const o = ai.observe(v);
+    const env = new ai.GameEnv(mod, { seed: 7, seats: mod.minSeats });
+    const seat = env.actors()[0];
+    const cands = env.candidates(seat);
+    const o = env.observe(seat, cands);
     assert.equal(o.length, ai.OBS_DIM, `${id} obs dim`);
     for (const x of o) assert.ok(Number.isFinite(x), `${id} obs finite`);
     assert.equal(o[0], 1, `${id} bias`);
+    // candidate mask marks exactly the candidates
+    let maskSum = 0;
+    for (let i = 0; i < ai.MAX_CAND; i++) maskSum += o[ai.MASK_OFFSET + i] ?? 0;
+    assert.equal(maskSum, Math.min(cands.length, ai.MAX_CAND), `${id} candidate mask count`);
+    // candidate features: present flag at slot +7 is 1 for real candidates
+    const n = Math.min(cands.length, ai.MAX_CAND);
+    for (let i = 0; i < n; i++) assert.equal(o[ai.CAND_OFFSET + i * ai.CAND_FEATS + 7], 1, `${id} cand ${i} present`);
   }
 });
 
 test('ai: schema descriptor matches observation dimension', () => {
   const s = ai.GameEnv.schema();
-  assert.deepEqual(s, { obsVersion: 1, obsDim: ai.OBS_DIM });
+  assert.deepEqual(s, { obsVersion: 3, obsDim: ai.OBS_DIM });
 });
 
 test('ai: generic prompt expansion mirrors the renderer fire() mapping', () => {
@@ -251,6 +267,9 @@ test('ai: worker RPC process drives a full self-play episode (used by tools/trai
   assert.equal(s.actor, 0);
   assert.equal(s.done, false);
   assert.equal(Buffer.from(s.obs, 'base64').length, ai.OBS_DIM * 4);
+  assert.equal(info.obsBaseDim, ai.OBS_BASE_DIM);
+  assert.equal(info.candOffset, ai.CAND_OFFSET);
+  assert.equal(info.maskOffset, ai.MASK_OFFSET);
   assert.ok(s.candidates.length > 0);
   let guard = 0;
   while (!s.done && guard++ < 400) s = await call({ op: 'step_bot', seat: s.actor, bot: 'random', seed: guard });
@@ -258,4 +277,63 @@ test('ai: worker RPC process drives a full self-play episode (used by tools/trai
   assert.equal(s.rewards.filter((r) => r === 1).length, 1);
   await call({ op: 'quit' });
   proc.kill();
+});
+
+test('ai: rollout worker runs a batch of episodes in-process (parallel training path)', async () => {
+  const worker = path.resolve(here, '../dist/cardengine/ai/rollout.js');
+  const proc = spawn(process.execPath, [worker, '--game', 'gomoku', '--pack', path.join(PACKS, 'gomoku.wasm')], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const rl = createInterface({ input: proc.stdout });
+  const pending = [];
+  rl.on('line', (l) => { const r = pending.shift(); if (r) r(JSON.parse(l)); });
+  const call = (req) => new Promise((resolve) => { pending.push(resolve); proc.stdin.write(JSON.stringify(req) + '\n'); });
+  const info = await call({ op: 'info' });
+  assert.equal(info.game, 'gomoku');
+  assert.equal(info.obsVersion, ai.OBS_VERSION);
+  assert.equal(info.obsBaseDim, ai.OBS_BASE_DIM);
+  assert.equal(info.maxCand, ai.MAX_CAND);
+  // no policy synced → random-policy rollouts with samples (torch-free baseline / smoke path)
+  const r = await call({ op: 'rollout', count: 2, seedBase: 11, maxSteps: 400, seats: 2 });
+  assert.equal(r.ok, true);
+  assert.equal(r.episodes.length, 2);
+  assert.ok(r.episodes.every((e) => e.done && e.steps > 0));
+  assert.ok(r.samples.n > 0);
+  assert.equal(r.samples.actions.length, r.samples.n);
+  assert.equal(r.samples.counts.length, r.samples.n);
+  const states = Buffer.from(r.samples.states, 'base64');
+  assert.equal(states.length, r.samples.n * ai.OBS_BASE_DIM * 4);
+  // eval baseline
+  const ev = await call({ op: 'eval', count: 4, opponent: 'random', seedBase: 90000, maxSteps: 400, seats: 2 });
+  assert.equal(ev.games, 4);
+  assert.equal(ev.wins + ev.draws + ev.losses, 4);
+  await call({ op: 'quit' });
+  proc.kill();
+});
+
+test('ai: PolicyNet loads a v3 header+weights file and scores candidates (mlp + conv modes)', () => {
+  const mk = (arch, meta, nWeights) => ({ header: { kind: 'easy-engine-policy', version: 3, meta, arch }, weights: Buffer.alloc(nWeights * 4).toString('base64') });
+  const meta = { game: 'gomoku', obsVersion: ai.OBS_VERSION, obsBaseDim: ai.OBS_BASE_DIM, candFeats: ai.CAND_FEATS, boardSize: 15, boardChannels: 4, hidden: 16, seats: 2 };
+  // mlp: trunk [16], candIn 12 → candHidden 8, head [16+8, 16, 1], critic [16, 16, 1]
+  const lin = (a, b) => a * b + b;
+  const mlp = mk({ mode: 'mlp', stateDim: ai.OBS_BASE_DIM, candIn: ai.CAND_FEATS, candHidden: 8, trunk: [16], conv: null,
+    head: [24, 16, 1], critic: [16, 16, 1], patch: 0 }, meta,
+    lin(ai.OBS_BASE_DIM, 16) + lin(ai.CAND_FEATS, 8) + lin(24, 16) + lin(16, 1) + lin(16, 16) + lin(16, 1));
+  // conv: conv [8], cell_head 8→1, state_trunk [16], critic [8+16, 16, 1]
+  const conv = mk({ mode: 'conv', stateDim: ai.OBS_BASE_DIM, candIn: ai.CAND_FEATS, candHidden: 0, trunk: [16], conv: [8],
+    head: [], critic: [24, 16, 1], patch: 0 }, meta,
+    8 * 4 * 9 + 8 + 8 * 1 + 1 + lin(ai.OBS_BASE_DIM, 16) + lin(24, 16) + lin(16, 1));
+  const tmp = path.join(os.tmpdir(), `ee-policy-test-${process.pid}.json`);
+  for (const [file, mode] of [[mlp, 'mlp'], [conv, 'conv']]) {
+    writeFileSync(tmp, JSON.stringify(file));
+    const net = ai.PolicyNet.load(tmp);
+    assert.equal(net.header.arch.mode, mode);
+    const state = new Float32Array(ai.OBS_BASE_DIM);
+    const cf = new Float32Array(3 * ai.CAND_FEATS);
+    const board = new Float32Array(4 * 15 * 15);
+    const slots = new Int32Array([0, 100, 224]);
+    const { logits, value } = net.forward(state, cf, mode === 'conv' ? board : null, mode === 'conv' ? slots : null);
+    assert.equal(logits.length, 3);
+    assert.ok(Array.from(logits).every(Number.isFinite), `${mode} logits finite`);
+    assert.ok(Number.isFinite(value), `${mode} value finite`);
+  }
+  rmSync(tmp, { force: true });
 });

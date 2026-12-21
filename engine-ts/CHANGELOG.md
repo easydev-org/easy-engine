@@ -24,6 +24,32 @@ Rules:
 
 ## [Unreleased]
 
+### Changed — AI observation v3, in-Node parallel rollouts, conv/MLP policy export (`.policy`)
+- **Observation v3** (`OBS_VERSION=3`, `OBS_DIM=3238`): state block (313 floats: turn/seat/result, chip
+  hashes + parsed numbers, own-hand **rank histogram** 3..2/小王/大王 + card hashes, table, per-seat status
+  one-hot, prompt summary) + **12-float candidate features** (type, pass/end, play-like, card count, target,
+  rank, guess/value, present, max/min rank, distinct ranks, board slot) + candidate mask. `MAX_CAND=225`
+  covers a full 15×15 board. Board games also expose 4×15×15 spatial planes (`boardObserve`: my pieces,
+  opponent pieces, legal cells, valid cells).
+- **In-Node rollout workers** (`ai/rollout.ts`): run complete self-play / vs-bot episodes in-process with
+  the current policy (TS `PolicyNet`), returning one batch of samples per request (states, candidate
+  features, variable-K counts, actions, logp, value, return; board planes + candidate slots for conv
+  policies). No per-step Python↔Node RPC. `GameEnv.actors()` fast path (only the turn actor's view) +
+  per-state view cache make episodes ~2× faster.
+- **Policy inference** (`ai/policy.ts`, exported as `PolicyNet`, `PolicyBot`, `policyBot`, `pickFromLogits`,
+  `slotsOf`): loads the compact `EEPN` binary from `tools/train/export_policy.py`; two modes mirroring
+  `tools/train/model.py` — `mlp` (state trunk + candidate encoder + pointer head) and `conv` (3×3 conv trunk
+  + 1×1 cell head, candidate logits = cell logits at candidate slots, pooled conv features for the critic).
+  Verified bit-for-bit against PyTorch.
+- **Trainer rewrite** (`tools/train/`): `rollout.py` (`RolloutPool`/`Worker` parallel Node workers),
+  `model.py` (mlp/conv PyTorch policy), `ppo.py` (masked PPO: rollout batch → update → export+sync →
+  greedy eval), `export_policy.py` (`.pt` → `.policy`), `eval_policy.py` (policy vs bots / random baseline
+  with per-seat breakdown), `bench_train.py`, `smoke.py` (torch-free). Removed the old per-step RPC
+  `env.py` / `export_json.py` / `export_onnx.py`.
+- Measured (CPU, 4 workers): 斗地主 16 episodes/update ≈ 1.45s rollout + 0.6s update (11 eps/s); 五子棋 conv
+  ≈ 5.9s + 0.8s (2.7 eps/s). Tests: `test/ai.test.mjs` 18 tests (incl. rollout worker + PolicyNet mlp/conv);
+  total 290 unit tests.
+
 ### Added — generic AI / RL layer (`ai` public export) and Python trainer
 - **AI layer** (`src/cardengine/ai/`, exported as `ai` from `src/index.ts`; public API snapshot updated):
   every game is abstracted as one generic "masked view → legal candidates → intent → reward" loop.
@@ -31,23 +57,20 @@ Rules:
     the same mapping as the renderer's `fire()`; DOM-free.
   - `hints.ts`: optional per-game extras only (斗地主 combos, 情书 Guard guesses, 炉石 `actor`/attack,
     三国杀 `sg:*`, 自走棋 buy, 狼人杀 phases, 钓鱼 rank×target, 五子棋 win/block scoring).
-  - `observation.ts`: one fixed-size masked `Float32Array(OBS_DIM=676)` encoder, `OBS_VERSION=1`.
+  - `observation.ts`: one fixed-size masked `Float32Array` encoder (see the v3 entry below).
   - `env.ts`: `GameEnv` over any `GameModule` (TS rules or `.wasm` packs) with `actors()`, `candidates()`,
     `observe()`, `step()`, `clone()` (snapshot for TS, replay log for wasm), `rewards()` (+1/-1/0).
   - `bots.ts` (`random`, `heuristic`, `search`), `arena.ts` (`playEpisode`/`evaluateMatch`, multi-actor
     phases, hint-retry fallback, observation recording), `worker.ts` (JSON-lines RPC for external trainers).
   - `GameEnv.actors()`/`candidates()` handle games with implicit turns (三国杀 play phase, 狼人杀 night
     phases); wasm draw sentinels (`-1`/`-2`) map to zero rewards.
-- **Python trainer** (`tools/train/`): `env.py` (RPC client for the Node AI worker), `ppo.py` (masked PPO
-  self-play, pointer-style per-candidate logits, `--device auto` = cuda/mps/cpu), `export_onnx.py`
-  (checkpoint → ONNX + meta), `smoke.py` (torch-free plumbing check), `README.md`.
+- **Python trainer** (`tools/train/`, see the parallel-rollout entry below for the current design).
 - **wasm packs**: game packs are now built with AssemblyScript `--runtime incremental` (real GC) so repeated
   `intent`/`gview` calls over long self-play episodes no longer exhaust memory (`inBump` input arena reset at
   the start of every `intent`); parity helper modules stay on `--runtime stub`. All 20 parity checks pass and
   all 15 packs self-play to completion with random/heuristic bots.
-- Tests: `test/ai.test.mjs` (16 tests: observation, expansion, candidates for all 15 games, self-play over
-  all wasm packs + TS modules, heuristic win-rate, clone determinism, hint coverage, worker RPC); total
-  unit tests 288.
+- Tests: `test/ai.test.mjs` (observation, expansion, candidates for all 15 games, self-play over all
+  wasm packs + TS modules, heuristic win-rate, clone determinism, hint coverage, workers, PolicyNet).
 
 ### Added — standalone room screen, full-table rule, matchmaking queue; 斗地主 hand sorting
 - 斗地主: hand is now shown sorted from high to low (大王 > 小王 > 2 > A > K … > 3, equal values by uid) in both

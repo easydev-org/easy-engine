@@ -1,23 +1,17 @@
-"""Masked PPO self-play trainer (device-agnostic: CUDA / MPS / CPU).
+"""Masked PPO self-play trainer for engine-ts games (device-agnostic: CUDA / MPS / CPU).
 
-Architecture:
-  CPU workers (Node + .wasm packs via EngineEnv)  ──obs / candidate mask──▶ rollout buffer
-            ▲                                                                      │
-            └──────── policy weights (synced after every update) ◀── GPU learner (PyTorch)
+Training loop:
+  1. `RolloutPool` (N Node processes, same `.wasm` packs as the server) runs complete episodes with the
+     current policy weights — in-process TS inference, no per-step RPC.
+  2. Python collects `(state, cand, mask, board, patches, action, logp, value, return)` batches and does
+     minibatch PPO updates on the selected device (`--device auto` = cuda → mps → cpu).
+  3. The updated weights are exported to the compact `.policy` binary and synced to every worker.
+  4. Optional greedy evaluation against built-in bots (random / heuristic / search).
 
-Every seat shares ONE policy (self-play). Actions are a variable-length candidate list per decision; the
-policy outputs one logit per candidate, so the mask is trivially "all candidates". A candidate list is
-encoded as the policy input `obs` concatenated with the candidate-index one-hot / embedding, i.e. a
-pointer-style scorer: score(obs, candidate_i) = MLP([obs, emb(i)]). The observation is game-generic
-(see observation.ts, OBS_VERSION=1).
+Network: `tools/train/model.py` (MLP + candidate encoder; small 3×3 conv trunk for grid boards).
 
-Usage:
-  python3 tools/train/ppo.py --game gomoku --pack wasm-poc/wasm-packs/gomoku.wasm \
-      --updates 50 --episodes 8 --device auto --out tools/train/out/gomoku.pt
-  # then export ONNX for server / browser (onnxruntime-web WebGPU):
-  python3 tools/train/export_onnx.py --model tools/train/out/gomoku.pt --out tools/train/out/gomoku.onnx
-
-This file only needs torch + numpy; the environment runs on CPU in Node. `--device auto` picks cuda > mps > cpu.
+    python3 tools/train/ppo.py --game gomoku --pack wasm-poc/wasm-packs/gomoku.wasm \
+        --workers 4 --updates 100 --episodes 16 --eval-every 10 --out tools/train/out/gomoku.pt
 """
 from __future__ import annotations
 
@@ -25,16 +19,19 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from env import EngineEnv  # noqa: E402
+from export_policy import export as export_policy  # noqa: E402
+from model import build_model, param_count  # noqa: E402
+from rollout import Batch, RolloutPool  # noqa: E402
 
-MAX_CANDIDATES = 64  # cap per decision (hint lists can be long; keep the top MAX by prompt order)
+BOARD_CHANNELS, BOARD_SIZE = 4, 15
 
 
 def pick_device(name: str) -> str:
@@ -48,199 +45,155 @@ def pick_device(name: str) -> str:
     return "cpu"
 
 
-@dataclass
-class Sample:
-    obs: np.ndarray                 # float32[obs_dim]
-    seat: int
-    n_cand: int
-    action: int
-    logp: float
-    value: float
-    ret: float = 0.0                # terminal return for the acting seat (+1 / -1 / 0)
-
-
-def build_model(obs_dim: int, hidden: int, max_cand: int):
+def batch_tensors(batch: Batch, device: str):
+    """Board planes + candidate slots as torch tensors (or None for non-board games)."""
     import torch
-    import torch.nn as nn
-
-    class Policy(nn.Module):
-        """score(obs, candidate slot i) = head([trunk(obs), emb(i)]) -> logit; critic(obs) -> value."""
-        def __init__(self) -> None:
-            super().__init__()
-            self.trunk = nn.Sequential(nn.Linear(obs_dim, hidden), nn.Tanh(), nn.Linear(hidden, hidden), nn.Tanh())
-            self.cand = nn.Embedding(max_cand, hidden)
-            self.head = nn.Sequential(nn.Linear(hidden * 2, hidden), nn.Tanh(), nn.Linear(hidden, 1))
-            self.critic = nn.Sequential(nn.Linear(hidden, hidden), nn.Tanh(), nn.Linear(hidden, 1))
-
-        def forward(self, obs, cand_idx):
-            h = self.trunk(obs)                                   # [B, H]
-            e = self.cand(cand_idx)                               # [B, K, H]
-            x = torch.cat([h.unsqueeze(1).expand(-1, e.shape[1], -1), e], dim=-1)
-            logits = self.head(x).squeeze(-1)                     # [B, K]
-            value = self.critic(h).squeeze(-1)                    # [B]
-            return logits, value
-
-    return Policy()
+    board = torch.from_numpy(batch.boards).to(device) if batch.boards is not None else None
+    slots = torch.from_numpy(batch.slots).to(device) if batch.slots is not None else None
+    return board, slots
 
 
-def collect_episode(env: EngineEnv, policy, device: str, seed: int, bots: list[str] | None,
-                    max_steps: int = 600) -> tuple[list[Sample], dict[str, Any]]:
-    """Run one self-play episode. Seats listed in `bots` are controlled by the heuristic/random bot
-    (opponent pool), the rest by the current policy."""
-    import torch
-    s = env.reset(seed=seed)
-    samples: list[Sample] = []
-    seat_samples: dict[int, list[Sample]] = {}
-    n = 0
-    while not s.done and s.actor is not None and n < max_steps:
-        seat = s.actor
-        cands = s.candidates[:MAX_CANDIDATES]
-        if bots and bots[seat] != "self":
-            s2 = env.step_bot(seat, bots[seat], seed=seed * 31 + n)
-            if s2.ok:  # bot action accepted; otherwise fall through to the policy
-                s = s2
-                n += 1
-                continue
-        if not cands:
-            break
-        K = len(cands)
-        with torch.no_grad():
-            obs_t = torch.from_numpy(s.obs).to(device).unsqueeze(0)
-            idx_t = torch.arange(K, device=device).unsqueeze(0)
-            logits, value = policy(obs_t, idx_t)
-            dist = torch.distributions.Categorical(logits=logits[0])
-            action = int(dist.sample().item())
-            logp = float(dist.log_prob(torch.tensor(action, device=device)).item())
-            v = float(value[0].item())
-        ns = env.step(seat, action)
-        if not ns.ok:
-            # rejected action (should be rare: candidates come from the rules prompt) — try the next candidate
-            alt = (action + 1) % K
-            ns = env.step(seat, alt)
-            action = alt
-            if not ns.ok:
-                s = ns
-                n += 1
-                continue
-        smp = Sample(obs=s.obs.copy(), seat=seat, n_cand=K, action=action, logp=logp, value=v)
-        samples.append(smp)
-        seat_samples.setdefault(seat, []).append(smp)
-        s = ns
-        n += 1
-    # terminal-only rewards: every decision of seat s gets seat s's terminal reward as its return
-    returns = s.rewards
-    for seat, lst in seat_samples.items():
-        r = float(returns[seat]) if seat < len(returns) else 0.0
-        for smp in lst:
-            smp.ret = r
-    return samples, {"done": s.done, "steps": n, "rewards": returns}
-
-
-def ppo_update(policy, optimizer, batch: list[Sample], returns: list[float], device: str,
-               clip: float = 0.2, epochs: int = 4, minibatch: int = 64) -> dict[str, float]:
+def ppo_update(model, optimizer, batch: Batch, device: str, *, clip: float = 0.2, epochs: int = 4,
+               minibatch: int = 128, value_coef: float = 0.5, ent_coef: float = 0.01, board: Any = None,
+               slots: Any = None) -> dict[str, float]:
     import torch
     import torch.nn.functional as F
-    obs = torch.from_numpy(np.stack([b.obs for b in batch])).to(device)
-    seats = torch.tensor([b.seat for b in batch], device=device)
-    K = max(b.n_cand for b in batch)
-    cand_idx = torch.arange(K, device=device).unsqueeze(0).expand(len(batch), -1)
-    # per-sample mask: only the first n_cand candidates are valid
-    valid = torch.arange(K, device=device).unsqueeze(0) < torch.tensor([b.n_cand for b in batch], device=device).unsqueeze(1)
-    actions = torch.tensor([b.action for b in batch], device=device)
-    old_logp = torch.tensor([b.logp for b in batch], dtype=torch.float32, device=device)
-    old_val = torch.tensor([b.value for b in batch], dtype=torch.float32, device=device)
-    ret = torch.tensor(returns, dtype=torch.float32, device=device)
+    n = batch.n
+    states = torch.from_numpy(batch.states).to(device)
+    K = batch.cands.shape[1]
+    cand = torch.from_numpy(batch.cands).to(device)
+    mask = torch.arange(K, device=device).unsqueeze(0) < torch.from_numpy(batch.counts).to(device).unsqueeze(1)
+    actions = torch.from_numpy(batch.actions).to(device)
+    old_logp = torch.from_numpy(batch.logps).to(device)
+    old_val = torch.from_numpy(batch.values).to(device)
+    ret = torch.from_numpy(batch.returns).to(device)
     adv = ret - old_val
-    if adv.numel() > 1:
+    if n > 1:
         adv = (adv - adv.mean()) / (adv.std() + 1e-6)
-    stats = {"pg": 0.0, "v": 0.0, "ent": 0.0}
-    N = len(batch)
+    stats = {"pg": 0.0, "v": 0.0, "ent": 0.0, "kl": 0.0}
     for _ in range(epochs):
-        perm = torch.randperm(N, device=device)
-        for start in range(0, N, minibatch):
+        perm = torch.randperm(n, device=device)
+        for start in range(0, n, minibatch):
             mb = perm[start:start + minibatch]
-            logits, value = policy(obs[mb], cand_idx[mb])
-            logits = logits.masked_fill(~valid[mb], -1e9)
+            b = board[mb] if board is not None else None
+            sl = slots[mb] if slots is not None else None
+            logits, value = model(states[mb], cand[mb], mask[mb], b, sl)
             dist = torch.distributions.Categorical(logits=logits)
             new_logp = dist.log_prob(actions[mb])
             ratio = (new_logp - old_logp[mb]).exp()
             a = adv[mb]
-            pg1 = -a * ratio
-            pg2 = -a * ratio.clamp(1 - clip, 1 + clip)
-            pg_loss = torch.max(pg1, pg2).mean()
+            pg_loss = torch.max(-a * ratio, -a * ratio.clamp(1 - clip, 1 + clip)).mean()
             v_loss = F.mse_loss(value, ret[mb])
             ent = dist.entropy().mean()
-            loss = pg_loss + 0.5 * v_loss - 0.01 * ent
+            loss = pg_loss + value_coef * v_loss - ent_coef * ent
             optimizer.zero_grad()
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(policy.parameters(), 0.5)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 0.5)
             optimizer.step()
             stats["pg"] += float(pg_loss.item())
             stats["v"] += float(v_loss.item())
             stats["ent"] += float(ent.item())
-    k = max(1, epochs * ((N + minibatch - 1) // minibatch))
+            stats["kl"] += float((old_logp[mb] - new_logp).mean().item())
+    k = max(1, epochs * ((n + minibatch - 1) // minibatch))
     return {k2: v / k for k2, v in stats.items()}
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Masked PPO self-play trainer for engine-ts games")
+    ap = argparse.ArgumentParser(description="Masked PPO self-play trainer for engine-ts games (parallel Node rollouts)")
     ap.add_argument("--game", required=True)
     ap.add_argument("--pack", default=None, help="path to <game>.wasm (omit to train against the TS rules module)")
     ap.add_argument("--seats", type=int, default=None)
+    ap.add_argument("--workers", type=int, default=4, help="parallel Node rollout processes")
     ap.add_argument("--device", default="auto", help="auto | cpu | cuda | mps")
-    ap.add_argument("--hidden", type=int, default=128)
+    ap.add_argument("--hidden", type=int, default=256)
+    ap.add_argument("--trunk", default=None, help="comma-separated hidden sizes, e.g. 512,512")
+    ap.add_argument("--cand-hidden", type=int, default=64)
+    ap.add_argument("--conv", default=None, help="comma-separated conv channels for board games, e.g. 32,32")
     ap.add_argument("--updates", type=int, default=10)
-    ap.add_argument("--episodes", type=int, default=8, help="episodes per update")
+    ap.add_argument("--episodes", type=int, default=8, help="episodes per update (split across workers)")
+    ap.add_argument("--max-steps", type=int, default=800)
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default=None, help="checkpoint path (.pt)")
-    ap.add_argument("--opponent", default="", help="comma-separated seats controlled by a bot (e.g. 'random' for seat 0)")
+    ap.add_argument("--opponent", default="", help="comma-separated per-seat bot or 'self' (e.g. 'self,random,random')")
+    ap.add_argument("--opponent-pool", default="", help="comma-separated opponent bots mixed in per episode (e.g. 'random,heuristic'); empty = pure self-play")
+    ap.add_argument("--eval-every", type=int, default=0)
+    ap.add_argument("--eval-games", type=int, default=20)
+    ap.add_argument("--eval-opponents", default="random,heuristic")
+    ap.add_argument("--resume", default=None, help="checkpoint to start from")
     args = ap.parse_args()
 
     import torch
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
+    torch.set_num_threads(max(1, min(4, (os.cpu_count() or 2) // 2)))
     device = pick_device(args.device)
 
-    with EngineEnv(args.game, pack=args.pack, seats=args.seats, seed=args.seed) as env:
-        seats = args.seats or int(env.info["minSeats"])
-        obs_dim = env.obs_dim
-        policy = build_model(obs_dim, args.hidden, MAX_CANDIDATES).to(device)
-        optimizer = torch.optim.Adam(policy.parameters(), lr=args.lr)
-        bots = None
-        if args.opponent:
-            parts = args.opponent.split(",")
-            bots = [parts[i] if i < len(parts) and parts[i] else "self" for i in range(seats)]
-        meta = {"game": args.game, "obsVersion": env.obs_version, "obsDim": obs_dim, "hidden": args.hidden,
-                "maxCandidates": MAX_CANDIDATES, "seats": seats}
-        t0 = time.time()
-        for u in range(args.updates):
-            batch: list[Sample] = []
-            rets: list[float] = []
-            wins = 0
-            done_n = 0
-            for e in range(args.episodes):
-                samples, info = collect_episode(env, policy, device, seed=args.seed + u * 1000 + e, bots=bots)
-                if not samples:
-                    continue
-                # seat-perspective return: terminal reward for the acting seat
-                r = info["rewards"]
-                for smp in samples:
-                    batch.append(smp)
-                    rets.append(smp.ret)
-                done_n += 1 if info["done"] else 0
-                if any(x > 0 for x in r):
-                    wins += 1
-            if not batch:
-                print(f"[{u}] no samples (game may be stuck at opening)"); continue
-            stats = ppo_update(policy, optimizer, batch, rets, device)
-            print(f"[{u:03d}] device={device} samples={len(batch)} done={done_n}/{args.episodes} "
-                  f"pg={stats['pg']:.3f} v={stats['v']:.3f} ent={stats['ent']:.3f} "
-                  f"({time.time() - t0:.1f}s)")
-        if args.out:
-            os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-            torch.save({"state_dict": policy.state_dict(), "meta": meta}, args.out)
-            print(f"saved {args.out}")
+    pool = RolloutPool(args.game, pack=args.pack, seats=args.seats, workers=args.workers)
+    info = pool.info
+    seats = pool.seats
+    conv = [int(x) for x in args.conv.split(",")] if args.conv else None
+    trunk = [int(x) for x in args.trunk.split(",")] if args.trunk else None
+    mode = "conv" if conv else "mlp"
+    meta = {"game": args.game, "obsVersion": int(info["obsVersion"]), "obsDim": int(info["obsDim"]),
+            "obsBaseDim": pool.obs_base_dim, "candFeats": pool.cand_feats, "hidden": args.hidden,
+            "candHidden": args.cand_hidden, "seats": seats, "boardSize": pool.board_size,
+            "boardChannels": pool.board_channels, "mode": mode, "conv": conv}
+    model = build_model(meta, hidden=args.hidden, trunk=trunk, cand_hidden=args.cand_hidden, conv=conv).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+    if args.resume:
+        ck = torch.load(args.resume, map_location="cpu", weights_only=False)
+        model.load_state_dict(ck["state_dict"])
+    print(f"game={args.game} seats={seats} obsBaseDim={pool.obs_base_dim} candFeats={pool.cand_feats} "
+          f"params={param_count(model):,} device={device} workers={args.workers}", flush=True)
+
+    tmp_dir = tempfile.mkdtemp(prefix="eepolicy-")
+    policy_path = os.path.join(tmp_dir, "policy.bin")
+    pool.sync(export_policy_path(model, meta, args.out, policy_path))
+
+    fixed_bots = None
+    if args.opponent:
+        parts = args.opponent.split(",")
+        fixed_bots = [parts[i] if i < len(parts) and parts[i] else "self" for i in range(seats)]
+    pool_bots = [b for b in args.opponent_pool.split(",") if b]
+    t0 = time.time()
+    for u in range(args.updates):
+        batch = pool.rollout(count=args.episodes, seed_base=args.seed * 1000003 + u * 10007 + 1,
+                             max_steps=args.max_steps, opponents=fixed_bots)
+        done_n = sum(1 for e in batch.episodes if e["done"])
+        if batch.n == 0:
+            print(f"[{u:03d}] no samples"); continue
+        board, slots = batch_tensors(batch, device)
+        stats = ppo_update(model, optimizer, batch, device, board=board, slots=slots)
+        msg = (f"[{u:03d}] samples={batch.n} done={done_n}/{args.episodes} "
+               f"pg={stats['pg']:.3f} v={stats['v']:.3f} ent={stats['ent']:.3f} kl={stats['kl']:.4f} ({time.time() - t0:.1f}s)")
+        if args.eval_every and (u + 1) % args.eval_every == 0:
+            pool.sync(export_policy_path(model, meta, args.out, policy_path))
+            for opp in [o for o in args.eval_opponents.split(",") if o]:
+                ev = pool.eval(args.eval_games, opp, 90000 + u * 7919, args.max_steps)
+                msg += f" | vs {opp}: {ev['winRate']:.2f} ({ev['wins']}W/{ev['draws']}D/{ev['losses']}L)"
+        print(msg, flush=True)
+        if args.out and (u + 1) % max(1, args.eval_every or 1) == 0:
+            save_checkpoint(model, meta, args.out)
+    if args.out:
+        save_checkpoint(model, meta, args.out)
+        print(f"saved {args.out}")
+    pool.close()
+
+
+def save_checkpoint(model, meta: dict, path: str) -> None:
+    import torch
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    torch.save({"state_dict": model.state_dict(), "meta": meta}, path)
+
+
+def export_policy_path(model, meta: dict, ckpt_path: str | None, out_path: str) -> str:
+    """Save a temp checkpoint + export the `.policy` binary for the rollout workers."""
+    import torch
+    tmp_ckpt = out_path + ".pt"
+    torch.save({"state_dict": model.state_dict(), "meta": meta}, tmp_ckpt)
+    export_policy(tmp_ckpt, out_path)
+    return out_path
 
 
 if __name__ == "__main__":
