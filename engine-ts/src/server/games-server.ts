@@ -66,7 +66,21 @@ interface Room {
 const BOT_NAMES: Record<string, string> = { heuristic: 'AI·启发式', random: 'AI·随机', search: 'AI·搜索' };
 
 function send(sock: WebSocket, data: Uint8Array) { try { sock.send(data as never); } catch { /* */ } }
-function viewFrame(r: Room, seat: PlayerId | null): Uint8Array { return encodeView({ type: 'state', seq: r.seq, ...r.game.view(r.g, seat) }); }
+/** Last action per seat from the room's event history (generic, no per-game code). */
+function lastPlaysOf(r: Room): { seat: number; items?: { name?: string; rank?: string; suit?: string; kind?: string }[]; text?: string }[] {
+  const by = new Map<number, { seat: number; items?: { name?: string; rank?: string; suit?: string; kind?: string }[]; text?: string }>();
+  for (const e of r.events.slice(-40)) {
+    const t = String(e.type);
+    if (e.items && e.items.length) by.set(e.seat, { seat: e.seat, items: e.items.map((c) => ({ name: c.name, rank: c.rank, suit: c.suit, kind: c.kind })) });
+    else if (t === 'pass') by.set(e.seat, { seat: e.seat, text: '不出' });
+    else if (t === 'bid' || t === 'bid1' || t === 'bid2' || t === 'bid3') by.set(e.seat, { seat: e.seat, text: t === 'bid' ? '叫分' : t.replace('bid', '') + '分' });
+    else if (t === 'draw') by.set(e.seat, { seat: e.seat, text: '摸牌' });
+    else if (t === 'play' || t === 'discard' || t === 'use') by.set(e.seat, { seat: e.seat, text: '出牌' });
+    else by.set(e.seat, { seat: e.seat, text: t });
+  }
+  return [...by.values()];
+}
+function viewFrame(r: Room, seat: PlayerId | null): Uint8Array { return encodeView({ type: 'state', seq: r.seq, ...r.game.view(r.g, seat), lastPlays: lastPlaysOf(r) }); }
 function control(sock: WebSocket, o: Record<string, unknown>) { send(sock, encodeControl(o)); }
 function membersOf(r: Room) {
   return r.seats.map((sock, i) => {

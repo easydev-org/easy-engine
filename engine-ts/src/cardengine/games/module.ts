@@ -70,6 +70,9 @@ export interface GameView {
   cells?: CellView[];
   /** free-form central status chips (deck count, pot, phase, …) */
   chips: string[];
+  /** last action per seat from the generic event history (what they played / "过" / bid), filled in by the
+   *  client so every game shows opponents' last play on the table the same way. */
+  lastPlays?: { seat: number; items?: { name?: string; rank?: string; suit?: string; kind?: string }[]; text?: string }[];
   turn: { actor: number | null; step: string; round: number };
   /** an open decision for `you`: what to click. `actions` may be structured (ActionView) so a generic
    *  renderer can collect cards/targets; the simple {type,label,needsTarget} shape is still accepted.

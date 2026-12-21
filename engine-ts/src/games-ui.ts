@@ -30,6 +30,7 @@ let replayMode = false;
 let localHost: { getLog?: () => { seat: number; msg: Record<string, unknown> }[]; replay?: (log: { seat: number; msg: Record<string, unknown> }[]) => void; close?: () => void } | undefined;
 let lastReplay: { game: string; seed: number; seats: number; names: (string | null)[]; log: { seat: number; msg: Record<string, unknown> }[] } | undefined;
 let restartGame: (() => void) | undefined;
+const events: ActionEvent[] = [];
 const sendIntent = (msg: Record<string, unknown>) => {
   // "restart" is not a game intent: it asks the authority (local host or server room) for a fresh round.
   if (msg.type === 'restart') { restartGame?.(); return; }
@@ -48,12 +49,31 @@ function setGameChrome() {
   document.title = (m.title || gameId) + ' · easy-engine';
 }
 
+// Generic "last action per seat" from the shared action-event history (no per-game code): the cards an
+// opponent just played, or a short label for passes/bids (过 / 不叫 / 1分 …).
+let lastPlays: { seat: number; items?: { name?: string; rank?: string; suit?: string; kind?: string }[]; text?: string }[] = [];
+function computeLastPlays(evs: ActionEvent[]): { seat: number; items?: { name?: string; rank?: string; suit?: string; kind?: string }[]; text?: string }[] {
+  const by = new Map<number, { seat: number; items?: { name?: string; rank?: string; suit?: string; kind?: string }[]; text?: string }>();
+  for (const e of evs.slice(-40)) {
+    const t = String(e.type);
+    if (e.items && e.items.length) by.set(e.seat, { seat: e.seat, items: e.items.map((c) => ({ name: c.name, rank: c.rank, suit: c.suit, kind: c.kind })) });
+    else if (t === 'pass') by.set(e.seat, { seat: e.seat, text: '不出' });
+    else if (t === 'bid' || t === 'bid1' || t === 'bid2' || t === 'bid3') by.set(e.seat, { seat: e.seat, text: t === 'bid' ? '叫分' : t.replace('bid', '') + '分' });
+    else if (t === 'draw') by.set(e.seat, { seat: e.seat, text: '摸牌' });
+    else if (t === 'play' || t === 'discard' || t === 'use') by.set(e.seat, { seat: e.seat, text: '出牌' });
+    else by.set(e.seat, { seat: e.seat, text: t });
+  }
+  return [...by.values()];
+}
+
 function render() {
   if (replayMode) return; // replay viewer controls the board itself
   if (!view) { board.innerHTML = '<div class="waiting">连接中…</div>'; return; }
   setGameChrome();
+  lastPlays = computeLastPlays(events);
   // show the room members' display names on the seat plates (the wasm view only knows P1/P2/P3…)
-  const v = roomInfo ? { ...view, seats: view.seats.map((s) => { const m = roomInfo!.members.find((x) => x.seat === s.seat); return m?.joined ? { ...s, name: m.name } : s; }) } : view;
+  const withNames = roomInfo ? { ...view, seats: view.seats.map((s) => { const m = roomInfo!.members.find((x) => x.seat === s.seat); return m?.joined ? { ...s, name: m.name } : s; }) } : view;
+  const v = { ...withNames, lastPlays };
   hud.textContent = `${v.seats.length} 人局 · 回合 ${v.turn.round} · ${v.turn.step}${(v as { spectator?: boolean }).spectator ? ' · 观战' : ''}`;
   document.body.classList.toggle('is-over', !!v.over);
   draw(board, v, sendIntent);
@@ -447,7 +467,6 @@ async function start() {
       const mine = joined.indexOf(me.name);
       if (mine >= 0 && !bots[mine]) activeSeat = mine;
     } else for (let i = 0; i < seats; i++) joined[i] = i === activeSeat ? me.name : `P${i + 1}`;
-    const events: ActionEvent[] = [];
     let hostRef: typeof localHost;
     let botRunning = false;
     let botTimer: ReturnType<typeof setTimeout> | undefined;
@@ -534,7 +553,7 @@ async function start() {
     };
     restartGame = () => {
       // fresh round: re-create from scratch (new seed not required), clear AI history, let AI seats act
-      events.length = 0;
+      events.length = 0; lastPlays = [];
       if (host.restart) host.restart();
       else if (host.replay) host.replay([]);
       try { view = (host as unknown as { viewFor?: (s: number) => GameView }).viewFor?.(activeSeat) ?? view; } catch { /* */ }

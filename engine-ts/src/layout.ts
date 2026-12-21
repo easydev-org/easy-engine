@@ -18,7 +18,8 @@ export type RegionSource =
   | { kind: 'cells' }
   | { kind: 'seat'; seat: 'self' | 'each' | 'other' | number; zone?: string }
   | { kind: 'allSeats'; zone: string }
-  | { kind: 'seatInfo'; seat: 'each' | 'self' };
+  | { kind: 'seatInfo'; seat: 'each' | 'self' | number }
+  | { kind: 'lastPlay'; seat: number };
 export interface RegionLayout {
   type: 'row' | 'grid' | 'fan' | 'stack' | 'free' | 'ring' | 'perSeat';
   gap?: number;
@@ -62,7 +63,7 @@ export interface TableLayout { design: { w: number; h: number }; root: Region }
 
 export interface SolvedItem {
   uid: number;
-  kind: 'card' | 'cell' | 'plate';
+  kind: 'card' | 'cell' | 'plate' | 'note';
   name: string; rank?: string; suit?: string; note?: string;
   seat?: number; zone?: string;
   shape: string;
@@ -106,16 +107,31 @@ function sortItems<T extends Record<string, unknown>>(items: T[], sortBy: { fiel
   });
 }
 
-function collectSource(view: GameView, src: RegionSource | undefined): { seat?: number; zone: string; cards: (CardView & { faceDown?: boolean })[]; plate?: { name: string; status: string[] } }[] {
+function collectSource(view: GameView, src: RegionSource | undefined): { seat?: number; zone: string; cards: (CardView & { faceDown?: boolean })[]; plate?: { name: string; status: string[]; handCount?: number }; note?: string }[] {
   if (!src || src.kind === 'cells') return [];
   if (src.kind === 'table') return [{ zone: 'table', cards: (view.table ?? []) as CardView[] }];
   if (src.kind === 'seatInfo') {
-    const seats = src.seat === 'self' ? view.seats.filter((s) => s.seat === view.you) : view.seats;
+    const seats = src.seat === 'each' ? view.seats
+      : src.seat === 'self' ? view.seats.filter((s) => s.seat === view.you)
+      : view.seats.filter((s) => s.seat === src.seat);
     return seats.map((s) => {
       // Hand counts are drawn as a badge on the seat plate by the renderer (all other seats), and for
       // 2-player games the other hand is also shown as card backs in the opponent hand dock.
-      return { seat: s.seat, zone: 'info', cards: [], plate: { name: s.name, status: s.status } };
+      return { seat: s.seat, zone: 'info', cards: [], plate: { name: s.name, status: s.status, handCount: s.handCount } };
     });
+  }
+  if (src.kind === 'lastPlay') {
+    // Last action of a seat (what they played / "过" / bid): comes from the generic action-event history
+    // merged into the view by the client (view.lastPlays), so EVERY game shows others' plays the same way.
+    const lp = (view.lastPlays ?? []).find((x) => x.seat === src.seat);
+    if (!lp) return [];
+    if (lp.items && lp.items.length) {
+      return [{ seat: src.seat, zone: 'lastPlay', cards: lp.items.map((c, i) => ({
+        uid: -5000 - src.seat * 100 - i, name: String(c.name ?? ''), rank: c.rank !== undefined ? String(c.rank) : undefined,
+        suit: c.suit !== undefined ? String(c.suit) : undefined, kind: c.kind, faceDown: false,
+      })) }];
+    }
+    return [{ seat: src.seat, zone: 'lastPlay', cards: [], note: lp.text }];
   }
   if (src.kind === 'allSeats') {
     const out: (CardView & { faceDown?: boolean })[] = [];
@@ -228,7 +244,13 @@ export function solveTable(view: GameView, layout: TableLayout, hostAspect?: num
       } else { // row
         lw = defW; lh = defH;
         const total = Math.min(1, n * lw + Math.max(0, n - 1) * gap * lw);
-        lx = (1 - total) / 2 + i * (lw + gap * lw); ly = (1 - lh) / 2;
+        if (n > 1 && n * lw + Math.max(0, n - 1) * gap * lw > 1) {
+          // more cards than fit side by side: keep the card SIZE and overlap them (real card-game row)
+          const step = (1 - lw) / (n - 1);
+          lx = i * step; ly = (1 - lh) / 2;
+        } else {
+          lx = (1 - total) / 2 + i * (lw + gap * lw); ly = (1 - lh) / 2;
+        }
       }
       // absolute (scaled into the region rect)
       let x = rAbs.x + lx * rAbs.w, y = rAbs.y + ly * rAbs.h, w = lw * rAbs.w, h = lh * rAbs.h;
@@ -341,9 +363,14 @@ export function solveTable(view: GameView, layout: TableLayout, hostAspect?: num
             seat: g.seat, zone: 'info', shape: 'plate', x: px, y: py, w: sw * rAbs.w * 0.96, h: rAbs.h, z: z + 0.001,
             faceDown: false,
             data: {
-              seat: g.seat, handCount: seatInfo?.handCount ?? 0, alive: seatInfo?.alive ?? true,
+              seat: g.seat, handCount: g.plate?.handCount ?? seatInfo?.handCount ?? 0, alive: seatInfo?.alive ?? true,
               self: g.seat === view.you, actor: view.turn?.actor === g.seat,
             },
+          });
+        } else if (g.note !== undefined && g.cards.length === 0) {
+          items.push({
+            uid: -1, kind: 'note', name: g.note, text: g.note, seat: g.seat, zone: g.zone, shape: 'note',
+            x: rAbs.x + rAbs.w * 0.08, y: rAbs.y + rAbs.h * 0.2, w: rAbs.w * 0.84, h: Math.min(rAbs.h * 0.6, 0.075), z: z + 0.001, faceDown: false,
           });
         } else {
           placeCards(g.cards, g.seat, g.zone, rAbs, z, region.layout, item, layout.design);
@@ -502,7 +529,75 @@ export const GAME_TABLE_LAYOUTS: Record<string, TableLayout> = {
   ] } },
 };
 
+// ------------------------------------------------------------------ UNIFIED CARD TABLE
+// One minimal, readable table for every card game (replaces the old "all seats in a top strip" screen):
+//   · every player is an avatar seat card placed AROUND the table (opponent(s) at the top / left / right;
+//     you at the bottom), with name, status, hand count and a turn marker;
+//   · next to each opponent sits their LAST PLAY (the cards they just played, or "过"/"技能" text);
+//   · the centre holds the game's shared area (discard pile / community cards / bottom cards);
+//   · your own hand fans at the bottom.
+const CARD_TABLE_GAMES = new Set(['blackjack', 'uno', 'gofish', 'loveletter', 'doudizhu', 'holdem', 'werewolf', 'autochess', 'hearthstone', 'sanguosha']);
+
+/** Seat plate rect + last-play rect for the i-th OTHER player (0-based, clockwise from you). */
+function otherSeatRects(n: number, i: number, side: 'other' | 'self'): { plate: Rect; play: Rect; backs?: Rect } | undefined {
+  if (n <= 1) return undefined;
+  // 2 players: opponent at the top centre
+  if (n === 2) {
+    if (side === 'other') return { plate: { x: 0.36, y: 0.025, w: 0.28, h: 0.085 }, play: { x: 0.20, y: 0.125, w: 0.44, h: 0.19 }, backs: { x: 0.70, y: 0.125, w: 0.24, h: 0.19 } };
+    return undefined;
+  }
+  // 3 players: next player on the right, the other on the left
+  if (n === 3) {
+    const right = i === 0;
+    if (right) return { plate: { x: 0.80, y: 0.34, w: 0.185, h: 0.085 }, play: { x: 0.79, y: 0.455, w: 0.20, h: 0.20 } };
+    return { plate: { x: 0.015, y: 0.34, w: 0.185, h: 0.085 }, play: { x: 0.015, y: 0.455, w: 0.20, h: 0.20 } };
+  }
+  // 4 players: right, top, left; 5+: stack two per side + top
+  if (i === 0) return { plate: { x: 0.80, y: 0.30, w: 0.185, h: 0.085 }, play: { x: 0.79, y: 0.41, w: 0.20, h: 0.18 } };
+  if (i === 1) return { plate: { x: 0.50, y: 0.03, w: 0.24, h: 0.085 }, play: { x: 0.46, y: 0.135, w: 0.30, h: 0.15 } };
+  if (i === 2) return { plate: { x: 0.015, y: 0.30, w: 0.185, h: 0.085 }, play: { x: 0.015, y: 0.41, w: 0.20, h: 0.18 } };
+  return { plate: { x: 0.02 + ((i - 3) % 2) * 0.80, y: 0.10, w: 0.16, h: 0.07 }, play: { x: 0.02 + ((i - 3) % 2) * 0.80, y: 0.185, w: 0.17, h: 0.14 } };
+}
+
+export function unifiedCardLayout(gameId: string, seats = 2, you = 0): TableLayout {
+  const base = GAME_TABLE_LAYOUTS[gameId];
+  const children: Region[] = [];
+  // keep the game's centre/zone regions (table / pile / community / board zones), dropping old seat/hand regions
+  const keepIds = new Set(['table', 'bottom', 'pile', 'dealer', 'community', 'my-board', 'enemy-board', 'shop', 'board']);
+  if (base) {
+    for (const c of base.root.children ?? []) {
+      const id = String(c.id ?? '');
+      if (keepIds.has(id) || /^zone-|^my-|^enemy-|^board-/.test(id)) {
+        if (id === 'my-hand' || id === 'others' || id === 'my-hole' || id === 'my-equip' || id === 'enemy-hand' || id === 'my-hero' || id === 'enemy-hero' || id === 'my-deck') continue;
+        children.push(c);
+      }
+    }
+  }
+  if (!children.some((c) => c.id === 'table') && !base) children.push({ id: 'table', rect: { x: 0.30, y: 0.22, w: 0.40, h: 0.30 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.12 }, item: { shape: 'card' } });
+  // other seats: avatar plate + last play (+ hand backs in 2-player games)
+  const others: number[] = [];
+  for (let k = 1; k < seats; k++) others.push((you + k) % seats);
+  others.forEach((seat, i) => {
+    const r = otherSeatRects(seats, i, 'other');
+    if (!r) return;
+    children.push({ id: `seat-${seat}`, rect: r.plate, z: 4, source: { kind: 'seatInfo', seat }, item: { shape: 'plate' } });
+    children.push({ id: `play-${seat}`, rect: r.play, z: 3.5, source: { kind: 'lastPlay', seat }, layout: { type: 'row', gap: 0.06 }, item: { shape: 'card', w: 0.5, h: 0.92 } });
+    if (seats === 2 && r.backs) children.push({ id: `backs-${seat}`, rect: r.backs, z: 3, source: { kind: 'seat', seat, zone: 'hand' }, layout: { type: 'row', gap: 0.08 }, item: { shape: 'card', faceDown: true, w: 0.24, h: 0.92 } });
+  });
+  // my hand at the bottom (fan for hand games, row for small hands like blackjack/holdem)
+  const rowHand = gameId === 'blackjack' || gameId === 'holdem' || gameId === 'loveletter';
+  children.push({
+    id: 'my-hand', rect: { x: 0.06, y: 0.70, w: 0.88, h: 0.27 }, z: 5, source: { kind: 'seat', seat: 'self', zone: 'hand' },
+    layout: rowHand ? { type: 'row', gap: 0.10 } : { type: 'fan', arc: 9 },
+    item: rowHand ? { shape: 'card', w: 0.17, h: 0.82 } : { shape: 'card', w: 0.075, h: 0.82 },
+  });
+  // my avatar (you) at the top-left corner, clear of the hand
+  children.push({ id: 'seat-self', rect: { x: 0.02, y: 0.025, w: 0.19, h: 0.09 }, z: 4.5, source: { kind: 'seatInfo', seat: you }, item: { shape: 'plate' } });
+  return { design: base?.design ?? { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children } };
+}
+
 /** Resolve the TableLayout for a game: explicit GAME_TABLE_LAYOUTS, else the simple-dsl conversion. */
-export function tableLayoutFor(gameId: string): TableLayout {
+export function tableLayoutFor(gameId: string, seats?: number, you?: number): TableLayout {
+  if (CARD_TABLE_GAMES.has(gameId) && seats !== undefined) return unifiedCardLayout(gameId, seats, you ?? 0);
   return GAME_TABLE_LAYOUTS[gameId] ?? tableLayoutFromSimple(gameId);
 }

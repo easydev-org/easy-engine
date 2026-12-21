@@ -54,7 +54,7 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
 
   const layout: TableLayout = view.layout && (view.layout as unknown as TableLayout).root
     ? (view.layout as unknown as TableLayout)
-    : tableLayoutFor(view.game);
+    : tableLayoutFor(view.game, view.seats?.length, view.you >= 0 ? view.you : 0);
   const D = layout.design;
 
   root.innerHTML = '';
