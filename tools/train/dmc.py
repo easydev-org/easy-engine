@@ -1,17 +1,21 @@
-"""DMC (Deep Monte-Carlo) trainer for engine-ts games — the DouZero algorithm adapted to our generic env.
+"""DMC (Deep Monte-Carlo) self-play trainer for engine-ts games — DouZero-style, with a replay buffer.
 
-Why: for games with huge, variable action sets and long episodes (斗地主: ~90 decisions/episode, tens of
-legal moves per decision), on-policy PPO has very high variance and needs thousands of episodes. DouZero's
-DMC is simpler and much more sample-efficient:
+Why DMC: for games with huge variable action sets and long episodes (斗地主 ~90 decisions/episode) on-policy
+PPO is high-variance and unstable. DMC is simpler and more sample-efficient:
 
-  actor (ε-greedy, no grad) ──(state, cand, action, seat, return)──▶ replay buffer ──▶ learner
-        ▲                                                                                │
-        └──────────────────── weights synced every N episodes (same .policy format) ◀────┘
-  loss = MSE( Q(state, cand)[action], return_of_seat )   (Monte-Carlo target, no critic, no GAE)
+  actors (ε-greedy, no grad) ──(state, cand, action, return)──▶ replay buffer (N steps) ──▶ learner
+        ▲                                                                                     │
+        └──────────────────────── weights synced every update (same .policy format) ◀─────────┘
+  loss = MSE( Q(state, cand)[action], return_of_acting_seat ) + 0.1 * MSE(value(state), return)
 
-Seats are self-play; the return is the terminal reward of the acting seat (+1 / -1 / 0). Optional fixed
-opponents per seat (`--opponent`) for a stronger opponent pool. Everything generic: the same rollout
-workers + same observation v5 + same `model.py` network (mode mlp/conv) + same `.policy` export.
+Stabilisers (what makes it converge):
+  · replay buffer: every update samples random minibatches from the last N transitions (not just the fresh
+    batch), so the gradient is low-variance and old states are revisited;
+  · lower learning rate (5e-5..1e-4) + gradient clipping;
+  · opponent pool: other seats are self-play with prob (1-p), otherwise a built-in bot (random/heuristic);
+  · evaluation every K updates on fixed seeds; best checkpoint (by eval score) is kept.
+Everything generic: same Node rollout workers, same observation v5, same `model.py` network (mlp/conv),
+same `.policy` export.
 """
 from __future__ import annotations
 
@@ -20,6 +24,7 @@ import os
 import sys
 import tempfile
 import time
+from collections import deque
 
 import numpy as np
 
@@ -30,38 +35,68 @@ from ppo import pick_device  # noqa: E402
 from rollout import Batch, RolloutPool  # noqa: E402
 
 
-def dmc_update(model, optimizer, batch: Batch, device: str, *, minibatch: int = 256) -> dict[str, float]:
-    """One supervised pass over the collected Monte-Carlo samples: Q(s, a) -> return (MSE)."""
+class Replay:
+    """Fixed-capacity transition buffer: (state, cand[K], action, return, seat)."""
+    def __init__(self, cap: int, state_dim: int, cand_feats: int):
+        self.cap = cap; self.state_dim = state_dim; self.cand_feats = cand_feats
+        self.states = np.zeros((cap, state_dim), dtype=np.float32)
+        self.cands = np.zeros((cap, 225, cand_feats), dtype=np.float32)  # Kmax padded per-sample
+        self.counts = np.zeros(cap, dtype=np.int32)
+        self.actions = np.zeros(cap, dtype=np.int64)
+        self.returns = np.zeros(cap, dtype=np.float32)
+        self.seats = np.zeros(cap, dtype=np.int32)
+        self.n = 0; self.ptr = 0
+
+    def add_batch(self, b: Batch) -> None:
+        if b.n == 0:
+            return
+        K = b.cands.shape[1]
+        for i in range(b.n):
+            j = self.ptr
+            self.states[j] = b.states[i]
+            k = int(b.counts[i])
+            self.cands[j, :k] = b.cands[i, :k]
+            self.counts[j] = k
+            self.actions[j] = b.actions[i]
+            self.returns[j] = b.returns[i]
+            self.seats[j] = b.seats[i]
+            self.ptr = (self.ptr + 1) % self.cap
+            self.n = min(self.cap, self.n + 1)
+        void = K; del void
+
+    def sample(self, rng: np.random.Generator, n: int):
+        idx = rng.integers(0, self.n, size=n)
+        return self.states[idx], self.cands[idx], self.counts[idx], self.actions[idx], self.returns[idx]
+
+
+def dmc_update(model, optimizer, replay: Replay, rng, device: str, *, steps: int = 8, minibatch: int = 256,
+               value_coef: float = 0.1) -> dict[str, float]:
     import torch
     import torch.nn.functional as F
-    n = batch.n
-    states = torch.from_numpy(batch.states).to(device)
-    K = batch.cands.shape[1]
-    cand = torch.from_numpy(batch.cands).to(device)
-    mask = torch.arange(K, device=device).unsqueeze(0) < torch.from_numpy(batch.counts).to(device).unsqueeze(1)
-    actions = torch.from_numpy(batch.actions).to(device)
-    returns = torch.from_numpy(batch.returns).to(device)
-    total = 0.0; steps = 0
-    for _ in range(2):  # two epochs over the fresh batch
-        perm = torch.randperm(n, device=device)
-        for start in range(0, n, minibatch):
-            mb = perm[start:start + minibatch]
-            logits, value = model(states[mb], cand[mb], mask[mb])
-            q = logits.gather(1, actions[mb].unsqueeze(1)).squeeze(1)
-            # critic head learns the state value too (auxiliary; target = mean return of the seat)
-            loss_q = F.mse_loss(q, returns[mb])
-            loss_v = F.mse_loss(value, returns[mb])
-            loss = loss_q + 0.1 * loss_v
-            optimizer.zero_grad()
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimizer.step()
-            total += float(loss_q.item()); steps += 1
-    return {"loss_q": total / max(1, steps)}
+    total = 0.0
+    for _ in range(steps):
+        s, c, cnt, act, ret = replay.sample(rng, minibatch)
+        K = int(cnt.max())
+        s_t = torch.from_numpy(s).to(device)
+        c_t = torch.from_numpy(c[:, :K]).to(device)
+        mask = torch.arange(K, device=device).unsqueeze(0) < torch.from_numpy(cnt).to(device).unsqueeze(1)
+        a_t = torch.from_numpy(act).to(device)
+        r_t = torch.from_numpy(ret).to(device)
+        logits, value = model(s_t, c_t, mask)
+        q = logits.gather(1, a_t.unsqueeze(1)).squeeze(1)
+        loss_q = F.mse_loss(q, r_t)
+        loss_v = F.mse_loss(value, r_t)
+        loss = loss_q + value_coef * loss_v
+        optimizer.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+        total += float(loss_q.item())
+    return {"loss_q": total / steps}
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="DMC (Deep Monte-Carlo) self-play trainer for engine-ts games")
+    ap = argparse.ArgumentParser(description="DMC (Deep Monte-Carlo) self-play trainer with replay buffer")
     ap.add_argument("--game", required=True)
     ap.add_argument("--pack", default=None)
     ap.add_argument("--seats", type=int, default=None)
@@ -72,14 +107,17 @@ def main() -> None:
     ap.add_argument("--cand-hidden", type=int, default=128)
     ap.add_argument("--conv", default=None)
     ap.add_argument("--batch-episodes", type=int, default=24, help="episodes collected per update")
-    ap.add_argument("--updates", type=int, default=200)
+    ap.add_argument("--updates", type=int, default=300)
     ap.add_argument("--max-steps", type=int, default=400)
-    ap.add_argument("--lr", type=float, default=1e-4)
-    ap.add_argument("--epsilon", type=float, default=0.15, help="exploration probability during rollouts")
+    ap.add_argument("--lr", type=float, default=5e-5)
+    ap.add_argument("--epsilon", type=float, default=0.15)
     ap.add_argument("--epsilon-final", type=float, default=0.02)
+    ap.add_argument("--replay", type=int, default=120000, help="replay buffer capacity (transitions)")
+    ap.add_argument("--grad-steps", type=int, default=8, help="gradient steps per update (on replay samples)")
     ap.add_argument("--minibatch", type=int, default=256)
+    ap.add_argument("--opponent-pool", default="", help="comma-separated bots mixed in for some episodes")
+    ap.add_argument("--opponent-pool-prob", type=float, default=0.5)
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--opponent", default="", help="comma-separated per-seat bot or 'self'")
     ap.add_argument("--eval-every", type=int, default=20)
     ap.add_argument("--eval-games", type=int, default=40)
     ap.add_argument("--eval-opponents", default="random,heuristic")
@@ -88,7 +126,7 @@ def main() -> None:
 
     import torch
     torch.manual_seed(args.seed)
-    np.random.seed(args.seed)
+    rng = np.random.default_rng(args.seed)
     torch.set_num_threads(max(1, min(4, (os.cpu_count() or 2) // 2)))
     device = pick_device(args.device)
 
@@ -103,6 +141,7 @@ def main() -> None:
             "boardChannels": pool.board_channels, "mode": "conv" if conv else "mlp", "conv": conv}
     model = build_model(meta, hidden=args.hidden, trunk=trunk, cand_hidden=args.cand_hidden, conv=conv).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+    replay = Replay(args.replay, pool.obs_base_dim, pool.cand_feats)
     print(f"game={args.game} seats={seats} mode={meta['mode']} params={param_count(model):,} device={device} workers={args.workers}", flush=True)
 
     tmp_dir = tempfile.mkdtemp(prefix="eedmc-")
@@ -114,37 +153,59 @@ def main() -> None:
         export_policy(ckpt, policy_path)
         pool.sync(policy_path)
 
+    def save(path: str) -> None:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        torch.save({"state_dict": model.state_dict(), "meta": meta}, path)
+
     sync()
-    fixed_bots = None
-    if args.opponent:
-        parts = args.opponent.split(",")
-        fixed_bots = [parts[i] if i < len(parts) and parts[i] else "self" for i in range(seats)]
+    pool_bots = [b for b in args.opponent_pool.split(",") if b]
     t0 = time.time()
-    eps = args.epsilon
+    best_score = -1.0
     for u in range(args.updates):
         frac = u / max(1, args.updates - 1)
         eps = args.epsilon + (args.epsilon_final - args.epsilon) * frac
-        batch = pool.rollout(count=args.batch_episodes, seed_base=args.seed * 1000003 + u * 10007 + 1,
-                             max_steps=args.max_steps, opponents=fixed_bots, epsilon=eps)
-        if batch.n == 0:
-            print(f"[{u:03d}] no samples"); continue
-        st = dmc_update(model, optimizer, batch, device, minibatch=args.minibatch)
-        msg = f"[{u:03d}] samples={batch.n} done={sum(1 for e in batch.episodes if e['done'])}/{args.batch_episodes} eps={eps:.2f} loss_q={st['loss_q']:.3f} ({time.time() - t0:.1f}s)"
+        if pool_bots:
+            # each episode: with prob pool_prob the non-"self" seats are bots from the pool (otherwise self-play)
+            parts = []
+            for e in range(args.batch_episodes):
+                opps = ["self"] * seats
+                if rng.random() < args.opponent_pool_prob:
+                    for s in range(seats):
+                        if rng.random() < 0.5:
+                            opps[s] = pool_bots[int(rng.integers(0, len(pool_bots)))]
+                    if all(o == "self" for o in opps):
+                        opps[int(rng.integers(0, seats))] = pool_bots[int(rng.integers(0, len(pool_bots)))]
+                parts.append(pool.rollout(count=1, seed_base=args.seed * 1000003 + u * 10007 + e * 7919 + 1,
+                                          max_steps=args.max_steps, opponents=opps, epsilon=eps))
+            from ppo import _concat_batches
+            batch = _concat_batches(parts, pool.obs_base_dim, pool.cand_feats)
+        else:
+            batch = pool.rollout(count=args.batch_episodes, seed_base=args.seed * 1000003 + u * 10007 + 1,
+                                 max_steps=args.max_steps, opponents=None, epsilon=eps)
+        replay.add_batch(batch)
+        if replay.n < args.minibatch:
+            continue
+        st = dmc_update(model, optimizer, replay, rng, device, steps=args.grad_steps, minibatch=args.minibatch)
+        msg = (f"[{u:03d}] samples={batch.n} buf={replay.n} done={sum(1 for e in batch.episodes if e['done'])}/{args.batch_episodes} "
+               f"eps={eps:.2f} loss_q={st['loss_q']:.3f} ({time.time() - t0:.1f}s)")
         if args.eval_every and (u + 1) % args.eval_every == 0:
             sync()
+            score = 0.0
             for opp in [o for o in args.eval_opponents.split(",") if o]:
                 ev = pool.eval(args.eval_games, opp, 90000 + u * 7919, args.max_steps)
+                score += ev["winRate"]
                 msg += f" | vs {opp}: {ev['winRate']:.2f} ({ev['wins']}W/{ev['draws']}D/{ev['losses']}L)"
-            if args.out:
-                os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-                torch.save({"state_dict": model.state_dict(), "meta": meta}, args.out)
+            score /= max(1, len([o for o in args.eval_opponents.split(",") if o]))
+            if args.out and score > best_score:
+                best_score = score; save(args.out)
+                msg += f" | best={best_score:.2f} saved"
         else:
             sync()
         print(msg, flush=True)
+    if args.out and not os.path.exists(args.out):
+        save(args.out)
     if args.out:
-        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-        torch.save({"state_dict": model.state_dict(), "meta": meta}, args.out)
-        print(f"saved {args.out}")
+        print(f"done; best eval score {best_score:.2f} -> {args.out}")
     pool.close()
 
 

@@ -24,6 +24,16 @@ Rules:
 
 ## [Unreleased]
 
+### Added — DMC trainer with replay buffer + opponent pool
+- `tools/train/dmc.py`: replay buffer (default 120k transitions), `--grad-steps` gradient steps per update
+  sampled from the buffer, `--opponent-pool`/`--opponent-pool-prob` mixed opponents, `--epsilon` linear
+  decay, best-checkpoint saving by eval score (`--eval-every`). Generic (mlp/conv, all games).
+- 斗地主 experiments (CPU, 4 workers, 400 updates planned): PPO v6 reached 0.97/0.87 (vs random/heuristic)
+  at update 39 then collapsed; DMC+replay reached only 0.12/0.07 by update 79 (loss ~0.8, still
+  underfitting). The 斗地主 pipeline is functional end-to-end (full legal moves + card counting + DMC/PPO
+  + `.policy` export + eval), but reaching DouZero-level strength needs per-position networks (landlord /
+  farmer) and much more compute (DouZero used 4 GPUs for days).
+
 ### Added — 斗地主 legal move generator (hints) + DMC trainer + exploration
 - `ai/hints.ts` 斗地主 `extraActions` now enumerates the full legal move set from the hand (singles, pairs,
   triples, triple+single/pair, straights, pair straights, airplanes with wings, four+2, bombs, rocket) and
