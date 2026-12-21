@@ -49,7 +49,7 @@ export interface EpisodeResult { done: boolean; steps: number; rewards: number[]
 /** Run one episode: seats with opponents[seat] === 'self' use the policy, others use the named built-in bot. */
 export function runEpisode(
   mod: GameModule, net: PolicyNet | null, seed: number, seats: number,
-  opponents: string[], maxSteps: number, greedy: boolean,
+  opponents: string[], maxSteps: number, greedy: boolean, epsilon = 0,
 ): EpisodeResult {
   const env = new GameEnv(mod, { seed, seats });
   const bots: (Bot | null)[] = [];
@@ -111,7 +111,8 @@ export function runEpisode(
       const board = conv ? boardData(view, cands) : null;
       const slots = conv ? slotsOf(cands) : null;
       const { logits, value } = net.forward(state, cf, board, slots);
-      const { index } = pickFromLogits(logits, { sample: !greedy, seed: (seed * 104729 + steps * 31 + seat + 1) >>> 0 });
+      let { index } = pickFromLogits(logits, { sample: !greedy, seed: (seed * 104729 + steps * 31 + seat + 1) >>> 0 });
+      if (epsilon > 0 && r() < epsilon) index = Math.floor(r() * K);
       let chosen = index;
       let res = env.step(seat, index);
       if (!res.ok) {
@@ -152,11 +153,11 @@ function boardData(view: GameView, cands: Candidate[]): Float32Array {
 
 interface RolloutBatch { ok: boolean; episodes: { done: boolean; steps: number; rewards: number[] }[]; samples: { n: number; states: string; cands: string; counts: number[]; actions: number[]; logps: number[]; values: number[]; returns: number[]; seats: number[]; boards?: string; slots?: number[] } }
 
-function runBatch(mod: GameModule, net: PolicyNet | null, count: number, seedBase: number, maxSteps: number, opponents: string[], seats: number, greedy: boolean): RolloutBatch {
+function runBatch(mod: GameModule, net: PolicyNet | null, count: number, seedBase: number, maxSteps: number, opponents: string[], seats: number, greedy: boolean, epsilon = 0): RolloutBatch {
   const all: RolloutSample[] = [];
   const episodes: { done: boolean; steps: number; rewards: number[] }[] = [];
   for (let i = 0; i < count; i++) {
-    const ep = runEpisode(mod, net, (seedBase + i * 7919) >>> 0, seats, opponents, maxSteps, greedy);
+    const ep = runEpisode(mod, net, (seedBase + i * 7919) >>> 0, seats, opponents, maxSteps, greedy, epsilon);
     episodes.push({ done: ep.done, steps: ep.steps, rewards: ep.rewards });
     for (const s of ep.samples) all.push(s);
   }
@@ -251,7 +252,7 @@ async function main(): Promise<void> {
         const maxSteps = Number(req.maxSteps ?? 800);
         const greedy = !!req.greedy;
         const opp = Array.isArray(req.opponents) ? (req.opponents as string[]) : [];
-        out(runBatch(mod, net, count, seedBase, maxSteps, opp, seats, greedy));
+        out(runBatch(mod, net, count, seedBase, maxSteps, opp, seats, greedy, Number(req.epsilon ?? 0)));
         return;
       }
       if (op === 'eval') {

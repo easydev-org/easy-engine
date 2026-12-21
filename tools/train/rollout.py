@@ -114,9 +114,9 @@ class Worker:
     def sync(self, path: str) -> dict[str, Any]:
         return self._call({"op": "sync", "path": path})
 
-    def rollout(self, count: int, seed_base: int, max_steps: int, opponents: list[str] | None, greedy: bool = False) -> Batch:
+    def rollout(self, count: int, seed_base: int, max_steps: int, opponents: list[str] | None, greedy: bool = False, epsilon: float = 0.0) -> Batch:
         req: dict[str, Any] = {"op": "rollout", "count": int(count), "seedBase": int(seed_base) & 0xFFFFFFFF,
-                               "maxSteps": int(max_steps), "seats": self.seats, "greedy": bool(greedy)}
+                               "maxSteps": int(max_steps), "seats": self.seats, "greedy": bool(greedy), "epsilon": float(epsilon)}
         if opponents:
             req["opponents"] = opponents
         return _decode(self._call(req), self.obs_base_dim, self.cand_feats, self.board_channels, self.board_size)
@@ -155,7 +155,7 @@ class RolloutPool:
         for w in self.workers:
             w.sync(path)
 
-    def rollout(self, count: int, seed_base: int, max_steps: int, opponents: list[str] | None = None, greedy: bool = False) -> Batch:
+    def rollout(self, count: int, seed_base: int, max_steps: int, opponents: list[str] | None = None, greedy: bool = False, epsilon: float = 0.0) -> Batch:
         nw = len(self.workers)
         counts = [count // nw + (1 if i < count % nw else 0) for i in range(nw)]
         results: list[Batch | None] = [None] * nw
@@ -164,7 +164,7 @@ class RolloutPool:
         def work(i: int) -> None:
             try:
                 if counts[i] > 0:
-                    results[i] = self.workers[i].rollout(counts[i], seed_base + i * 100003, max_steps, opponents, greedy)
+                    results[i] = self.workers[i].rollout(counts[i], seed_base + i * 100003, max_steps, opponents, greedy, epsilon)
             except BaseException as e:  # noqa: BLE001
                 errors.append(e)
 

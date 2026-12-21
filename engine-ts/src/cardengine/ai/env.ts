@@ -105,7 +105,7 @@ export class GameEnv {
     // implicit turn: no prompt DSL but this seat is the turn actor -> the generic "end turn" action
     if (!generic.length && !v.prompt?.yours && v.turn?.actor === seat) generic = [{ action: { type: 'end' }, key: actionKey({ type: 'end' }) }];
     const hints = hintsFor(this.mod.id);
-    if (hints.extraActions) return dedupe(hints.extraActions(v, generic));
+    if (hints.extraActions) return dedupe(hints.extraActions(v, generic, this.events));
     return generic;
   }
 

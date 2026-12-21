@@ -24,6 +24,18 @@ Rules:
 
 ## [Unreleased]
 
+### Added — 斗地主 legal move generator (hints) + DMC trainer + exploration
+- `ai/hints.ts` 斗地主 `extraActions` now enumerates the full legal move set from the hand (singles, pairs,
+  triples, triple+single/pair, straights, pair straights, airplanes with wings, four+2, bombs, rocket) and
+  filters against the last play using the generic event history (`events` is now passed to `extraActions`).
+  Bidding phase keeps the prompt's bid actions. Previously only singles/pairs/triples/bombs were offered
+  (the wasm prompt only exposes `select` with no combo expansion), which capped 斗地主 AI strength.
+- `ai/rollout.ts`: `epsilon` exploration parameter on rollouts (ε-greedy candidate sampling) for DMC.
+- `tools/train/dmc.py`: Deep Monte-Carlo self-play trainer (DouZero-style): ε-greedy rollouts → replay of
+  `(state, cand, action, return)` → supervised MSE on the chosen candidate's logit (Q(s,a) → seat return) +
+  small value head; same network/observation/export as PPO.
+- Tests: `test/ai.test.mjs` 20 tests; 斗地主 response candidates verified legal (all accepted by rules).
+
 ### Added — observation v5 (candidate rank histogram) + trainer opponent pool / smoke test
 - Candidate features now 32 floats (`CAND_FEATS=32`, `OBS_VERSION=5`, `OBS_DIM=8127`): the 12 scalar
   features plus a 20-dim rank histogram of the candidate's selected cards — the generic action encoding

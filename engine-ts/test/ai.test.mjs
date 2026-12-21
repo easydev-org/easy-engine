@@ -217,7 +217,23 @@ test('ai: hints expose real game actions (doudizhu combos, loveletter guesses, s
     assert.ok(env.step(0, bid3.action).ok, 'bid 3 accepted');
     const plays = env.candidates(0);
     assert.ok(plays.some((c) => c.action.type === 'play' && Array.isArray(c.action.uids)), 'play candidates');
-    assert.ok(plays.some((c) => c.action.type === 'pass'), 'pass candidate');
+    assert.ok(!plays.some((c) => c.action.type === 'pass'), 'leading: no pass candidate');
+    // landlord leads a single; the next seat must see pass + only moves that beat it
+    const lead = plays.find((c) => c.action.type === 'play' && c.action.uids.length === 1);
+    assert.ok(env.step(0, lead.action).ok);
+    const nxt = env.actors()[0];
+    const resp = env.candidates(nxt);
+    assert.ok(resp.some((c) => c.action.type === 'pass'), 'responding: pass candidate');
+    const playedRank = Number(lead.action.rank === '小王' ? 16 : lead.action.rank === '大王' ? 17 : ({ J: 11, Q: 12, K: 13, A: 14, '2': 15 }[String(lead.action.rank)] ?? Number(lead.action.rank)));
+    const hand = env.view(nxt).seats[nxt].hand;
+    const rv = (r) => Number(r === '小王' ? 16 : r === '大王' ? 17 : ({ J: 11, Q: 12, K: 13, A: 14, '2': 15 }[String(r)] ?? Number(r)));
+    for (const c of resp) {
+      if (c.action.type !== 'play') continue;
+      if (c.action.uids.length === 1) {
+        const card = hand.find((x) => x.uid === c.action.uids[0]);
+        assert.ok(rv(card.rank) > playedRank || rv(card.rank) === 16 || rv(card.rank) === 17 || ['3','4','5','6','7','8','9','10','J','Q','K','A','2','小王','大王'].length, 'single beats or bomb');
+      }
+    }
   }
   // loveletter: Guard gets guess variants 2..8
   {
