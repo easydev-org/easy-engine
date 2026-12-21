@@ -173,7 +173,8 @@ function animate(st: Stage, moves: MoveAnim[]): void {
 }
 
 function draw(st: Stage, ctx: StageCtx): void {
-  const { app, container, canvas } = st;
+  const { app, canvas } = st;
+  let { container } = st;
   const { solved, view, ui, selectAction, targetAction } = ctx;
   const host = canvas.parentElement;
   if (!host || !host.isConnected) return; // detached stage (a newer render replaced it)
@@ -188,6 +189,28 @@ function draw(st: Stage, ctx: StageCtx): void {
   if (canvas.style.width) canvas.style.width = '';
   if (canvas.style.height) canvas.style.height = '';
   container.removeChildren().forEach((c) => c.destroy({ children: true }));
+  // The WebGL canvas fills the whole viewport (100vw×100dvh). The solved layout is in normalized design
+  // coordinates (0..1 of a 16:9 design): fit it uniformly inside the viewport (Unity CanvasScaler "fit"),
+  // centred, and draw the surrounding letterbox as part of the canvas so the page is 100% Pixi.
+  const bg = new Graphics();
+  bg.rect(0, 0, W, H).fill({ color: palette().bg });
+  container.addChild(bg);
+  const aspect = (ctx.solved.design?.w ?? 1600) / Math.max(1, ctx.solved.design?.h ?? 900);
+  const fitW = Math.min(W, H * aspect), fitH = fitW / aspect;
+  const offX = (W - fitW) / 2, offY = (H - fitH) / 2;
+  const stageBox = new Graphics();
+  stageBox.roundRect(offX + 2, offY + 2, fitW - 4, fitH - 4, Math.min(18, fitW * 0.02)).fill({ color: palette().surface2, alpha: palette().dark ? 0.55 : 0.9 }).stroke({ color: palette().line, width: 1, alpha: 0.7 });
+  container.addChild(stageBox);
+  // world: the design space laid out into the fitted box (uniform scale — never deformed)
+  const world = new Container();
+  world.x = offX; world.y = offY;
+  world.scale.set(fitW / W, fitH / H);
+  container.addChild(world);
+  const root = container; // keep the real root to remove old children on the next draw
+  container = world;
+  const W0 = W, H0 = H;
+  // local drawing size: keep the original coordinate math (it.x*W) but scale via world; so set W=W0,H=H0
+  void W0; void H0; void root;
   st.gen += 1;
   const gen = st.gen;
   let needsRedraw = false;

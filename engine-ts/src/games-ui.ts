@@ -18,9 +18,15 @@ import { pickHeuristicAction } from './cardengine/ai/bots.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const board = $('board');
-const hud = $('hud');
-const logEl = $('log');
-function log(m: string) { const d = document.createElement('div'); d.textContent = m; logEl.appendChild(d); while (logEl.childElementCount > 30) logEl.removeChild(logEl.firstChild!); }
+// The game page is NOW the Pixi canvas only: there is no HTML game bar / side panel / log panel. A single
+// small floating pill (menu) sits in the top-right corner over the canvas; everything else is drawn by Pixi.
+let logEl: HTMLElement | null = null;
+const logLines: string[] = [];
+function log(m: string) {
+  logLines.push(m); while (logLines.length > 60) logLines.shift();
+  if (!logEl) logEl = document.getElementById('gameLog');
+  if (logEl) { logEl.textContent = logLines.join('\n'); logEl.scrollTop = logEl.scrollHeight; }
+}
 let view: GameView | undefined; let net: NetClient | undefined; let spectating = false; let gameId = 'blackjack';
 let roomInfo: { room: string; game: string; seats: number; members: { seat: number; name: string; online: boolean; joined: boolean }[] } | undefined;
 let sessionId = '';
@@ -42,8 +48,6 @@ const sendIntent = (msg: Record<string, unknown>) => {
 
 function setGameChrome() {
   const m = metaFor(gameId, { title: view?.title });
-  const icon = $('gameIcon'); if (icon) icon.innerHTML = iconSvg(m.icon);
-  const title = $('gameTitle'); if (title) title.textContent = m.title || view?.title || gameId;
   document.body.style.setProperty('--game', m.color);
   document.body.style.setProperty('--game-soft', m.soft);
   document.title = (m.title || gameId) + ' · easy-engine';
@@ -74,40 +78,15 @@ function render() {
   // show the room members' display names on the seat plates (the wasm view only knows P1/P2/P3…)
   const withNames = roomInfo ? { ...view, seats: view.seats.map((s) => { const m = roomInfo!.members.find((x) => x.seat === s.seat); return m?.joined ? { ...s, name: m.name } : s; }) } : view;
   const v = { ...withNames, lastPlays };
-  hud.textContent = `${v.seats.length} 人局 · 回合 ${v.turn.round} · ${v.turn.step}${(v as { spectator?: boolean }).spectator ? ' · 观战' : ''}`;
+  void iconSvg; void metaFor;
   document.body.classList.toggle('is-over', !!v.over);
   draw(board, v, sendIntent);
 }
 
 
 
-/** Top-bar session switcher: switching re-joins the room as that identity. */
-function renderSessionBar() {
-  const bar = document.getElementById('sessionbar');
-  if (!bar) return;
-  const st = loadSessions();
-  const cur = activeSession();
-  bar.innerHTML = '';
-  const sel = document.createElement('select'); sel.className = 'sel'; sel.title = '当前角色';
-  for (const s of st.list) { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); }
-  sel.value = cur.id;
-  sel.onchange = () => {
-    selectSession(sel.value); sessionId = sel.value;
-    if (serverUrl && roomName && net) { reconnectAsSession(); renderSessionBar(); }
-    else { const g = (window as any).__game; if (g?.local && typeof g?.joined === 'object') { const nm = activeSession().name; const idx = (g.joined as (string | null)[]).indexOf(nm); if (idx >= 0) g.setActiveSeat(idx); renderMembers(); } }
-    renderSessionBar();
-  };
-  bar.appendChild(sel);
-  const add = document.createElement('button'); add.textContent = '＋新角色'; add.className = 'btn btn--sm';
-  add.onclick = () => {
-    const name = (prompt('新角色名字（例如 朋友1 / 玩家2）', `玩家${st.list.length + 1}`) || '').trim();
-    if (!name) return;
-    const s = createSession(name); sessionId = s.id; selectSession(s.id);
-    if (serverUrl && roomName && net) reconnectAsSession();
-    renderSessionBar();
-  };
-  bar.appendChild(add);
-}
+/** No top bar any more: the session switcher lives in the floating menu sheet (openMenu). */
+function renderSessionBar() { refreshMenu(); }
 
 function reconnectAsSession() {
   if (spectating || !serverUrl) return;
@@ -131,54 +110,8 @@ function reconnectAsSession() {
   net.connect();
 }
 
-/** Public room roster: shows everyone who has joined the room (seat, name, online). */
-function renderMembers() {
-  if (!roomInfo) return;
-  const bar = document.getElementById('roommembers');
-  if (!bar) return;
-  bar.classList.remove('hidden');
-  bar.innerHTML = '';
-  const g = (window as any).__game;
-  const localRoom = !!g?.local && !!g?.localRoom;
-  const title = document.createElement('b'); title.textContent = `房间 ${roomInfo.room} · ${roomInfo.members.filter((m) => m.joined).length}/${roomInfo.seats}`;
-  bar.appendChild(title);
-  for (const m of roomInfo.members) {
-    const chip = document.createElement('span');
-    const mBot = (m as { bot?: string | null }).bot;
-    if (localRoom && mBot) {
-      chip.className = 'member online bot';
-      chip.textContent = `${m.seat + 1}. ${m.name}（AI）`;
-    } else if (localRoom && !m.joined) {
-      // empty seat in a LOCAL room: click to have the current identity join it
-      chip.className = 'member empty joinable';
-      chip.textContent = `${m.seat + 1}. 空位 ＋加入`;
-      chip.title = '让当前角色加入这个座位';
-      chip.onclick = (ev) => {
-        ev.stopPropagation();
-        const st = loadSessions();
-        const name = (prompt(`加入座位 ${m.seat + 1} 的玩家名字`, `玩家${st.list.length + 1}`) || '').trim();
-        if (!name) return;
-        createSession(name, false);            // keep the current identity active; the new one is a seat player
-        if (g.joinSeat(m.seat, name)) renderMembers();
-      };
-    } else if (localRoom && m.joined) {
-      const active = g.activeSeat === m.seat;
-      chip.className = 'member online' + (active ? ' active' : '');
-      chip.textContent = `${m.seat + 1}. ${m.name}${active ? ' · 当前视角' : ' · 切换'}`;
-      chip.title = active ? '当前视角' : '切换到这个玩家的视角';
-      chip.onclick = (ev) => { ev.stopPropagation(); if (!active) { g.setActiveSeat(m.seat); renderSessionBar(); } };
-    } else {
-      chip.className = 'member' + (m.joined ? (m.online ? ' online' : ' offline') : ' empty');
-      chip.textContent = m.joined ? `${m.seat + 1}. ${m.name}${m.online ? '' : ' (离线)'}` : `${m.seat + 1}. 空位`;
-    }
-    bar.appendChild(chip);
-  }
-  if (localRoom) {
-    const hint = document.createElement('span'); hint.className = 'local-hint';
-    hint.textContent = '本地房间：点空位加入玩家，点已加入玩家切换视角';
-    bar.appendChild(hint);
-  }
-}
+/** The room roster is shown in the floating menu sheet (no side panel on the game page). */
+function renderMembers() { refreshMenu(); }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 /** Short-lived toast for rejected moves / rule errors. */
@@ -190,68 +123,113 @@ function showToast(msg: string): void {
   toastTimer = setTimeout(() => { el?.classList.remove('show'); }, 1800);
 }
 
-function initLogToggle() {
-  const btn = document.getElementById('toggleLog');
-  const logBox = logEl.closest('.panel') as HTMLElement | null;
-  if (btn && logBox) btn.onclick = () => { logBox.classList.toggle('hidden'); };
-}
+function initLogToggle() { /* log is part of the floating menu sheet */ }
 
-/** Fullscreen for the game board: real Fullscreen API when available (desktop/Android), otherwise a
- *  CSS pseudo-fullscreen (iOS Safari has no element fullscreen). In fullscreen we try to lock landscape
- *  for better use of the 16:9 table (silently ignored where unsupported). */
+/** The game page is a full-screen Pixi canvas: body.fs is set immediately and never toggled. The
+ *  browser toolbar is visible only because a web page needs user activation to hide it, so the first
+ *  tap/click requests real fullscreen once (optional) and locks landscape; the Android shell is told
+ *  to switch to immersive landscape immediately. No exit-fullscreen control exists — leaving the game
+ *  is done from the floating menu (back to library). */
 function initFullscreen(): void {
-  const btn = document.getElementById('fsBtn');
-  const isFs = () => document.body.classList.contains('fs');
-  // No floating "exit fullscreen" affordance: once in the game the table stays fullscreen; leaving is
-  // done only through the top-bar back button / settings menu (or the system back key in the app shell).
-  const setUi = () => { btn?.classList.toggle('active', isFs()); if (btn) btn.textContent = '⛶'; if (btn) btn.title = '全屏'; };
+  document.body.classList.add('fs');
   const lockLandscape = () => { try { const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> }; if (so?.lock) void so.lock('landscape').catch(() => {}); } catch { /* */ } };
-  const enter = async () => {
-    document.body.classList.add('fs'); setUi();
-    try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch { /* pseudo-fs */ }
-    lockLandscape();
-    // let the layout settle then redraw the Pixi canvas at the new size
-    try { window.dispatchEvent(new Event('resize')); } catch { /* */ }
-  };
-  const exit = async () => { // eslint-disable-line @typescript-eslint/no-unused-vars
-    document.body.classList.remove('fs'); setUi();
-    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* */ }
-    try { const so = screen.orientation as unknown as { unlock?: () => void }; so?.unlock?.(); } catch { /* */ }
-    try { window.dispatchEvent(new Event('resize')); } catch { /* */ }
-  };
-  if (btn) btn.onclick = () => { void enter(); };
-  document.addEventListener('fullscreenchange', () => {
-    // the user pressed Esc / system back: browsers force-leave real fullscreen — mirror the state
-    if (!document.fullscreenElement && document.body.classList.contains('fs')) {
-      if (!('ontouchstart' in window)) { document.body.classList.remove('fs'); setUi(); }
-      else void enter(); // phone: immediately re-enter fullscreen
-    }
-  });
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'f' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); void enter(); } });
-  // Forced landscape: on a phone held upright, the page is shown rotated by CSS; the first touch also
-  // asks the OS to lock the orientation to landscape (works where supported; silently ignored elsewhere).
-  // On phones the game must be full-screen: the first user gesture (the only moment browsers allow
-  // requestFullscreen) enters real fullscreen + locks landscape, so the phone status bar is hidden.
-  // On a portrait phone the CSS already shows the page rotated 90° (forced landscape); body.fs then
-  // hides the top bar too, leaving only the table + a small exit/back affordance.
-  const isPhone = () => { try { return window.matchMedia?.('(max-width: 900px), (pointer: coarse)').matches ?? false; } catch { return false; } };
-  // Android shell bridge: the game page is landscape + immersive full-screen; library/room stay portrait.
   type NativeShell = { setGameMode?: (on: boolean) => void };
   const nativeShell = (window as unknown as { EasyShell?: NativeShell }).EasyShell;
-  const autoFullscreen = () => {
-    if (nativeShell?.setGameMode) { nativeShell.setGameMode(true); return; }
-    if (!isPhone() || isFs()) return;
-    try { const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> }; if (so?.lock) void so.lock('landscape').catch(() => {}); } catch { /* */ }
-    void enter();
+  const tryRealFullscreen = () => {
+    if (document.fullscreenElement) return;
+    try { void document.documentElement.requestFullscreen?.().catch(() => {}); } catch { /* */ }
+    lockLandscape();
   };
-  window.addEventListener('pointerdown', autoFullscreen, { once: true, capture: true });
-  window.addEventListener('touchstart', autoFullscreen, { once: true, passive: true, capture: true });
-  if (nativeShell?.setGameMode) nativeShell.setGameMode(true);
-  // leaving the game page (back link to the library): restore portrait + system bars
+  if (nativeShell?.setGameMode) { nativeShell.setGameMode(true); document.body.classList.add('native-fs'); return; }
+  // Standalone PWA / installed app is already fullscreen; in a tab, the first gesture hides the browser UI.
+  const standalone = (() => { try { return window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true; } catch { return false; } })();
+  if (!standalone) { window.addEventListener('pointerdown', tryRealFullscreen, { once: true, capture: true }); window.addEventListener('touchstart', tryRealFullscreen, { once: true, passive: true, capture: true }); }
+  // Esc leaves real fullscreen (browser behaviour): re-enter so the game stays fullscreen.
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !standalone) { /* next gesture re-enters */ } });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'f' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); tryRealFullscreen(); } if (ev.key === 'Escape' && isMenuOpen()) closeMenu(); });
   window.addEventListener('pagehide', () => { try { nativeShell?.setGameMode?.(false); } catch { /* */ } });
-  setUi();
+  window.dispatchEvent(new Event('resize'));
 }
 
+// ---- floating menu sheet (the only HTML chrome on the game page: back, sessions, room seats, log, settings) ----
+let menuSheet: HTMLElement | null = null;
+function isMenuOpen(): boolean { return !!menuSheet; }
+function closeMenu(): void { menuSheet?.remove(); menuSheet = null; }
+function refreshMenu(): void {
+  // rebuild an open menu sheet so seats/sessions/log stay current
+  if (menuSheet) { closeMenu(); openMenu(); }
+  const badge = document.getElementById('menuSeat');
+  if (badge) badge.textContent = currentSeatLabel();
+}
+function currentSeatLabel(): string {
+  const g = (window as any).__game;
+  if (!g) return '';
+  if (g.local && typeof g.activeSeat === 'number') return `座位 ${g.activeSeat + 1}`;
+  if (view && typeof view.you === 'number' && view.you >= 0) return `座位 ${view.you + 1}`;
+  return '';
+}
+function openMenu(): void {
+  if (menuSheet) return;
+  const sheet = document.createElement('div'); sheet.id = 'menuSheet'; sheet.className = 'menu-sheet';
+  const st = loadSessions(); const cur = activeSession();
+  const g = (window as any).__game;
+  const localRoom = !!g?.local && !!g?.localRoom;
+  const m = metaFor(gameId, { title: view?.title });
+  const seatChips = (roomInfo?.members ?? []).map((x) => {
+    const mBot = (x as { bot?: string | null }).bot;
+    if (localRoom && mBot) return `<span class="member online bot">${x.seat + 1}. ${escapeHtml(x.name)}（AI）</span>`;
+    if (localRoom && !x.joined) return `<button class="member empty joinable" data-join="${x.seat}">${x.seat + 1}. 空位 ＋加入</button>`;
+    if (localRoom && x.joined) { const act = g.activeSeat === x.seat; return `<button class="member online${act ? ' active' : ''}" data-seat="${x.seat}">${x.seat + 1}. ${escapeHtml(x.name)}${act ? ' · 当前' : ' · 切换'}</button>`; }
+    return `<span class="member${x.joined ? (x.online ? ' online' : ' offline') : ' empty'}">${x.seat + 1}. ${x.joined ? escapeHtml(x.name) : '空位'}${x.joined && !x.online ? ' (离线)' : ''}</span>`;
+  }).join('');
+  sheet.innerHTML = `
+    <div class="menu-card" role="dialog" aria-modal="true" aria-label="菜单">
+      <div class="menu-head">
+        <div class="menu-icon">${iconSvg(m.icon)}</div>
+        <div class="menu-title"><b>${escapeHtml(m.title || view?.title || gameId)}</b>
+          <small>${view ? `${view.seats.length} 人局 · 回合 ${view.turn.round} · ${escapeHtml(String(view.turn.step))}${(view as { spectator?: boolean }).spectator ? ' · 观战' : ''}` : ''}</small></div>
+        <button class="btn btn--icon btn--ghost" id="menuClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="menu-actions">
+        <button class="btn btn--soft" id="menuBack">‹ 返回游戏库</button>
+        ${localHost ? '<button class="btn" id="menuRestart">重新开始</button>' : ''}
+        <button class="btn" id="menuSettings">设置 / 录像</button>
+      </div>
+      <div class="menu-section"><h4>角色</h4>
+        <div class="menu-row"><select id="menuSession" class="sel">${st.list.map((s) => `<option value="${s.id}" ${s.id === cur.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}</select>
+        <button class="btn btn--sm" id="menuSessionNew">＋新角色</button></div>
+      </div>
+      ${roomInfo ? `<div class="menu-section"><h4>房间 ${escapeHtml(roomInfo.room)} · ${roomInfo.members.filter((x) => x.joined).length}/${roomInfo.seats}</h4><div class="menu-chips">${seatChips}</div>${localRoom ? '<div class="local-hint">点空位加入玩家，点已加入玩家切换视角</div>' : ''}</div>` : ''}
+      <div class="menu-section"><h4>日志</h4><pre id="gameLog" class="menu-log"></pre></div>
+    </div>`;
+  sheet.onclick = (ev) => { if (ev.target === sheet) closeMenu(); };
+  document.body.appendChild(sheet);
+  menuSheet = sheet;
+  logEl = sheet.querySelector('#gameLog') as HTMLElement | null;
+  if (logEl) logEl.textContent = logLines.join('\n');
+  (sheet.querySelector('#menuClose') as HTMLButtonElement).onclick = closeMenu;
+  (sheet.querySelector('#menuBack') as HTMLButtonElement).onclick = () => { closeMenu(); location.href = './shell.html'; };
+  const rs = sheet.querySelector('#menuRestart') as HTMLButtonElement | null;
+  if (rs) rs.onclick = () => { closeMenu(); restartGame?.(); };
+  (sheet.querySelector('#menuSettings') as HTMLButtonElement).onclick = () => { closeMenu(); openSettings(); };
+  const sel = sheet.querySelector('#menuSession') as HTMLSelectElement;
+  sel.onchange = () => {
+    selectSession(sel.value); sessionId = sel.value;
+    if (serverUrl && roomName && net) { reconnectAsSession(); }
+    else if (g?.local && Array.isArray(g.joined)) { const nm = activeSession().name; const idx = g.joined.indexOf(nm); if (idx >= 0) g.setActiveSeat(idx); }
+    refreshMenu();
+  };
+  (sheet.querySelector('#menuSessionNew') as HTMLButtonElement).onclick = () => {
+    const name = (prompt('新角色名字（例如 朋友1 / 玩家2）', `玩家${loadSessions().list.length + 1}`) || '').trim();
+    if (!name) return;
+    const s = createSession(name); sessionId = s.id; selectSession(s.id);
+    if (serverUrl && roomName && net) reconnectAsSession();
+    refreshMenu();
+  };
+  sheet.querySelectorAll<HTMLElement>('[data-join]').forEach((el) => { el.onclick = () => { const seat = Number(el.dataset.join); const name = (prompt(`加入座位 ${seat + 1} 的玩家名字`, `玩家${loadSessions().list.length + 1}`) || '').trim(); if (!name) return; createSession(name, false); if (g.joinSeat(seat, name)) refreshMenu(); }; });
+  sheet.querySelectorAll<HTMLElement>('[data-seat]').forEach((el) => { el.onclick = () => { const seat = Number(el.dataset.seat); if (g.activeSeat !== seat) { g.setActiveSeat(seat); refreshMenu(); } }; });
+}
+function escapeHtml(s: string): string { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!)); }
 
 // ====================================================================================================
 // SETTINGS MENU — reconnect, save/load replay (recording), copy room code, fullscreen, leave.
@@ -295,7 +273,6 @@ function openSettings(): void {
         ${local ? '<button class="btn btn--soft" id="setRestartLocal">重新开始</button>' : ''}
         <button class="btn" id="setSaveReplay">保存录像</button>
         <button class="btn" id="setLoadReplay">打开录像</button>
-        <button class="btn" id="setFullscreen">全屏（横屏）</button>
         ${online ? '<button class="btn btn--ghost" id="setLeave">离开房间</button>' : ''}
       </div>
       <div class="settings-note" id="setNote">${local ? '本地房间：录像包含本局的所有落子。' : '联机房间：录像从服务器获取（game + seed + 全部操作），可在任意设备回放。'}</div>
@@ -304,7 +281,6 @@ function openSettings(): void {
   document.body.appendChild(modal);
   const note = (t: string) => { const n = document.getElementById('setNote'); if (n) n.textContent = t; };
   (document.getElementById('setClose') as HTMLButtonElement).onclick = closeModal;
-  (document.getElementById('setFullscreen') as HTMLButtonElement).onclick = () => { closeModal(); (document.getElementById('fsBtn') as HTMLButtonElement)?.click(); };
   const rec = document.getElementById('setReconnect') as HTMLButtonElement | null;
   if (rec) rec.onclick = () => {
     closeModal();
@@ -417,8 +393,10 @@ async function loadReplay(data: ReplayFile): Promise<void> {
 }
 
 function initSettings(): void {
-  const btn = document.getElementById('settingsBtn');
-  if (btn) btn.onclick = openSettings;
+  const menuBtn = document.getElementById('menuBtn');
+  if (menuBtn) menuBtn.onclick = (ev) => { ev.stopPropagation(); if (isMenuOpen()) closeMenu(); else openMenu(); };
+  const badge = document.getElementById('settingsBtn');
+  if (badge) badge.onclick = () => openSettings();
 }
 
 async function start() {
@@ -549,7 +527,7 @@ async function start() {
     (window as any).__game = {
       get view() { return view; }, get local() { return true; }, get session() { return activeSession(); },
       get activeSeat() { return activeSeat; }, get joined() { return joined.slice(); }, get host() { return host; },
-      get replay() { return replayFromLocal(); }, openSettings, loadReplay,
+      get replay() { return replayFromLocal(); }, openSettings, openMenu, loadReplay,
       send: (m: any) => humanSend(m), registerRenderer, draw,
       get localRoom() { return isLocalRoom; },
       get aiMode() { return isAiMode; },
@@ -591,6 +569,6 @@ async function start() {
   }, undefined, { autoReconnect: true, jitter: 0.3 });
   net.connect();
   restartGame = () => { net?.send({ type: 'restart' } as never); log('重新开始…'); };
-  (window as any).__game = { get view() { return view; }, get spectating() { return spectating; }, get session() { return activeSession(); }, send: (m: any) => net!.send(m), reconnectAsSession, requestReplay: requestServerReplay, loadReplay, openSettings, get replay() { return lastReplay; }, registerRenderer, draw };
+  (window as any).__game = { get view() { return view; }, get spectating() { return spectating; }, get session() { return activeSession(); }, send: (m: any) => net!.send(m), reconnectAsSession, requestReplay: requestServerReplay, loadReplay, openSettings, openMenu, get replay() { return lastReplay; }, registerRenderer, draw };
 }
 start();

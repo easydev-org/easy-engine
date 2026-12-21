@@ -34,11 +34,9 @@ function stateOf(root: HTMLElement): UiState {
         const cur = uiState.get(root);
         if (!cur || !cur.lastView || !cur.lastSend) return;
         const stEl = root.querySelector('.table-stage') as HTMLElement | null;
-        if (!stEl) return;
-        const sw = stEl.clientWidth, sh = stEl.clientHeight;
-        if (sw < 8 || sh < 8) return;
-        const a = sw / sh;
-        if (cur.aspect && Math.abs(a - cur.aspect) / cur.aspect > 0.03) renderGeneric(root, cur.lastView, cur.lastSend);
+        if (!stEl || document.documentElement.clientWidth < 8 || document.documentElement.clientHeight < 8) return;
+        // the canvas fills the viewport; on any size change re-fit the design box (Pixi + hit layer)
+        renderGeneric(root, cur.lastView, cur.lastSend);
       });
     }
   }
@@ -70,9 +68,14 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
   // Attach the stage BEFORE solving/drawing: its CSS box determines the ACTUAL aspect ratio (phones use
   // a full-height stage, not 16:9), and cards are solved against that aspect so they are never stretched.
   root.appendChild(stage);
-  // Uniform scale (Unity CanvasScaler style): the stage always has the design aspect ratio, so the
-  // solved layout uses the design aspect and Pixi maps normalized coords to the stage box 1:1 in x/y.
+  // The canvas fills the viewport; the design box is fitted (uniform scale, centred) inside it. The
+  // transparent hit layer lives in an exactly matching fit-box so clicks line up with the drawing.
   const aspect = D.w / D.h;
+  const vw = Math.max(1, window.innerWidth || root.clientWidth || D.w); const vh = Math.max(1, window.innerHeight || root.clientHeight || D.h);
+  let fitW = Math.min(vw, vh * aspect), fitH = fitW / aspect;
+  const box = document.createElement('div'); box.className = 'fit-box';
+  box.style.cssText = `position:absolute;left:${(vw - fitW) / 2}px;top:${(vh - fitH) / 2}px;width:${fitW}px;height:${fitH}px;`;
+  stage.appendChild(box);
   st.aspect = aspect; st.lastView = view; st.lastSend = send;
   const solved = solveTable(view, layout, aspect);
   // debug stats for tests (how many items the Pixi layer drew)
@@ -210,7 +213,7 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
         el.addEventListener('pointercancel', cancel);
       });
     }
-    stage.appendChild(el);
+    box.appendChild(el);
   }
 
   // ---- Hearthstone-style interaction: hover a card -> action buttons appear; pick an action ->
@@ -223,13 +226,13 @@ export function renderGeneric(root: HTMLElement, view: GameView, send: (msg: Rec
   arrowLine.setAttribute('stroke', '#e5484d'); arrowLine.setAttribute('stroke-width', '1.2'); arrowLine.setAttribute('stroke-dasharray', '3 2'); arrowLine.setAttribute('vector-effect', 'non-scaling-stroke');
   const arrowHead = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); arrowHead.setAttribute('r', '0'); arrowHead.setAttribute('fill', '#e5484d');
   arrowSvg.appendChild(arrowLine); arrowSvg.appendChild(arrowHead);
-  stage.appendChild(arrowSvg);
+  box.appendChild(arrowSvg);
 
   const activeA = st.activeAction ? actions.find((a) => a.type === st.activeAction) as ActionView | undefined : undefined;
   const pickingSlot = targetAction?.target?.kind === 'slot' || activeA?.target?.kind === 'slot';
   if (pickingSlot) stage.classList.add('is-picking');
   root.classList.toggle('is-picking', pickingSlot);
-  const stageRect = () => stage.getBoundingClientRect();
+  const stageRect = () => box.getBoundingClientRect();
   const toStagePct = (clientX: number, clientY: number) => { const r = stageRect(); return { x: ((clientX - r.left) / r.width) * 100, y: ((clientY - r.top) / r.height) * 100 }; };
 
   const showArrow = (fromX: number, fromY: number, toX: number, toY: number) => {
