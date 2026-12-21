@@ -27,6 +27,9 @@ android {
 android {
     signingConfigs {
         create("release") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
             storeFile = file("../keystore/easy-engine.jks")
             storePassword = System.getenv("EASY_KEYSTORE_PASS") ?: "easyengine123"
             keyAlias = "easyengine"
