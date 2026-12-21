@@ -186,7 +186,7 @@ export function solveTable(view: GameView, layout: TableLayout, hostAspect?: num
     const shape = style?.shape ?? 'card';
     // LOCAL coordinates (0..1 inside the region), later scaled by the region's absolute rect.
     // local item size defaults: 1/n wide row, full height.
-    const defW = Math.min(1 / n, style?.w ?? 0.16);
+    const defW = style?.w !== undefined ? style.w : Math.min(1 / n, 0.16);
     const defH = style?.h ?? 0.82;
     const gap = lay?.gap ?? 0;
     for (let i = 0; i < n; i++) {
@@ -242,13 +242,15 @@ export function solveTable(view: GameView, layout: TableLayout, hostAspect?: num
         const ang = -Math.PI / 2 + (i / n) * Math.PI * 2;
         lx = 0.5 + Math.cos(ang) * 0.38 - lw / 2; ly = 0.5 + Math.sin(ang) * 0.38 - lh / 2;
       } else { // row
+        // Row (used for hands, piles and last plays): every card keeps its own size; when the row
+        // overflows the region the cards OVERLAP horizontally (never shrink / never fan).
         lw = defW; lh = defH;
-        const total = Math.min(1, n * lw + Math.max(0, n - 1) * gap * lw);
-        if (n > 1 && n * lw + Math.max(0, n - 1) * gap * lw > 1) {
-          // more cards than fit side by side: keep the card SIZE and overlap them (real card-game row)
+        const need = n * lw + Math.max(0, n - 1) * gap * lw;
+        if (n > 1 && need > 1) {
           const step = (1 - lw) / (n - 1);
           lx = i * step; ly = (1 - lh) / 2;
         } else {
+          const total = n * lw + Math.max(0, n - 1) * gap * lw;
           lx = (1 - total) / 2 + i * (lw + gap * lw); ly = (1 - lh) / 2;
         }
       }
@@ -543,56 +545,60 @@ function otherSeatRects(n: number, i: number, side: 'other' | 'self'): { plate: 
   if (n <= 1) return undefined;
   // 2 players: opponent at the top centre
   if (n === 2) {
-    if (side === 'other') return { plate: { x: 0.36, y: 0.025, w: 0.28, h: 0.085 }, play: { x: 0.20, y: 0.125, w: 0.44, h: 0.19 }, backs: { x: 0.70, y: 0.125, w: 0.24, h: 0.19 } };
+    if (side === 'other') return { plate: { x: 0.34, y: 0.025, w: 0.32, h: 0.085 }, play: { x: 0.20, y: 0.56, w: 0.42, h: 0.18 }, backs: { x: 0.68, y: 0.115, w: 0.24, h: 0.19 } };
     return undefined;
   }
   // 3 players: next player on the right, the other on the left
   if (n === 3) {
     const right = i === 0;
-    if (right) return { plate: { x: 0.80, y: 0.34, w: 0.185, h: 0.085 }, play: { x: 0.79, y: 0.455, w: 0.20, h: 0.20 } };
-    return { plate: { x: 0.015, y: 0.34, w: 0.185, h: 0.085 }, play: { x: 0.015, y: 0.455, w: 0.20, h: 0.20 } };
+    if (right) return { plate: { x: 0.80, y: 0.33, w: 0.185, h: 0.085 }, play: { x: 0.79, y: 0.43, w: 0.20, h: 0.22 } };
+    return { plate: { x: 0.015, y: 0.33, w: 0.185, h: 0.085 }, play: { x: 0.015, y: 0.43, w: 0.20, h: 0.22 } };
   }
   // 4 players: right, top, left; 5+: stack two per side + top
-  if (i === 0) return { plate: { x: 0.80, y: 0.30, w: 0.185, h: 0.085 }, play: { x: 0.79, y: 0.41, w: 0.20, h: 0.18 } };
-  if (i === 1) return { plate: { x: 0.50, y: 0.03, w: 0.24, h: 0.085 }, play: { x: 0.46, y: 0.135, w: 0.30, h: 0.15 } };
-  if (i === 2) return { plate: { x: 0.015, y: 0.30, w: 0.185, h: 0.085 }, play: { x: 0.015, y: 0.41, w: 0.20, h: 0.18 } };
+  if (i === 0) return { plate: { x: 0.80, y: 0.30, w: 0.185, h: 0.085 }, play: { x: 0.79, y: 0.40, w: 0.20, h: 0.20 } };
+  if (i === 1) return { plate: { x: 0.38, y: 0.025, w: 0.24, h: 0.085 }, play: { x: 0.36, y: 0.55, w: 0.28, h: 0.18 } };
+  if (i === 2) return { plate: { x: 0.015, y: 0.30, w: 0.185, h: 0.085 }, play: { x: 0.015, y: 0.40, w: 0.20, h: 0.20 } };
   return { plate: { x: 0.02 + ((i - 3) % 2) * 0.80, y: 0.10, w: 0.16, h: 0.07 }, play: { x: 0.02 + ((i - 3) % 2) * 0.80, y: 0.185, w: 0.17, h: 0.14 } };
 }
 
 export function unifiedCardLayout(gameId: string, seats = 2, you = 0): TableLayout {
   const base = GAME_TABLE_LAYOUTS[gameId];
   const children: Region[] = [];
-  // keep the game's centre/zone regions (table / pile / community / board zones), dropping old seat/hand regions
+  // keep the game's own centre / zone regions (table, bottom cards, pile, community, board, equipment…)
   const keepIds = new Set(['table', 'bottom', 'pile', 'dealer', 'community', 'my-board', 'enemy-board', 'shop', 'board']);
+  const skipIds = new Set(['my-hand', 'others', 'my-hole', 'my-equip', 'enemy-hand', 'my-hero', 'enemy-hero', 'my-deck', 'seat-self', 'hand-self']);
   if (base) {
     for (const c of base.root.children ?? []) {
       const id = String(c.id ?? '');
-      if (keepIds.has(id) || /^zone-|^my-|^enemy-|^board-/.test(id)) {
-        if (id === 'my-hand' || id === 'others' || id === 'my-hole' || id === 'my-equip' || id === 'enemy-hand' || id === 'my-hero' || id === 'enemy-hero' || id === 'my-deck') continue;
-        children.push(c);
-      }
+      if (skipIds.has(id)) continue;
+      if (keepIds.has(id) || /^zone-|^my-|^enemy-|^board-/.test(id)) children.push(c);
     }
   }
-  if (!children.some((c) => c.id === 'table') && !base) children.push({ id: 'table', rect: { x: 0.30, y: 0.22, w: 0.40, h: 0.30 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.12 }, item: { shape: 'card' } });
-  // other seats: avatar plate + last play (+ hand backs in 2-player games)
+  if (!children.some((c) => c.id === 'table') && !base) {
+    children.push({ id: 'table', rect: { x: 0.34, y: 0.17, w: 0.32, h: 0.30 }, z: 2, source: { kind: 'table' }, layout: { type: 'row', gap: 0.10 }, item: { shape: 'card', w: 0.32, h: 0.92 } });
+  }
+  // ---- opponents: avatar seat card + their last play (what they played / 不出) + hand backs in 2p ----
   const others: number[] = [];
   for (let k = 1; k < seats; k++) others.push((you + k) % seats);
   others.forEach((seat, i) => {
     const r = otherSeatRects(seats, i, 'other');
     if (!r) return;
     children.push({ id: `seat-${seat}`, rect: r.plate, z: 4, source: { kind: 'seatInfo', seat }, item: { shape: 'plate' } });
-    children.push({ id: `play-${seat}`, rect: r.play, z: 3.5, source: { kind: 'lastPlay', seat }, layout: { type: 'row', gap: 0.06 }, item: { shape: 'card', w: 0.5, h: 0.92 } });
-    if (seats === 2 && r.backs) children.push({ id: `backs-${seat}`, rect: r.backs, z: 3, source: { kind: 'seat', seat, zone: 'hand' }, layout: { type: 'row', gap: 0.08 }, item: { shape: 'card', faceDown: true, w: 0.24, h: 0.92 } });
+    // last play: horizontal overlapping row of the cards they just played (or a 不出 note chip)
+    children.push({ id: `play-${seat}`, rect: r.play, z: 3.5, source: { kind: 'lastPlay', seat }, layout: { type: 'row', gap: 0.05 }, item: { shape: 'card', w: 0.26, h: 0.92 } });
+    if (seats === 2 && r.backs) children.push({ id: `backs-${seat}`, rect: r.backs, z: 3, source: { kind: 'seat', seat, zone: 'hand' }, layout: { type: 'row', gap: 0.06 }, item: { shape: 'card', faceDown: true, w: 0.30, h: 0.92 } });
   });
-  // my hand at the bottom (fan for hand games, row for small hands like blackjack/holdem)
-  const rowHand = gameId === 'blackjack' || gameId === 'holdem' || gameId === 'loveletter';
+  // ---- my hand: 三国杀-style horizontal row at the bottom; cards keep their size and overlap ----
+  const handH = 0.25;
   children.push({
-    id: 'my-hand', rect: { x: 0.06, y: 0.70, w: 0.88, h: 0.27 }, z: 5, source: { kind: 'seat', seat: 'self', zone: 'hand' },
-    layout: rowHand ? { type: 'row', gap: 0.10 } : { type: 'fan', arc: 9 },
-    item: rowHand ? { shape: 'card', w: 0.17, h: 0.82 } : { shape: 'card', w: 0.075, h: 0.82 },
+    id: 'my-hand', rect: { x: 0.04, y: 1 - handH - 0.02, w: 0.92, h: handH }, z: 5,
+    source: { kind: 'seat', seat: 'self', zone: 'hand' },
+    layout: { type: 'row', gap: 0.12 },
+    // w is relative to the region width; h=0.94 → card height 0.94*handH*900px; aspect-fit keeps 0.70
+    item: { shape: 'card', w: 0.22, h: 0.94 },
   });
-  // my avatar (you) at the top-left corner, clear of the hand
-  children.push({ id: 'seat-self', rect: { x: 0.02, y: 0.025, w: 0.19, h: 0.09 }, z: 4.5, source: { kind: 'seatInfo', seat: you }, item: { shape: 'plate' } });
+  // my avatar compact plate top-left
+  children.push({ id: 'seat-self', rect: { x: 0.015, y: 0.02, w: 0.185, h: 0.085 }, z: 4.5, source: { kind: 'seatInfo', seat: you }, item: { shape: 'plate' } });
   return { design: base?.design ?? { w: 1600, h: 900 }, root: { id: 'root', rect: { x: 0, y: 0, w: 1, h: 1 }, children } };
 }
 
