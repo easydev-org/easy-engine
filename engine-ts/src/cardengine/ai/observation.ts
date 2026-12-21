@@ -279,7 +279,7 @@ export function observe(view: GameView, candidates?: Candidate[], events?: Actio
 }
 
 /** Candidate list for a view (same expansion as GameEnv.candidates) — used by the worker. */
-export function candidatesForView(view: GameView, gameId: string): Candidate[] {
+export function candidatesForView(view: GameView, gameId: string, events?: ActionEvent[]): Candidate[] {
   if (view.over) return [];
   const list: Candidate[] = [];
   if (view.prompt?.yours) {
@@ -288,7 +288,7 @@ export function candidatesForView(view: GameView, gameId: string): Candidate[] {
   let generic = dedupe(list);
   if (!generic.length && !view.prompt?.yours && view.turn?.actor === view.you) generic = [{ action: { type: 'end' }, key: actionKey({ type: 'end' }) }];
   const hints = hintsFor(gameId);
-  if (hints.extraActions) return dedupe(hints.extraActions(view, generic));
+  if (hints.extraActions) return dedupe(hints.extraActions(view, generic, events));
   return generic;
 }
 

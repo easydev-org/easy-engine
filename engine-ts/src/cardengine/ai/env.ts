@@ -9,7 +9,8 @@ import type { GameModule, GameView } from '../games/module.js';
 import { serialize, deserialize } from '../persist.js';
 import { expandAction, promptActions, actionKey, dedupe, type Candidate } from './actions.js';
 import { hintsFor } from './hints.js';
-import { observe, candidateSlot, OBS_DIM, OBS_VERSION, type ActionEvent } from './observation.js';
+import { observe, OBS_DIM, OBS_VERSION, type ActionEvent } from './observation.js';
+import { buildEvent } from './events.js';
 
 export interface StepResult {
   /** agent index (game seat id) that must act next, or null if done */
@@ -127,31 +128,11 @@ export class GameEnv {
     return { agent: done ? null : this.currentActor(), done, rewards: this.rewards(), ok: true };
   }
 
-  /** Build the generic ActionEvent for an accepted intent: resolve the intent's selected uids (and table
-   *  uid) against the actor's pre-action view to get their name/rank/suit/kind. Pure lookup — no per-game
-   *  knowledge; actions without uids (pass/end/bid/drop/place/…) still record seat/type/target/slot. */
+  /** Build the generic ActionEvent for an accepted intent (see ai/events.ts). */
   private eventOf(seat: PlayerId, msg: Record<string, unknown>): ActionEvent {
-    const type = String(msg.type ?? '');
-    const uids: number[] = Array.isArray(msg.uids) ? (msg.uids as number[]).map(Number) : [];
-    if (typeof msg.uid === 'number' && !uids.includes(msg.uid)) uids.push(msg.uid);
-    const items: ActionEvent['items'] = [];
-    if (uids.length) {
-      const byUid = new Map<number, ActionEvent['items'][number]>();
-      try {
-        const v = this.view(seat);
-        for (const s of v.seats) {
-          for (const c of s.hand ?? []) byUid.set(c.uid, c);
-          for (const z of Object.values(s.zones ?? {})) for (const c of z) byUid.set(c.uid, c);
-        }
-        for (const c of v.table ?? []) byUid.set(c.uid, c);
-      } catch { /* view unavailable: still record the event without item details */ }
-      for (const u of uids) { const it = byUid.get(u); if (it) items.push({ name: it.name, rank: it.rank, suit: it.suit, kind: it.kind }); }
-    }
-    const slot = candidateSlot(msg);
-    const ev: ActionEvent = { seat, type, items };
-    if (typeof msg.target === 'number') ev.target = msg.target;
-    if (slot !== undefined) ev.slot = slot;
-    return ev;
+    let view: GameView | undefined;
+    try { view = this.view(seat); } catch { /* view unavailable: still record the event without item details */ }
+    return buildEvent(view, seat, msg);
   }
 
   /** Rewards per seat at the end: +1 winner, -1 losers, 0 draw; all 0 while running. */

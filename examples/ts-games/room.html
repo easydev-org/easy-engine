@@ -54,6 +54,14 @@ main{flex:1;display:flex;align-items:center;justify-content:center;padding:18px 
 .seat-chip .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seat-chip .dot{width:9px;height:9px;border-radius:50%;background:var(--c-bad)}
 .seat-chip .dot.on{background:var(--c-good)}
+.seat-chip .tag{font-size:11px;font-weight:800;padding:1px 8px;border-radius:var(--r-pill);background:var(--c-surface);border:1px solid var(--c-line);color:var(--c-text-dim);flex:none}
+.seat-chip .tag.ai{color:var(--c-accent);border-color:var(--c-accent);background:var(--c-accent-soft)}
+.seat-chip .tag.host{color:var(--c-good);border-color:var(--c-good);background:var(--c-good-soft)}
+.seat-chip .tag.me{color:var(--c-text);border-color:var(--c-text-dim)}
+.seat-chip .tag.rm{margin-left:2px;cursor:pointer}
+.seat-chip.bot{background:var(--c-accent-soft)}
+.seat-chip.add-ai{border-color:var(--c-accent);color:var(--c-accent);background:var(--c-surface)}
+.seat-chip.add-ai:hover{background:var(--c-accent-soft)}
 .status{margin:14px 0 0;text-align:center;font-weight:800;color:var(--c-text-dim)}
 .actions{margin-top:16px;display:flex;flex-direction:column;gap:8px}
 .actions .btn{width:100%}
@@ -78,7 +86,7 @@ main{flex:1;display:flex;align-items:center;justify-content:center;padding:18px 
       <div class="big" id="bigIcon"></div>
       <div><h1 id="title">房间</h1><p id="subtitle">等待玩家加入</p></div>
     </div>
-    <div class="label">房间号</div>
+    <div class="label" id="codeLabel">房间号</div>
     <div class="code" id="code">—</div>
     <div id="inviteRow">
       <div class="label">邀请链接（发给朋友，或在另一台设备打开）</div>

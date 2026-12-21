@@ -27,6 +27,9 @@ export interface EngineHost {
   setSeat?(seat: PlayerId): void;
   /** accepted intents so far (local authority: used for saving a replay) */
   getLog?(): { seat: number; msg: Record<string, unknown> }[];
+  /** local AI support: masked view for any seat + apply an intent for another seat */
+  viewFor?(seat: PlayerId): GameView;
+  sendAs?(seat: PlayerId, msg: Record<string, unknown>): boolean;
   /** replay helper: rebuild this local game from scratch and apply the given log */
   replay?(log: { seat: number; msg: Record<string, unknown> }[]): void;
   close(): void;
@@ -120,6 +123,7 @@ export function createWasmHost(instance: WebAssembly.Instance, opts: { seed: num
   let gid = ex.create(opts.seed >>> 0, opts.seats);
   let closed = false;
   let seat = opts.seat;
+  const curSeat = () => seat;
   const log: { seat: number; msg: Record<string, unknown> }[] = [];
   const emit = () => { if (!closed) handlers.onView(JSON.parse(dec(ex.gview(gid, seat))) as GameView); };
   handlers.onSeat?.(seat);
@@ -138,6 +142,17 @@ export function createWasmHost(instance: WebAssembly.Instance, opts: { seed: num
       if (rc !== 0) { handlers.onError?.(`intent rejected (${rc})`); return; }
       log.push({ seat, msg });
       emit();
+    },
+    /** Per-seat masked view (local AI seats read their own view, exactly like the server sends it). */
+    viewFor(seat: PlayerId): GameView { return JSON.parse(dec(ex.gview(gid, seat))) as GameView; },
+    /** Apply an intent for another local seat (local AI opponents); returns false when rejected. */
+    sendAs(seat: PlayerId, msg: Record<string, unknown>): boolean {
+      if (closed) return false;
+      const rc = ex.intent(gid, seat, enc(JSON.stringify(msg)));
+      if (rc !== 0) return false;
+      log.push({ seat, msg });
+      if (seat === curSeat()) emit();
+      return true;
     },
     getLog() { return log.slice(); },
     replay(entries) {

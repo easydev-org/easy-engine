@@ -24,18 +24,29 @@ export const randomBot = (seed = 1): Bot => {
 
 /** Heuristic bot: per-game scoreAction prior, falls back to a generic priority (avoid pass/end if other
  *  actions exist, prefer targets with high value, prefer non-empty selections). */
+/** Heuristic pick among a candidate list for a view + event history (shared by the heuristic bot, the
+ *  server room bots and the browser local AI seats). `r` adds a tiny tie-break jitter. */
+export function pickHeuristicAction(
+  view: ReturnType<GameEnv['view']>, candidates: Candidate[], events: { seat: number; type: string; items: { name?: string; rank?: string; suit?: string; kind?: string }[]; target?: number; slot?: number }[],
+  gameId: string, r: () => number = () => 0,
+): Candidate | undefined {
+  if (!candidates.length) return undefined;
+  const hints = hintsFor(gameId);
+  const scored = candidates.map((cand) => ({
+    cand,
+    s: (hints.scoreAction ? hints.scoreAction(view, cand.action, events as never) : 0) + genericScore(cand.action) + r() * 0.01,
+  }));
+  scored.sort((a, b) => b.s - a.s);
+  return scored[0]!.cand;
+}
+
 export const heuristicBot = (seed = 1): Bot => {
   const r = rng(seed);
   return {
     id: 'heuristic', name: '启发式',
     choose(env, seat) {
       const c = env.candidates(seat); if (!c.length) return undefined;
-      const hints = hintsFor(env.mod.id);
-      const view = env.view(seat);
-      const events = env.events;
-      const scored = c.map((cand) => ({ cand, s: (hints.scoreAction ? hints.scoreAction(view, cand.action, events) : 0) + genericScore(cand.action) + r() * 0.01 }));
-      scored.sort((a, b) => b.s - a.s);
-      return scored[0]!.cand;
+      return pickHeuristicAction(env.view(seat), c, env.events, env.mod.id, r);
     },
   };
 };

@@ -74,8 +74,7 @@ try {
   // 2) click a game -> lobby opens (create/join room)
   await page.locator('.game button.play').first().click();
   await page.waitForSelector('#lobby:not(.hidden)', { timeout: 4000 });
-  const roomName = await page.$eval('#lobbyRoom', (e) => e.value);
-  ok(/room-/.test(roomName), `clicking a game opens the lobby with a new room name (${roomName})`);
+  ok((await page.locator('#lobbyAi').count()) === 1 && (await page.locator('#lobbyMulti').count()) === 1, 'lobby offers two options: single-player vs AI and multiplayer room');
 
   // 4) sessions: create a second identity, both join the SAME room on the server, each gets its own seat
   const launched = await spawnServer('dist/server/games-server.js', {}, 'games server on');
@@ -84,7 +83,6 @@ try {
     try {
       await page.fill('#server', `ws://127.0.0.1:${launched.port}/`);
       await page.dispatchEvent('#server', 'change');
-      await page.fill('#lobbyRoom', 'duo-room');
       // for the seat/session test go straight to the game page (the room screen is covered by e2e/room.mjs)
       const sid = await page.evaluate(() => JSON.parse(localStorage.getItem('easy-engine:sessions')).active);
       await page.goto(`${base}/ts-games/games.html?server=ws%3A%2F%2F127.0.0.1%3A${launched.port}%2F&room=duo-room&game=blackjack&seats=2&session=${sid}`, { waitUntil: 'networkidle' });

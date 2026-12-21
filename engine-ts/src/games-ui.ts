@@ -12,6 +12,9 @@ import type { GameView } from './cardengine/games/module.js';
 import { loadSessions, createSession, selectSession, activeSession, getToken, setToken } from './session.js';
 import { metaFor, iconSvg } from './game-meta.js';
 import { registerPWA } from './pwa.js';
+import { candidatesForView, type ActionEvent } from './cardengine/ai/observation.js';
+import { buildEvent } from './cardengine/ai/events.js';
+import { pickHeuristicAction } from './cardengine/ai/bots.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const board = $('board');
@@ -31,6 +34,7 @@ const sendIntent = (msg: Record<string, unknown>) => {
   const g = (window as any).__game;
   if (g && typeof g.send === 'function') g.send(msg);
 };
+// (local host: __game.send is wrapped to record generic events for the AI seats)
 
 function setGameChrome() {
   const m = metaFor(gameId, { title: view?.title });
@@ -117,7 +121,11 @@ function renderMembers() {
   bar.appendChild(title);
   for (const m of roomInfo.members) {
     const chip = document.createElement('span');
-    if (localRoom && !m.joined) {
+    const mBot = (m as { bot?: string | null }).bot;
+    if (localRoom && mBot) {
+      chip.className = 'member online bot';
+      chip.textContent = `${m.seat + 1}. ${m.name}（AI）`;
+    } else if (localRoom && !m.joined) {
       // empty seat in a LOCAL room: click to have the current identity join it
       chip.className = 'member empty joinable';
       chip.textContent = `${m.seat + 1}. 空位 ＋加入`;
@@ -390,7 +398,9 @@ async function start() {
     // identity) and the viewpoint can only switch to a JOINED seat.
     // Direct links (?pack=...&seat=N without localroom) keep the simple fixed-seat view.
     const isLocalRoom = params.get('localroom') === '1';
+    const isAiMode = params.get('ai') === '1';
     const joined: (string | null)[] = new Array(seats).fill(null);
+    const bots: (string | null)[] = new Array(seats).fill(null);
     const me = activeSession();
     let activeSeat = isLocalRoom ? 0 : Math.max(0, Math.min(seats - 1, Number(params.get('seat') || 0)));
     if (isLocalRoom) {
@@ -399,24 +409,61 @@ async function start() {
         const saved = JSON.parse(localStorage.getItem('easy-engine:localroom:' + room) || 'null');
         if (saved && Array.isArray(saved.joined) && saved.joined.length === seats) {
           for (let i = 0; i < seats; i++) joined[i] = saved.joined[i] ?? null;
+          if (Array.isArray(saved.bots)) for (let i = 0; i < seats; i++) bots[i] = saved.bots[i] ?? null;
           if (typeof saved.activeSeat === 'number' && joined[saved.activeSeat]) activeSeat = saved.activeSeat;
         }
       } catch { /* */ }
       if (!joined.some(Boolean)) joined[0] = me.name;
       const mine = joined.indexOf(me.name);
-      if (mine >= 0) activeSeat = mine;
+      if (mine >= 0 && !bots[mine]) activeSeat = mine;
     } else for (let i = 0; i < seats; i++) joined[i] = i === activeSeat ? me.name : `P${i + 1}`;
+    const events: ActionEvent[] = [];
+    let hostRef: typeof localHost;
+    const runLocalBots = () => {
+      const h = hostRef as unknown as { viewFor?: (s: number) => GameView; sendAs?: (s: number, m: Record<string, unknown>) => boolean } | undefined;
+      if (!h?.viewFor || !h?.sendAs) return;
+      if (!bots.some(Boolean)) return;
+      let guard = 0;
+      while (guard++ < 500) {
+        const v0 = h.viewFor(activeSeat);
+        if (v0.over) break;
+        // who acts now? prompted seats first, else the turn actor
+        const actors: number[] = [];
+        for (let s = 0; s < seats; s++) { const v = h.viewFor(s); if (!v.over && v.prompt?.yours) actors.push(s); }
+        if (!actors.length) { const a = v0.turn?.actor; if (typeof a === 'number' && a >= 0 && a < seats) actors.push(a); }
+        const botSeat = actors.find((s) => !!bots[s]);
+        if (botSeat === undefined) break;
+        const vb = h.viewFor(botSeat);
+        const cands = candidatesForView(vb, gameId, events);
+        if (!cands.length) break;
+        const pick = pickHeuristicAction(vb, cands, events, gameId);
+        if (!pick) break;
+        let ok = h.sendAs(botSeat, pick.action);
+        if (!ok) {
+          for (const c of cands) { if (c.key === pick.key) continue; if (h.sendAs(botSeat, c.action)) { ok = true; events.push(buildEvent(vb, botSeat, c.action)); break; } }
+        } else events.push(buildEvent(vb, botSeat, pick.action));
+        if (!ok) break;
+      }
+    };
     const host = await loadWasmGame(packUrl, { seed, seats, seat: activeSeat }, {
       onView: (v) => { view = v; refreshLocalRoom(); render(); },
       onError: (e) => log('错误: ' + e),
       onClose: () => log('关闭'),
     });
     localHost = host as unknown as typeof localHost;
+    hostRef = host;
+    // wrap the local host's send so human moves are recorded in the shared event history
+    const humanSend = (m: Record<string, unknown>) => {
+      let pre: GameView | undefined; try { pre = (hostRef as unknown as { viewFor?: (s: number) => GameView })?.viewFor?.(activeSeat) ?? view; } catch { /* */ }
+      host.send(m);
+      events.push(buildEvent(pre, activeSeat, m));
+      if (events.length > 400) events.splice(0, events.length - 400);
+    };
     function refreshLocalRoom(): void {
       if (!isLocalRoom) return; // direct seat view: no local room panel
       roomInfo = {
         room, game: gameId, seats,
-        members: joined.map((n, i) => ({ seat: i, name: n ?? `P${i + 1}`, online: false, joined: n !== null })),
+        members: joined.map((n, i) => ({ seat: i, name: n ?? `P${i + 1}`, online: !!bots[i], joined: n !== null, bot: bots[i] ?? null } as never)),
       };
       renderMembers();
     }
@@ -424,13 +471,17 @@ async function start() {
       get view() { return view; }, get local() { return true; }, get session() { return activeSession(); },
       get activeSeat() { return activeSeat; }, get joined() { return joined.slice(); }, get host() { return host; },
       get replay() { return replayFromLocal(); }, openSettings, loadReplay,
-      send: (m: any) => host.send(m), registerRenderer, draw,
+      send: (m: any) => humanSend(m), registerRenderer, draw,
       get localRoom() { return isLocalRoom; },
+      get aiMode() { return isAiMode; },
+      get bots() { return bots.slice(); },
       joinSeat: (seat: number, name?: string) => { if (!isLocalRoom || seat < 0 || seat >= seats || joined[seat]) return false; joined[seat] = name || activeSession().name; refreshLocalRoom(); return true; },
-      setActiveSeat: (seat: number) => { if (!isLocalRoom || seat < 0 || seat >= seats || !joined[seat]) return false; activeSeat = seat; host.setSeat?.(seat); refreshLocalRoom(); return true; },
+      setActiveSeat: (seat: number) => { if (!isLocalRoom || seat < 0 || seat >= seats || !joined[seat] || bots[seat]) return false; activeSeat = seat; host.setSeat?.(seat); refreshLocalRoom(); return true; },
     };
     refreshLocalRoom();
-    log('本地房间 ' + room + ' 已创建，等待玩家加入（点上方空位加入，然后切换视角）');
+    if (isAiMode) log('单机对战 AI：你是座位 1，其余座位由启发式 AI 控制');
+    else log('本地房间 ' + room + ' 已创建，等待玩家加入（点上方空位加入，然后切换视角）');
+    if (bots.some(Boolean)) setTimeout(() => runLocalBots(), 60);
     return;
   }
   serverUrl = params.get('server') || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`;

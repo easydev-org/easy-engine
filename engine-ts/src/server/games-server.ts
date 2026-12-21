@@ -30,6 +30,9 @@ import type { GameState, PlayerId } from '../cardengine/core.js';
 import { encodeView, encodeControl, decodeIntent, decodeControl, frameKind, FRAME_INTENT, FRAME_CONTROL } from '../net-codec.js';
 import { RateLimiter, AuditLog } from '../hardening.js';
 import { roomDb, digestView, hashString, type RoomStore, type RoomRecord, type Reservation } from '../room-store.js';
+import { candidatesForView, type ActionEvent } from '../cardengine/ai/observation.js';
+import { buildEvent } from '../cardengine/ai/events.js';
+import { pickHeuristicAction } from '../cardengine/ai/bots.js';
 
 const GRACE_MS = Number(process.env.REJOIN_GRACE_MS) || 30000;
 
@@ -48,17 +51,103 @@ interface Room {
   lastActive: number;
   maxSeats: number;
   audit: AuditLog;
+  /** seat that created the room (may add/remove AI seats); -1 until the first human joins */
+  host: number;
+  /** bot id per seat (null = human/empty). Bot seats act automatically once the table is full. */
+  bots: (string | null)[];
+  /** generic accepted-action history (for AI hints that look at the last play, e.g. 斗地主) */
+  events: ActionEvent[];
+  /** re-entrancy guard for the bot runner */
+  botRunning: boolean;
 }
+
+const BOT_NAMES: Record<string, string> = { heuristic: 'AI·启发式', random: 'AI·随机', search: 'AI·搜索' };
 
 function send(sock: WebSocket, data: Uint8Array) { try { sock.send(data as never); } catch { /* */ } }
 function viewFrame(r: Room, seat: PlayerId | null): Uint8Array { return encodeView({ type: 'state', seq: r.seq, ...r.game.view(r.g, seat) }); }
 function control(sock: WebSocket, o: Record<string, unknown>) { send(sock, encodeControl(o)); }
 function membersOf(r: Room) {
-  return r.seats.map((sock, i) => ({ seat: i, name: r.rec.names?.[i] ?? `P${i + 1}`, online: !!sock || !!r.rec.reserved[i], joined: !!sock || !!r.rec.reserved[i] }));
+  return r.seats.map((sock, i) => {
+    const bot = r.bots[i] ?? null;
+    const joined = !!sock || !!r.rec.reserved[i] || !!bot;
+    return { seat: i, name: r.rec.names?.[i] ?? `P${i + 1}`, online: !!sock || !!bot, joined, bot, host: i === r.host };
+  });
 }
+/** true when every seat is taken by a human (online or reserved) or a bot. */
+function tableFull(r: Room): boolean { return r.seats.every((sock, i) => !!sock || !!r.rec.reserved[i] || !!r.bots[i]); }
 function broadcast(r: Room) {
   for (let s = 0; s < r.seats.length; s++) { const sock = r.seats[s]; if (sock) { send(sock, viewFrame(r, s)); control(sock, { type: 'room', room: r.name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) }); } }
   for (const w of r.spectators) { send(w, viewFrame(r, null)); control(w, { type: 'room', room: r.name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) }); }
+}
+
+/** Make a fresh Room object around a GameState (shared by join/match/rebuild). */
+function makeRoom(name: string, mod: GameModule, g: GameState, rec: RoomRecord, seq: number, lastActive: number): Room {
+  const n = rec.seats;
+  const bots: (string | null)[] = Array.from({ length: n }, (_, i) => rec.bots?.[i] ?? null);
+  const host = typeof rec.host === 'number' ? rec.host : (rec.tokens.findIndex((t, i) => !!t && !bots[i]) >= 0 ? rec.tokens.findIndex((t, i) => !!t && !bots[i]) : -1);
+  return { name, game: mod, g, rec, seats: new Array(n).fill(undefined), spectators: new Set(), seq, lastActive, maxSeats: n, audit: new AuditLog(Number(process.env.AUDIT_CAP) || 10000), host, bots, events: [], botRunning: false };
+}
+
+/** Apply one intent (human or bot) on a room: record it in the replayable record + event history.
+ *  Returns the rule error string, or undefined when accepted. Does NOT broadcast. */
+function applyRoomIntent(r: Room, seat: PlayerId, msg: Record<string, unknown>): string | undefined {
+  let preView: ReturnType<GameModule['view']> | undefined;
+  try { preView = r.game.view(r.g, seat); } catch { /* */ }
+  const err = r.game.intent(r.g, msg, seat);
+  if (err) return err;
+  r.rec.log.push({ seat, msg });
+  r.events.push(buildEvent(preView, seat, msg));
+  if (r.events.length > 400) r.events.splice(0, r.events.length - 400);
+  r.seq++; r.lastActive = Date.now();
+  return undefined;
+}
+
+/** Seats that must act now (same generic rule as the AI GameEnv: prompted seats, else the turn actor). */
+function actingSeats(r: Room): number[] {
+  const out: number[] = [];
+  let probe: ReturnType<GameModule['view']> | undefined;
+  for (let s = 0; s < r.maxSeats; s++) {
+    let v: ReturnType<GameModule['view']>;
+    try { v = r.game.view(r.g, s); } catch { continue; }
+    if (s === 0) probe = v;
+    if (!v.over && v.prompt?.yours) out.push(s);
+  }
+  if (out.length) return out;
+  const actor = probe?.turn?.actor;
+  if (probe && !probe.over && typeof actor === 'number' && actor >= 0 && actor < r.maxSeats) return [actor];
+  return out;
+}
+
+/** Run every AI seat that is to move until a human seat is to act or the game is over. */
+function runBots(r: Room): void {
+  if (r.botRunning) return;
+  if (!r.bots.some(Boolean)) return;
+  if (!tableFull(r)) return; // the game only starts when the table is full
+  r.botRunning = true;
+  try {
+    let guard = 0;
+    while (!r.game.view(r.g, 0).over && guard++ < 500) {
+      const actors = actingSeats(r);
+      if (!actors.length) break;
+      const botSeat = actors.find((s) => !!r.bots[s]);
+      if (botSeat === undefined) break;
+      const view = r.game.view(r.g, botSeat);
+      const cands = candidatesForView(view, r.game.id, r.events);
+      if (!cands.length) break;
+      const pick = pickHeuristicAction(view, cands, r.events, r.game.id);
+      if (!pick) break;
+      let err = applyRoomIntent(r, botSeat, pick.action);
+      if (err) {
+        // hint candidate rejected by the rules (e.g. 斗地主 combo that can't beat the last play): try others
+        for (const cand of cands) {
+          if (cand.key === pick.key) continue;
+          err = applyRoomIntent(r, botSeat, cand.action);
+          if (!err) break;
+        }
+        if (err) break;
+      }
+    }
+  } finally { r.botRunning = false; }
 }
 
 function defaultPackDir(): string {
@@ -139,7 +228,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
     const got = await store.claim(roomName, nodeId, leaseTtlMs).catch(() => true);
     if (!got) { for (const p of players) control(p.sock, { type: 'error', reason: 'match failed' }); return; }
     const rec: RoomRecord = { v: 1, name: roomName, game: gameId, seed, seats: wantSeats, seq: 0, log: [], tokens: new Array(wantSeats).fill(undefined), names: new Array(wantSeats).fill(null), reserved: new Array(wantSeats).fill(null), lastActive: Date.now(), createdAt: Date.now() };
-    const r: Room = { name: roomName, game: mod, g: mod.create(seed, wantSeats), rec, seats: new Array(wantSeats).fill(undefined), spectators: new Set(), seq: 0, lastActive: Date.now(), maxSeats: wantSeats, audit: new AuditLog(Number(process.env.AUDIT_CAP) || 10000) };
+    const r: Room = makeRoom(roomName, mod, mod.create(seed, wantSeats), rec, 0, Date.now());
     for (let i = 0; i < players.length; i++) {
       const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
       rec.tokens[i] = token; rec.reserved[i] = { token, until: Date.now() + 60_000 };
@@ -160,16 +249,13 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
     if (rec.stateDigest && digestView(view) !== rec.stateDigest) {
       console.warn(`room ${rec.name}: restored digest mismatch (record may be stale/tampered)`);
     }
-    return {
-      name: rec.name, game: mod, g, rec,
-      seats: new Array(rec.seats).fill(undefined),
-      spectators: new Set(), seq: rec.seq, lastActive: rec.lastActive, maxSeats: rec.seats,
-      audit: new AuditLog(Number(process.env.AUDIT_CAP) || 10000),
-    };
+    return makeRoom(rec.name, mod, g, rec, rec.seq, rec.lastActive);
   }
   function recordOf(r: Room): RoomRecord {
     r.rec.seq = r.seq; r.rec.lastActive = r.lastActive;
     r.rec.stateDigest = digestView(r.game.view(r.g, 0));
+    r.rec.bots = r.bots.slice();
+    r.rec.host = r.host;
     return r.rec;
   }
 
@@ -203,8 +289,8 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
       // PUBLIC ROOM LIST: every room on this node (game, capacity, who has joined) — for the lobby UI.
       const list = [...rooms.values()].map((r) => ({
         name: r.name, game: r.game.id, title: r.game.title, seats: r.maxSeats,
-        players: r.seats.map((sock, i) => (sock || r.rec.reserved[i] ? { seat: i, name: r.rec.names?.[i] ?? `P${i + 1}`, online: !!sock } : null)).filter(Boolean),
-        full: r.seats.every((sock, i) => sock || r.rec.reserved[i]),
+        players: r.seats.map((sock, i) => (sock || r.rec.reserved[i] || r.bots[i] ? { seat: i, name: r.rec.names?.[i] ?? `P${i + 1}`, online: !!sock || !!r.bots[i], bot: r.bots[i] ?? null } : null)).filter(Boolean),
+        full: tableFull(r),
         seq: r.seq, lastActive: r.lastActive,
       }));
       res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(list)); return;
@@ -251,7 +337,7 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
             const got = await store.claim(name, nodeId, leaseTtlMs);
             if (!got) { const o = await store.owner(name); control(sock, { type: 'error', reason: 'room hosted elsewhere', owner: o?.nodeId }); return; }
             const rec: RoomRecord = { v: 1, name, game: gameId, seed, seats: wantSeats, seq: 0, log: [], tokens: new Array(wantSeats).fill(undefined), names: new Array(wantSeats).fill(null), reserved: new Array(wantSeats).fill(null), lastActive: Date.now(), createdAt: Date.now() };
-            r = { name, game: mod, g: mod.create(seed, wantSeats), rec, seats: new Array(wantSeats).fill(undefined), spectators: new Set(), seq: 0, lastActive: Date.now(), maxSeats: wantSeats, audit: new AuditLog(Number(process.env.AUDIT_CAP) || 10000) };
+            r = makeRoom(name, mod, mod.create(seed, wantSeats), rec, 0, Date.now());
             rooms.set(name, r);
             await store.save(recordOf(r));
           }
@@ -268,7 +354,8 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
               seat = i; r.seats[i] = sock; r.rec.tokens[i] = String(msg.token); r.rec.reserved[i] = null;
               if (msg.name) { r.rec.names ??= []; r.rec.names[i] = String(msg.name).slice(0, 24); }
               room = r;
-              control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token: msg.token, seq: r.seq, reconnected: true });
+              control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token: msg.token, seq: r.seq, reconnected: true, host: seat === r.host });
+              runBots(r);
               await store.save(recordOf(r));
               send(sock, viewFrame(r, seat));
               control(sock, { type: 'room', room: name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) });
@@ -277,14 +364,16 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
             }
           }
         }
-        // free seat
-        let free = -1; for (let i = 0; i < r.seats.length; i++) if (r.seats[i] === undefined && r.rec.reserved[i] == null) { free = i; break; }
+        // free seat (skip AI seats)
+        let free = -1; for (let i = 0; i < r.seats.length; i++) if (r.seats[i] === undefined && r.rec.reserved[i] == null && !r.bots[i]) { free = i; break; }
         if (free < 0) { control(sock, { type: 'error', reason: 'room full' }); return; }
         seat = free; const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
         r.rec.tokens[seat] = token; r.seats[seat] = sock;
         r.rec.names ??= []; r.rec.names[seat] = msg.name ? String(msg.name).slice(0, 24) : `P${seat + 1}`;
+        if (r.host < 0) r.host = seat; // the first human to join is the room host (may add/remove AI seats)
         room = r;
-        control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token, seq: r.seq });
+        control(sock, { type: 'joined', room: name, seat, game: r.game.id, players: r.seats.filter(Boolean).length, token, seq: r.seq, host: seat === r.host });
+        runBots(r);
         await store.save(recordOf(r));
         send(sock, viewFrame(r, seat));
         control(sock, { type: 'room', room: name, game: r.game.id, seats: r.maxSeats, members: membersOf(r) });
@@ -294,9 +383,36 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
       if (!room) { control(sock, { type: 'error', reason: 'join first' }); return; }
       if (spectating) { control(sock, { type: 'error', reason: 'spectators cannot act' }); return; }
       if (msg.type === 'restart') {
-        room.rec.log = []; room.rec.seed = (Date.now() >>> 0); room.rec.seq = 0; room.seq = 0;
+        room.rec.log = []; room.rec.seed = (Date.now() >>> 0); room.rec.seq = 0; room.seq = 0; room.events = [];
         room.g = room.game.create(room.rec.seed, room.maxSeats); room.seq++; room.lastActive = Date.now();
+        runBots(room);
         await store.save(recordOf(room)); broadcast(room); return;
+      }
+      // ---- AI SEATS: the host may add an AI (bot) to an empty seat, or remove one ----
+      if (msg.type === 'addBot' || msg.type === 'removeBot') {
+        if (seat !== room.host) { control(sock, { type: 'error', reason: 'only the room host can manage AI seats' }); return; }
+        if (room.rec.log.length > 0 || room.game.view(room.g, 0).over) { control(sock, { type: 'error', reason: 'game already started' }); return; }
+        if (msg.type === 'addBot') {
+          const bot = String(msg.bot || 'heuristic');
+          if (!BOT_NAMES[bot]) { control(sock, { type: 'error', reason: `unknown bot ${bot}` }); return; }
+          const wantSeat = msg.seat !== undefined ? Number(msg.seat) : -1;
+          let idx = -1;
+          if (Number.isInteger(wantSeat) && wantSeat >= 0 && wantSeat < room.maxSeats) { if (room.seats[wantSeat] === undefined && room.rec.reserved[wantSeat] == null && !room.bots[wantSeat]) idx = wantSeat; }
+          else { for (let i = 0; i < room.maxSeats; i++) if (room.seats[i] === undefined && room.rec.reserved[i] == null && !room.bots[i]) { idx = i; break; } }
+          if (idx < 0) { control(sock, { type: 'error', reason: 'no empty seat for AI' }); return; }
+          room.bots[idx] = bot;
+          room.rec.names ??= []; room.rec.names[idx] = BOT_NAMES[bot] ?? 'AI';
+        } else {
+          const wantSeat = msg.seat !== undefined ? Number(msg.seat) : -1;
+          const idx = Number.isInteger(wantSeat) ? wantSeat : room.bots.findIndex((b) => !!b);
+          if (idx < 0 || idx >= room.maxSeats || !room.bots[idx]) { control(sock, { type: 'error', reason: 'no AI at that seat' }); return; }
+          room.bots[idx] = null;
+          room.rec.names ??= []; room.rec.names[idx] = null;
+        }
+        runBots(room); // if the table just became full, AI seats start acting
+        await store.save(recordOf(room));
+        broadcast(room);
+        return;
       }
       if (msg.type === 'intent') {
         if (rlEnabled && !limiter.take()) {
@@ -305,12 +421,11 @@ export function createGamesServer(port = Number(process.env.PORT) || 8096, opts:
           return;
         }
         const m = (msg.msg ?? {}) as Record<string, unknown>;
-        const err = room.game.intent(room.g, m, seat);
+        const err = applyRoomIntent(room, seat, m);
         room.audit.record({ seq: room.seq, room: room.name, seat, game: room.game.id, msg: m, ok: !err, ...(err ? { reason: err } : {}) });
         if (err) control(sock, { type: 'error', reason: err });
         else {
-          room.rec.log.push({ seat, msg: m }); // append to the replayable record
-          room.seq++; room.lastActive = Date.now();
+          runBots(room); // AI seats respond immediately
           await store.save(recordOf(room)); // durable BEFORE clients see it (crash-safe + failover-safe)
           broadcast(room);
         }

@@ -209,8 +209,6 @@ function renderLobby() {
   const srv = serverUrl();
   const ses = activeSession();
   $('lobbyWho').textContent = `当前角色：${ses.name}`;
-  const roomInp = $('lobbyRoom') as HTMLInputElement;
-  if (!roomInp.value) roomInp.value = 'room-' + Math.random().toString(36).slice(2, 6);
   const seatSel = $('lobbySeats') as HTMLSelectElement;
   if (!seatSel.options.length || Number(seatSel.value) < g.minSeats || Number(seatSel.value) > g.maxSeats) {
     seatSel.innerHTML = '';
@@ -218,40 +216,26 @@ function renderLobby() {
     seatSel.value = String(Math.min(g.maxSeats, Math.max(g.minSeats, 2)));
   }
   const seats = () => Number(seatSel.value) || g.maxSeats;
-  ($('lobbyOnline') as HTMLButtonElement).onclick = () => {
-    // ROOM SCREEN: opens room.html with the chosen room name; the game starts only when full.
-    const room = roomInp.value.trim() || ('room-' + Math.random().toString(36).slice(2, 6));
+  const hint = $('lobbySeatsHint');
+  if (hint) hint.textContent = g.minSeats === g.maxSeats ? `固定 ${g.minSeats} 人局` : `${g.minSeats}–${g.maxSeats} 人局（联机房间按所选人数）`;
+  // OPTION 1 — single-player vs AI: start immediately; every other seat is filled by the heuristic AI.
+  ($('lobbyAi') as HTMLButtonElement).onclick = () => {
+    const st = manifest ? statusFor(manifest).find((x) => x.game.id === g.id) : undefined;
+    if (!st?.canPlayLocal) { $('lobbyMsg').textContent = '单机打 AI 需要该游戏的逻辑包 (.wasm) 已下载；点游戏图标会自动下载。'; return; }
+    const room = 'ai-' + Math.random().toString(36).slice(2, 6);
+    const u = new URL('./room.html', location.href);
+    u.searchParams.set('mode', 'ai'); u.searchParams.set('game', g.id); u.searchParams.set('seats', String(seats()));
+    u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id); u.searchParams.set('room', room);
+    location.href = u.toString();
+  };
+  // OPTION 2 — multiplayer room: enter the room screen (seat layout, invite link, host adds AI seats).
+  ($('lobbyMulti') as HTMLButtonElement).onclick = () => {
+    const room = 'room-' + Math.random().toString(36).slice(2, 6);
     const server = srv || defaultServer();
     const u = new URL('./room.html', location.href);
     u.searchParams.set('game', g.id); u.searchParams.set('room', room); u.searchParams.set('seats', String(seats()));
     u.searchParams.set('server', server); u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id);
-    location.href = u.toString();
-  };
-  const matchBtn = document.getElementById('lobbyMatch') as HTMLButtonElement | null;
-  if (matchBtn) matchBtn.onclick = () => {
-    // MATCHMAKING QUEUE: no room name — waits until enough players are queued, then the server makes the room.
-    const server = srv || defaultServer();
-    const u = new URL('./room.html', location.href);
-    u.searchParams.set('game', g.id); u.searchParams.set('seats', String(seats())); u.searchParams.set('match', '1');
-    u.searchParams.set('server', server); u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id);
-    location.href = u.toString();
-  };
-  ($('lobbyLocal') as HTMLButtonElement).onclick = () => {
-    // LOCAL ROOM: create a local room for `seats` players on this device. The room screen then lets
-    // players join and switch the viewpoint (only joined seats can be viewed).
-    const st = manifest ? statusFor(manifest).find((x) => x.game.id === g.id) : undefined;
-    if (!st?.canPlayLocal) { $('lobbyMsg').textContent = '本地/单机需要该游戏的逻辑包 (.wasm) 已下载；点游戏图标会自动下载。'; return; }
-    const room = 'local-' + Math.random().toString(36).slice(2, 6);
-    const u = new URL('./room.html', location.href);
-    u.searchParams.set('mode', 'local'); u.searchParams.set('game', g.id); u.searchParams.set('seats', String(seats()));
-    u.searchParams.set('theme', theme.id); u.searchParams.set('session', ses.id); u.searchParams.set('room', room);
-    location.href = u.toString();
-  };
-  ($('lobbySpectate') as HTMLButtonElement).onclick = () => {
-    const room = roomInp.value.trim() || 'lobby';
-    const server = srv || defaultServer();
-    const u = new URL('./games.html', location.href);
-    u.searchParams.set('server', server); u.searchParams.set('room', room); u.searchParams.set('spectate', '1'); u.searchParams.set('theme', theme.id);
+    u.searchParams.set('create', '1');
     location.href = u.toString();
   };
   ($('lobbyClose') as HTMLButtonElement).onclick = () => { pendingGame = undefined; $('lobby').classList.add('hidden'); };

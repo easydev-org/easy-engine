@@ -45,7 +45,7 @@ try {
     // tile -> lobby modal -> create/join the room -> game page
     await page.click('.game button.play');
     await page.waitForSelector('#lobby:not(.hidden)', { timeout: 4000 });
-    await Promise.all([page.waitForNavigation({ timeout: 5000 }), page.click('#lobbyOnline')]);
+    await Promise.all([page.waitForNavigation({ timeout: 5000 }), page.click('#lobbyMulti')]);
     const nav = page.url();
     ok(/room\.html\?.*game=blackjack/.test(nav), `clicking a game opens the lobby then the standalone room screen (${nav})`);
     // room screen: wait for players (full table) before entering the game

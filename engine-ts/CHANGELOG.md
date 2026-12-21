@@ -24,6 +24,28 @@ Rules:
 
 ## [Unreleased]
 
+### Changed — lobby: two options (single-player vs AI / multiplayer room); host adds AI seats in the room screen
+- LOBBY (`shell.html` + `app-shell.ts`): clicking a game opens a modal with a seat-count selector and
+  exactly TWO choices — **单机打 AI** (`room.html?mode=ai`, starts immediately, other seats are heuristic AI)
+  and **多人房间** (`room.html?create=1`, enters the room screen). The old matchmaking / local-room /
+  spectate / custom room-name controls were removed from the lobby.
+- ROOM SCREEN (`room.html` + `room-ui.ts`): shows the seat layout (joined / empty / AI), the room code, and a
+  copyable invite link (+QR) for friends. The **host** (first human to join, `host` flag from the server)
+  can add an AI to any empty seat (click the seat or “＋ 添加 AI 补位”) or remove an AI seat; other players
+  cannot. The game starts only when the table is full (humans + AI); when full, clients auto-enter.
+- SERVER (`games-server.ts`): control frames `addBot {bot, seat?}` / `removeBot {seat?}` (host only, only
+  before the first intent), `host` seat tracked and persisted (`room-store.ts` `host` / `bots` columns with
+  SQLite/PG migrations), `members` carry `bot` + `host`; a generic **bot runner** (`actingSeats` +
+  `candidatesForView` + `pickHeuristicAction` + `buildEvent`) plays AI seats automatically through the
+  same `intent` path and replay log as humans, and broadcasts after each human move.
+- SINGLE-PLAYER (`games.html?ai=1`): local wasm host gains `viewFor(seat)` / `sendAs(seat, msg)` and the
+  page runs the same heuristic AI for the other seats in-process (no server needed).
+- `ai/events.ts`: shared `buildEvent(view, seat, msg)` used by `GameEnv`, the server bot runner and the
+  browser AI seats; `observation.candidatesForView(view, gameId, events)` and `bots.pickHeuristicAction`.
+- Tests: `test/ai-room.test.mjs` (4 tests: host adds AI → AI plays; only host may manage AI; remove AI /
+  human takes seat / persistence; AI seats skipped for humans); e2e shell/library/room updated for the two
+  lobby options + host add-AI + single-player mode. Total 299 unit tests.
+
 ### Fixed — all-AI games now always finish (UNO wild colour, werewolf prompts/skips, 三国杀 flow/draw, 象棋 draw, hunter shot)
 - **UNO**: `hints.uno.extraActions` adds one candidate per colour for wild/wild4 (the renderer adds `color`;
   the generic expansion had none, so every wild play was rejected and all-AI games never finished).

@@ -209,6 +209,14 @@ details.panel[open]>summary::after{transform:rotate(180deg)}
 .modal__actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .modal__actions .btn{flex:1 1 auto}
 #lobbyMsg{margin-top:12px;background:var(--c-surface-2);border-radius:var(--r-sm);padding:10px 12px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.choice__btn{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;padding:16px 10px;border-radius:var(--r-lg);border:1.5px solid var(--c-line);background:var(--c-surface-2);color:var(--c-text);cursor:pointer;font:inherit;transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease}
+.choice__btn:hover{border-color:var(--game,var(--c-accent));box-shadow:var(--sh-2);transform:translateY(-2px)}
+.choice__btn:active{transform:scale(.97)}
+.choice__icon{font-size:26px;line-height:1.1}
+.choice__t{font-weight:800;font-size:16px}
+.choice__d{font-size:12px;color:var(--c-text-dim);line-height:1.35}
+@media (max-width:420px){.choice{grid-template-columns:1fr}}
 </style></head>
 <body>
 <header class="top"><div class="top__in">
@@ -283,21 +291,27 @@ details.panel[open]>summary::after{transform:rotate(180deg)}
   <div class="modal" style="--game:var(--c-accent);--game-soft:var(--c-accent-soft)">
     <div class="modal__head">
       <div class="modal__icon" id="lobbyIcon"></div>
-      <div><h2 id="lobbyTitle">房间</h2><div class="muted" id="lobbyWho"></div></div>
+      <div><h2 id="lobbyTitle">开始游戏</h2><div class="muted" id="lobbyWho"></div></div>
       <span class="spacer"></span>
       <button id="lobbyClose" class="btn btn--icon btn--ghost" aria-label="关闭">✕</button>
     </div>
     <div class="row" style="margin:4px 0 8px">
-      <label class="field" style="flex:1 1 180px;margin:0">房间名 <input id="lobbyRoom" class="inp" placeholder="room-xxxx"/></label>
-      <label class="field" style="flex:0 0 100px;margin:0">人数 <select id="lobbySeats" class="inp"></select></label>
+      <label class="field" style="flex:0 0 110px;margin:0">人数 <select id="lobbySeats" class="inp"></select></label>
+      <span class="muted" id="lobbySeatsHint" style="flex:1 1 200px;align-self:flex-end"></span>
     </div>
-    <div class="modal__actions">
-      <button id="lobbyMatch" class="btn btn--primary">快速匹配（满人后自动开局）</button>
-      <button id="lobbyOnline" class="btn btn--soft">创建 / 加入房间</button>
-      <button id="lobbyLocal" class="btn btn--soft">创建本地房间（同机多人）</button>
-      <button id="lobbySpectate" class="btn btn--ghost">观战</button>
+    <div class="choice" id="lobbyChoice">
+      <button class="choice__btn" id="lobbyAi">
+        <span class="choice__icon" aria-hidden="true">🤖</span>
+        <span class="choice__t">单机打 AI</span>
+        <span class="choice__d">直接开始，其他座位由 AI 补位</span>
+      </button>
+      <button class="choice__btn" id="lobbyMulti">
+        <span class="choice__icon" aria-hidden="true">👥</span>
+        <span class="choice__t">多人房间</span>
+        <span class="choice__d">创建房间，复制链接邀请朋友加入</span>
+      </button>
     </div>
-    <div class="muted" id="lobbyMsg">房间是独立界面：显示房间号和已加入玩家，必须满人才能进入游戏。「快速匹配」会把你放进匹配队列，凑够人后由服务器建房并自动开局；也可以创建/加入指定房间号。本地房间：点空位加入玩家，再切到房间界面开始。</div>
+    <div class="muted" id="lobbyMsg">单机打 AI：马上开局，其余座位自动加入启发式 AI。多人房间：进入房间界面，房主可添加 AI、复制邀请链接给朋友，人满后开局。</div>
   </div>
 </div>
 

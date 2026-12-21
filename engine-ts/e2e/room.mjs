@@ -40,6 +40,37 @@ try {
       ok(errsA.length === 0 && errsB.length === 0, `room flow: no page errors (${errsA.length + errsB.length})`);
       await A.close(); await B.close();
     }
+    // ---- host adds an AI seat from the room screen; full table starts; invite link present ----
+    {
+      const room = 'room-ai-' + Math.random().toString(36).slice(2, 6);
+      const H = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+      const errs = []; H.on('pageerror', (e) => errs.push(String(e)));
+      await H.goto(`http://127.0.0.1:${port}/room.html?game=gomoku&seats=2&room=${room}&server=${srvParam}&create=1`, { waitUntil: 'networkidle' });
+      await H.waitForFunction(() => document.querySelectorAll('#seats .seat-chip').length === 2, null, { timeout: 8000 });
+      ok((await H.locator('#inviteInput').inputValue()).includes('room=' + room), 'room screen shows a copyable invite link');
+      ok(await H.locator('#seats .seat-chip.add-ai').count() === 1, 'host sees the empty seat as “add AI”');
+      await H.locator('#seats .seat-chip.add-ai').click();
+      await H.waitForFunction(() => document.querySelectorAll('#seats .seat-chip.bot').length === 1, null, { timeout: 6000 });
+      ok(/AI/.test(await H.textContent('#seats')), 'host added an AI seat (roster shows AI)');
+      await H.waitForURL(/games\.html/, { timeout: 8000 });
+      await H.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
+      const you = await H.evaluate(() => window.__game.view.you);
+      ok(you === 0, 'table full with AI -> host enters the game');
+      ok(errs.length === 0, 'host add-AI flow: no page errors');
+      await H.close();
+    }
+    // ---- single-player vs AI: room.html?mode=ai starts immediately with AI seats ----
+    {
+      const A = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+      const errs = []; A.on('pageerror', (e) => errs.push(String(e)));
+      await A.goto(`http://127.0.0.1:${port}/room.html?mode=ai&game=loveletter&seats=2`, { waitUntil: 'networkidle' });
+      await A.waitForURL(/games\.html/, { timeout: 8000 });
+      await A.waitForFunction(() => window.__game && window.__game.view, null, { timeout: 8000 });
+      const info = await A.evaluate(() => ({ you: window.__game.view.you, bots: window.__game.bots, ai: window.__game.aiMode }));
+      ok(info.you === 0 && info.ai === true && info.bots[1] === 'heuristic', 'single-player mode fills the other seats with heuristic AI');
+      ok(errs.length === 0, 'single-player flow: no page errors');
+      await A.close();
+    }
     // ---- matchmaking queue: enough players -> server creates the room and moves them in ----
     {
       const qurl = `http://127.0.0.1:${port}/room.html?game=gomoku&seats=2&match=1&server=${srvParam}`;

@@ -36,6 +36,10 @@ export interface RoomRecord {
   /** display name per seat (from the session that took the seat), for the room/lobby UI */
   names?: (string | null)[];
   reserved: (Reservation | null)[];
+  /** bot id per seat (null = human/empty); set by the room host via the addBot control frame */
+  bots?: (string | null)[];
+  /** seat of the room host (the first human to join; may add/remove AI seats) */
+  host?: number;
   lastActive: number;
   createdAt: number;
   stateDigest?: string;
@@ -68,7 +72,7 @@ export function digestView(view: GameView): string { return hashString(JSON.stri
 // ------------------------------------------------------------------ Drizzle schemas (one per dialect)
 const sRooms = sqliteTable('rooms', {
   name: stext('name').primaryKey(), game: stext('game').notNull(), seed: sinteger('seed').notNull(), seats: sinteger('seats').notNull(),
-  seq: sinteger('seq').notNull(), lastActive: sinteger('last_active').notNull(), createdAt: sinteger('created_at').notNull(), stateDigest: stext('state_digest'), names: stext('names'),
+  seq: sinteger('seq').notNull(), lastActive: sinteger('last_active').notNull(), createdAt: sinteger('created_at').notNull(), stateDigest: stext('state_digest'), names: stext('names'), bots: stext('bots'), host: sinteger('host'),
 });
 const sLeases = sqliteTable('leases', { name: stext('name').primaryKey(), nodeId: stext('node_id').notNull(), until: sinteger('until').notNull() });
 const sSeats = sqliteTable('seats', {
@@ -80,7 +84,7 @@ const sEvents = sqliteTable('events', {
 
 const pRooms = pgTable('rooms', {
   name: ptext('name').primaryKey(), game: ptext('game').notNull(), seed: pbigint('seed', { mode: 'number' }).notNull(), seats: pinteger('seats').notNull(),
-  seq: pinteger('seq').notNull(), lastActive: pbigint('last_active', { mode: 'number' }).notNull(), createdAt: pbigint('created_at', { mode: 'number' }).notNull(), stateDigest: ptext('state_digest'), names: ptext('names'),
+  seq: pinteger('seq').notNull(), lastActive: pbigint('last_active', { mode: 'number' }).notNull(), createdAt: pbigint('created_at', { mode: 'number' }).notNull(), stateDigest: ptext('state_digest'), names: ptext('names'), bots: ptext('bots'), host: pinteger('host'),
 });
 const pLeases = pgTable('leases', { name: ptext('name').primaryKey(), nodeId: ptext('node_id').notNull(), until: pbigint('until', { mode: 'number' }).notNull() });
 const pSeats = pgTable('seats', {
@@ -118,23 +122,31 @@ class DrizzleRoomStore implements RoomStore {
       reserved.push(s.reservedUntil != null ? { token: String(s.token ?? ''), until: Number(s.reservedUntil) } : null);
     }
     for (let i = seatRows.length; i < room.seats; i++) { tokens.push(null); reserved.push(null); }
+    let names: (string | null)[] | undefined;
+    try { if (room.names) names = JSON.parse(String(room.names)) as (string | null)[]; } catch { /* */ }
+    let bots: (string | null)[] | undefined;
+    try { if (room.bots) bots = JSON.parse(String(room.bots)) as (string | null)[]; } catch { /* */ }
     return {
       v: 1, name: room.name, game: room.game, seed: Number(room.seed), seats: Number(room.seats), seq: Number(room.seq),
       log: eventRows.map((e: { seat: number; msg: Record<string, unknown> }) => ({ seat: e.seat, msg: e.msg })),
       tokens, reserved: reserved.slice(0, room.seats), lastActive: Number(room.lastActive), createdAt: Number(room.createdAt),
       ...(room.stateDigest != null ? { stateDigest: room.stateDigest } : {}),
+      ...(names ? { names } : {}), ...(bots ? { bots } : {}),
+      ...(room.host != null ? { host: Number(room.host) } : {}),
     };
   }
 
   async save(rec: RoomRecord): Promise<void> {
     const T = this.T;
     const namesJson = rec.names ? JSON.stringify(rec.names) : null;
+    const botsJson = rec.bots ? JSON.stringify(rec.bots) : null;
+    const host = rec.host ?? null;
     await this.db.insert(T.rooms).values({
       name: rec.name, game: rec.game, seed: rec.seed, seats: rec.seats, seq: rec.seq,
-      lastActive: rec.lastActive, createdAt: rec.createdAt, stateDigest: rec.stateDigest ?? null, names: namesJson,
+      lastActive: rec.lastActive, createdAt: rec.createdAt, stateDigest: rec.stateDigest ?? null, names: namesJson, bots: botsJson, host,
     }).onConflictDoUpdate({
       target: T.rooms.name,
-      set: { game: rec.game, seed: rec.seed, seats: rec.seats, seq: rec.seq, lastActive: rec.lastActive, stateDigest: rec.stateDigest ?? null, names: namesJson },
+      set: { game: rec.game, seed: rec.seed, seats: rec.seats, seq: rec.seq, lastActive: rec.lastActive, stateDigest: rec.stateDigest ?? null, names: namesJson, bots: botsJson, host },
     });
     for (let i = 0; i < rec.seats; i++) {
       const tok = rec.tokens[i] ?? null;
@@ -203,7 +215,7 @@ export class SqliteRoomStore extends DrizzleRoomStore {
     try { this.raw.exec('PRAGMA busy_timeout = 5000;'); } catch { /* */ }
     try { this.raw.exec('PRAGMA journal_mode = WAL;'); } catch { /* :memory: has no WAL */ }
     const ddl = [
-      `CREATE TABLE IF NOT EXISTS rooms (name TEXT PRIMARY KEY, game TEXT NOT NULL, seed INTEGER NOT NULL, seats INTEGER NOT NULL, seq INTEGER NOT NULL, last_active INTEGER NOT NULL, created_at INTEGER NOT NULL, state_digest TEXT, names TEXT)`,
+      `CREATE TABLE IF NOT EXISTS rooms (name TEXT PRIMARY KEY, game TEXT NOT NULL, seed INTEGER NOT NULL, seats INTEGER NOT NULL, seq INTEGER NOT NULL, last_active INTEGER NOT NULL, created_at INTEGER NOT NULL, state_digest TEXT, names TEXT, bots TEXT, host INTEGER)`,
       `CREATE TABLE IF NOT EXISTS leases (name TEXT PRIMARY KEY, node_id TEXT NOT NULL, until INTEGER NOT NULL)`,
       `CREATE TABLE IF NOT EXISTS seats (room_name TEXT NOT NULL, seat INTEGER NOT NULL, token TEXT, reserved_until INTEGER, PRIMARY KEY (room_name, seat))`,
       `CREATE TABLE IF NOT EXISTS events (room_name TEXT NOT NULL, ord INTEGER NOT NULL, seat INTEGER NOT NULL, msg TEXT NOT NULL, PRIMARY KEY (room_name, ord))`,
@@ -217,7 +229,12 @@ export class SqliteRoomStore extends DrizzleRoomStore {
       }
     }
     // migrate older DBs: add the names column if it is missing
-    try { const cols = this.raw.prepare('PRAGMA table_info(rooms)').all() as { name: string }[]; if (!cols.some((c) => c.name === 'names')) this.raw.exec('ALTER TABLE rooms ADD COLUMN names TEXT'); } catch { /* */ }
+    try {
+      const cols = this.raw.prepare('PRAGMA table_info(rooms)').all() as { name: string }[];
+      if (!cols.some((c) => c.name === 'names')) this.raw.exec('ALTER TABLE rooms ADD COLUMN names TEXT');
+      if (!cols.some((c) => c.name === 'bots')) this.raw.exec('ALTER TABLE rooms ADD COLUMN bots TEXT');
+      if (!cols.some((c) => c.name === 'host')) this.raw.exec('ALTER TABLE rooms ADD COLUMN host INTEGER');
+    } catch { /* */ }
     this.db = drizzleSqlite(async (sqlText: string, params: unknown[], method: string) => {
       const stmt = this.raw.prepare(sqlText);
       const args = params as (string | number | null)[];
@@ -263,7 +280,7 @@ export class PgRoomStore extends DrizzleRoomStore {
       return;
     } catch { /* not initialised */ }
     const ddl = [
-      `CREATE TABLE IF NOT EXISTS rooms (name TEXT PRIMARY KEY, game TEXT NOT NULL, seed BIGINT NOT NULL, seats INTEGER NOT NULL, seq INTEGER NOT NULL, last_active BIGINT NOT NULL, created_at BIGINT NOT NULL, state_digest TEXT, names TEXT)`,
+      `CREATE TABLE IF NOT EXISTS rooms (name TEXT PRIMARY KEY, game TEXT NOT NULL, seed BIGINT NOT NULL, seats INTEGER NOT NULL, seq INTEGER NOT NULL, last_active BIGINT NOT NULL, created_at BIGINT NOT NULL, state_digest TEXT, names TEXT, bots TEXT, host INTEGER)`,
       `CREATE TABLE IF NOT EXISTS leases (name TEXT PRIMARY KEY, node_id TEXT NOT NULL, until BIGINT NOT NULL)`,
       `CREATE TABLE IF NOT EXISTS seats (room_name TEXT NOT NULL, seat INTEGER NOT NULL, token TEXT, reserved_until BIGINT, PRIMARY KEY (room_name, seat))`,
       `CREATE TABLE IF NOT EXISTS events (room_name TEXT NOT NULL, ord INTEGER NOT NULL, seat INTEGER NOT NULL, msg JSONB NOT NULL, PRIMARY KEY (room_name, ord))`,
