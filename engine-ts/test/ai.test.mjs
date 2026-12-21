@@ -451,3 +451,15 @@ test('ai: every game has a heuristic scoreAction and heuristic beats random on a
     assert.ok(hw > rw, `${id} heuristic wins more than random (${hw} vs ${rw})`);
   }
 });
+
+test('ai: all-heuristic (all-AI) games reach game over for every wasm pack (no stalls)', async () => {
+  // every game must complete when every seat is controlled by the heuristic bot (no random, no human)
+  const ids = ALL_IDS;
+  for (const id of ids) {
+    const mod = await loadWasmPack(path.join(PACKS, `${id}.wasm`), { ...META[id], id });
+    for (const seed of [7000, 7101]) {
+      const ep = ai.playEpisode(mod, { seed, bots: new Array(mod.minSeats).fill('heuristic'), maxSteps: 700 });
+      assert.equal(ep.done, true, `${id} seed ${seed} all-heuristic game finished (steps=${ep.steps})`);
+    }
+  }
+});

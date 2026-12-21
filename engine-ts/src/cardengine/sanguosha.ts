@@ -192,11 +192,32 @@ export function createSanguosha(opts: SGOpts = {}): GameState {
 // ---------------------------------------------------------------------------------------------------
 // Turn flow
 // ---------------------------------------------------------------------------------------------------
+function heroIsAlive(state: GameState, p: PlayerId): boolean {
+  const h = heroEnt(state, p);
+  return h.area === 'hero' && healthOfPlayer(state, p) > 0;
+}
+/** Next living seat after p (wrapping), or p itself if nobody else is alive. */
+function nextAliveSeat(state: GameState, p: PlayerId): PlayerId {
+  const n = seatCount(state);
+  for (let i = 1; i <= n; i++) { const q = (p + i) % n; if (heroIsAlive(state, q)) return q; }
+  return p;
+}
+/** Draw rule: when every player's deck is empty, the game is a draw (no reshuffle in this ruleset). */
+function checkDeckDraw(state: GameState): boolean {
+  if (state.over) return true;
+  for (const pl of state.players) if (heroIsAlive(state, pl.id) && inArea(state, pl.id, 'deck').length > 0) return false;
+  state.over = { winner: 'draw' };
+  return true;
+}
+
 export function sgBeginTurn(state: GameState, p: PlayerId) {
   state.turn = { active: p, number: state.turn.number, phase: 'play' };
+  // the engine's canAct() gate follows flow.actor — advance it with the turn so every seat may act
+  state.flow.actor = p;
   const h = heroEnt(state, p);
   { const r = entityResource(h, 'actions'); r.max = 1; r.cur = 1; }
   applyEffects(state, [{ kind: 'draw', player: p, n: 2 }]);
+  checkDeckDraw(state);
 }
 
 export function sgEndTurn(state: GameState) {
@@ -206,7 +227,7 @@ export function sgEndTurn(state: GameState) {
   const limit = Math.max(0, healthOfPlayer(state, p));
   const over = hand.length - limit;
   for (let i = 0; i < over; i++) resolveEffect(state, { kind: 'move', id: hand[i]!.id, to: 'graveyard' });
-  const next = (p + 1) % seatCount(state);
+  const next = nextAliveSeat(state, p);
   state.turn.number += 1;
   sgBeginTurn(state, next);
 }

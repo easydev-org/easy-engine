@@ -2275,14 +2275,14 @@
       "title": "狼人杀",
       "minSeats": 6,
       "maxSeats": 6,
-      "version": "073f8ae62c6952b8.177e7002",
+      "version": "be95e8b93e413d82.177e7002",
       "logic": {
-        "version": "073f8ae62c6952b8",
+        "version": "be95e8b93e413d82",
         "files": [
           {
             "path": "packs/werewolf.wasm",
-            "sha256": "3d656a08087e2517867bc9eb2b8aebeec75c14998b1ea4a80cc9607128f31fe6",
-            "bytes": 20467
+            "sha256": "8d4bd0df347a8379dda25e6cbe65e79393c085977cf6698b9ef8a7b58399a6f7",
+            "bytes": 22729
           },
           {
             "path": "packs/werewolf.meta.json",
@@ -3256,14 +3256,14 @@
       "title": "三国杀",
       "minSeats": 4,
       "maxSeats": 4,
-      "version": "fc7e9858606b6bf8.177e7002",
+      "version": "e2cb0efe8c24593d.177e7002",
       "logic": {
-        "version": "fc7e9858606b6bf8",
+        "version": "e2cb0efe8c24593d",
         "files": [
           {
             "path": "packs/sanguosha.wasm",
-            "sha256": "e0d3225ebf94e14f3022be9b0c3bb3b42eb5fa2ad48a23776b0bafaa140f8650",
-            "bytes": 36596
+            "sha256": "e7fdee10661f9856c7e0badedd6767dd697fc3581f4ed8c310cf484372b28d96",
+            "bytes": 36949
           },
           {
             "path": "packs/sanguosha.meta.json",
@@ -4564,14 +4564,14 @@
       "title": "中国象棋",
       "minSeats": 2,
       "maxSeats": 2,
-      "version": "d575400395db90ae.177e7002",
+      "version": "e1b3bb2e6dbf5861.177e7002",
       "logic": {
-        "version": "d575400395db90ae",
+        "version": "e1b3bb2e6dbf5861",
         "files": [
           {
             "path": "packs/xiangqi.wasm",
-            "sha256": "9aa2b15976cd250184728f39f52eb4702ee8ad3d8c242680af9c3801519e089f",
-            "bytes": 23374
+            "sha256": "9782630e77463180ad74633cb9d1f1093819f21909d3a06fec9c8d4052dcaa26",
+            "bytes": 23482
           },
           {
             "path": "packs/xiangqi.meta.json",

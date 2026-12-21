@@ -476,8 +476,27 @@ const HINTS: Record<string, AiHints> = {
       return s;
     },
   },
-  // UNO: play action cards / high numbers, keep wild cards for when needed; prefer reducing hand size.
+  // UNO: wild cards need a chosen colour (the renderer adds `color` in fire(); the generic expansion has
+  // no colour). Add one candidate per colour for wild/wild4, preferring the colour we hold most of.
   uno: {
+    extraActions(view, generic) {
+      const hand = view.seats[view.you]?.hand ?? [];
+      const out: Candidate[] = [];
+      const colours = ['red', 'yellow', 'green', 'blue'];
+      // most-held colour in hand → best default for wild
+      const cnt: Record<string, number> = {};
+      for (const c of hand) { const s = String(c.suit ?? ''); if (colours.includes(s)) cnt[s] = (cnt[s] ?? 0) + 1; }
+      const order = [...colours].sort((a, b) => (cnt[b] ?? 0) - (cnt[a] ?? 0));
+      for (const cand of generic) {
+        const uid = Number(cand.action.uid);
+        const card = hand.find((c) => c.uid === uid);
+        const name = String(card?.name ?? card?.rank ?? '');
+        if (card && (name === 'wild' || name === 'wild4' || String(card.suit) === 'wild')) {
+          for (const col of order) out.push(c({ ...cand.action, color: col }));
+        } else out.push(cand);
+      }
+      return out;
+    },
     scoreAction(view, a) {
       if (a.type === 'draw') return -2;
       const hand = view.seats[view.you]?.hand ?? [];

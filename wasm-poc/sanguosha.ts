@@ -3,8 +3,7 @@
 // per-card suit/rank (ids 9000000+seat*1000+k), 杀→闪 response window (pass = take 1 damage), 桃 heal /
 // 濒死 rescue, equipment slots, 决斗 alternating 杀, discard-to-hp at end turn, and identity win conditions.
 // The dying rule is deterministic (+ no prompt for a dead victim), so it is implemented directly.
-// Reproduces the TS module's flow.actor quirk: perform() gates on flow.actor, which sgBeginTurn never
-// updates, so only seat 0 (the initial flow actor) may ever act outside a response window.
+// perform() gates on flow.actor, which sgBeginTurn advances with the active seat (same as TS).
 // ABI: create(seed,seats) / intent(gid,seat,msg) / gview(gid,seat).
 let inBump: usize = 0;
 export function alloc(len: i32): usize { const p = inBump; inBump += len; return p; }
@@ -396,9 +395,20 @@ export function create(seed: i32, seats: i32): i32 {
   return 1;
 }
 
+function heroIsAlive(p: i32): bool { return heroAlive[p] && hpOf(p) > 0; }
+function nextAliveSeat(p: i32): i32 {
+  for (let i = 1; i <= G_.n; i++) { const q = (p + i) % G_.n; if (heroIsAlive(q)) return q; }
+  return p;
+}
+function checkDeckDraw(): void {
+  if (G_.over != -2) return;
+  for (let s = 0; s < G_.n; s++) if (heroIsAlive(s) && G_.deck[s].length > 0) return;
+  G_.over = -1;
+}
 function sgBeginTurn(p: i32): void {
-  G_.turnActive = p; G_.phase = 'play'; G_.actions[p] = 1;
+  G_.turnActive = p; G_.phase = 'play'; G_.actions[p] = 1; G_.flowActor = p;
   drawCards(p, 2);
+  checkDeckDraw();
 }
 
 function sgEndTurn(): void {
@@ -407,7 +417,7 @@ function sgEndTurn(): void {
   const snapshot: i32[] = G_.hand[p].slice(0);
   let over = snapshot.length - limit;
   for (let i = 0; i < over; i++) { const id = snapshot[i]; const e = mk(E_MOVE); e.id = id; e.to = 'grave'; resolveEffect(e, 0); }
-  const next = (p + 1) % G_.n;
+  const next = nextAliveSeat(p);
   G_.turnNumber += 1;
   sgBeginTurn(next);
 }

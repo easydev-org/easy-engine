@@ -18,7 +18,7 @@ export const K = 1, A = 2, E = 3, H = 4, R = 5, C = 6, P = 7;
 export const GLYPH: Record<number, [string, string]> = {
   1: ['帅', '将'], 2: ['仕', '士'], 3: ['相', '象'], 4: ['马', '马'], 5: ['车', '车'], 6: ['炮', '砲'], 7: ['兵', '卒'],
 };
-interface Box { p: number[]; actor: number; over: number | 'draw' | null; sel: number }
+interface Box { p: number[]; actor: number; over: number | 'draw' | null; sel: number; halfmove: number }
 const boxOf = (g: GameState) => g.box as Box;
 const sideOf = (pc: number) => (pc > 0 ? 0 : 1); // 0 red, 1 black
 const on = (p: number[], r: number, c: number) => (r < 0 || r >= ROWS || c < 0 || c >= COLS ? 0 : p[r * COLS + c]!);
@@ -197,7 +197,7 @@ export const xiangqi: GameModule = {
   id: 'xiangqi', title: '中国象棋', minSeats: 2, maxSeats: 2,
   create(seed, seats = 2) {
     const g = buildGame({ seed, seats, cards: {}, areas: [{ id: 'hero', inPlay: false }, { id: 'deck', order: 'top' }, { id: 'hand', order: 'end' }, { id: 'discard', order: 'end' }], shared: [], heroStats: () => ({}), phases: ['play'] });
-    g.box = { p: initialBoard(), actor: 0, over: null, sel: -1 } as never;
+    g.box = { p: initialBoard(), actor: 0, over: null, sel: -1, halfmove: 0 } as never;
     g.flow.actor = 0; g.turn.active = 0;
     return g;
   },
@@ -280,7 +280,9 @@ export const xiangqi: GameModule = {
       if (captured !== 0 && Math.abs(captured) === K) { B.over = seat; g.over = { winner: seat }; return undefined; }
       const opp = 1 - seat;
       if (!allLegalMoves(B.p, opp).length) { B.over = seat; g.over = { winner: seat }; return undefined; } // checkmate or stalemate
-      // 60-move / no-capture draw is not enforced (kept simple)
+      // 60-move (120 plies) no-capture rule: a draw, so endless shuffling terminates
+      B.halfmove = captured !== 0 ? 0 : (B.halfmove ?? 0) + 1;
+      if (B.halfmove >= 120) { B.over = 'draw'; g.over = { winner: 'draw' }; return undefined; }
       B.actor = opp; g.flow.actor = opp; g.turn.active = opp;
       return undefined;
     }

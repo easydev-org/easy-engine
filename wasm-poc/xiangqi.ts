@@ -32,7 +32,7 @@ const D4: StaticArray<i32> = [ -1, 0, 1, 0, 0, -1, 0, 1 ];
 const DD: StaticArray<i32> = [ -1, -1, -1, 1, 1, -1, 1, 1 ];
 const KN: StaticArray<i32> = [ -2, -1, -2, 1, 2, -1, 2, 1, -1, -2, -1, 2, 1, -2, 1, 2 ];
 const EL: StaticArray<i32> = [ -2, -2, -2, 2, 2, -2, 2, 2 ];
-class G { p: Int32Array = new Int32Array(90); actor: i32 = 0; over: i32 = -2; sel: i32 = -1; }
+class G { p: Int32Array = new Int32Array(90); actor: i32 = 0; over: i32 = -2; sel: i32 = -1; half: i32 = 0; }
 let G_ = new G();
 const tmpTo: Int32Array = new Int32Array(64);
 const tmpQ: Int32Array = new Int32Array(90);
@@ -183,7 +183,7 @@ export function create(seed: i32, seats: i32): i32 {
   for (let c = 0; c < COLS; c++) { G_.p[0 * COLS + c] = -back[c]!; G_.p[9 * COLS + c] = back[c]!; }
   G_.p[2 * COLS + 1] = -C; G_.p[2 * COLS + 7] = -C; G_.p[7 * COLS + 1] = C; G_.p[7 * COLS + 7] = C;
   for (let i = 0; i < 5; i++) { const c = i * 2; G_.p[3 * COLS + c] = -P; G_.p[6 * COLS + c] = P; }
-  G_.actor = 0; G_.over = -2; G_.sel = -1;
+  G_.actor = 0; G_.over = -2; G_.sel = -1; G_.half = 0;
   return 1;
 }
 const legalTmp: Int32Array = new Int32Array(64);
@@ -224,6 +224,9 @@ export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
     if (captured != 0 && (captured == K || captured == -K)) { G_.over = seat; return 0; }
     const opp = 1 - seat;
     if (!anyLegal(G_.p, opp)) { G_.over = seat; return 0; }
+    // 60-move (120 plies) no-capture rule: draw
+    G_.half = captured != 0 ? 0 : G_.half + 1;
+    if (G_.half >= 120) { G_.over = -1; return 0; }
     G_.actor = opp;
     return 0;
   }

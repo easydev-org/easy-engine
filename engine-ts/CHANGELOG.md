@@ -24,6 +24,19 @@ Rules:
 
 ## [Unreleased]
 
+### Fixed — all-AI games now always finish (UNO wild colour, werewolf prompts/skips, 三国杀 flow/draw, 象棋 draw, hunter shot)
+- **UNO**: `hints.uno.extraActions` adds one candidate per colour for wild/wild4 (the renderer adds `color`;
+  the generic expansion had none, so every wild play was rejected and all-AI games never finished).
+- **狼人杀** (TS + wasm): `gview` now emits real prompt actions (kill/check/heal/poison/pass/vote/shoot) instead
+  of an empty action list; the dead-seat gate no longer blocks the hunter's `shoot`; `advancePhase()` skips
+  night phases whose role is dead (witch/seer), so the game can't stall.
+- **三国杀** (TS + wasm): `sgBeginTurn` advances `flow.actor` (previously only seat 0 could ever act — the
+  old "quirk" made all-AI games spin forever); dead seats are skipped when advancing the turn; when every
+  living player's deck is empty the round ends as a draw (no reshuffle in this ruleset).
+- **中国象棋** (TS + wasm): 60-move (120-ply) no-capture draw rule (mirrors chess) so endless shuffling ends.
+- `test/ai.test.mjs` 23 tests (all-heuristic games finish for every pack); all 20 parity checks PASS, 294 unit
+  tests pass; full all-AI completion verified for all 15 games.
+
 ### Added — heuristic AI for every game (scoreAction priors in `ai/hints.ts`)
 - Every one of the 15 games now has a `scoreAction` prior so the `heuristic` bot is meaningful everywhere
   (previously doudizhu/hearthstone/sanguosha/autochess/werewolf/gofish/gomoku/connect4 only):

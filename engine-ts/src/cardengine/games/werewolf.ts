@@ -30,6 +30,26 @@ function checkWin(g: GameState) {
   else if (w >= v) { g.over = { winner: wolves(g)[0]! }; g.vars.winText = 2; }
 }
 
+// Advance past a night phase whose acting role is dead or missing (e.g. the witch was lynched), so the game
+// can never stall waiting for a dead role. Also handles the hunter shot window (pendingHunter).
+function advancePhase(g: GameState): void {
+  let guard = 0;
+  while (!g.over && guard++ < 8) {
+    const phase = g.vars.phase ?? 0;
+    if (phase === 1) {
+      const seerAlive = g.players.some((p) => alive(g, p.id) && role(g, p.id) === '预言家');
+      if (!seerAlive) { g.vars.phase = 2; continue; }
+      return;
+    }
+    if (phase === 2) {
+      const witchAlive = g.players.some((p) => alive(g, p.id) && role(g, p.id) === '女巫');
+      if (!witchAlive) { g.vars.phase = 3; continue; }
+      return;
+    }
+    return;
+  }
+}
+
 export const werewolf: GameModule = {
   id: 'werewolf', title: '狼人杀', minSeats: 6, maxSeats: 6,
   create(seed, seats = 6) {
@@ -51,24 +71,50 @@ export const werewolf: GameModule = {
     const phaseName = phase === 0 ? '夜晚·狼人行动' : phase === 1 ? '夜晚·预言家查验' : phase === 2 ? '夜晚·女巫行动' : '白天·投票';
     const myRole = viewer !== null ? role(g, viewer) : '';
     const canAct = viewer !== null && alive(g, viewer) && ((phase === 0 && myRole === '狼人') || (phase === 1 && myRole === '预言家') || (phase === 2 && myRole === '女巫') || phase === 3);
+    // prompt actions (mirrors the wasm gview): legal targets for the current phase + heal/poison/pass/shoot
+    let actions: { type: string; label: string; target?: { kind: 'player'; targets: number[] } }[] = [];
+    if (canAct && viewer !== null) {
+      if (phase === 0 || phase === 1 || phase === 3) {
+        const at = phase === 0 ? 'kill' : phase === 1 ? 'check' : 'vote';
+        const targets = g.players.filter((p) => alive(g, p.id) && p.id !== viewer && !(phase === 0 && role(g, p.id) === '狼人')).map((p) => p.id);
+        if (targets.length) actions.push({ type: at, label: '选择目标', target: { kind: 'player', targets } });
+      } else if (phase === 2) {
+        // witch: heal (if potion + night kill), poison (if potion), or pass
+        if ((g.vars.healPotion ?? 0) > 0 && (g.vars.nightKill ?? -1) >= 0) actions.push({ type: 'heal', label: '使用解药' });
+        if ((g.vars.poisonPotion ?? 0) > 0) {
+          const targets = g.players.filter((p) => alive(g, p.id) && p.id !== viewer).map((p) => p.id);
+          if (targets.length) actions.push({ type: 'poison', label: '使用毒药', target: { kind: 'player', targets } });
+        }
+        actions.push({ type: 'pass', label: '跳过' });
+      }
+      if (myRole === '猎人' && g.vars.pendingHunter === viewer) {
+        const targets = g.players.filter((p) => alive(g, p.id) && p.id !== viewer).map((p) => p.id);
+        if (targets.length) actions.push({ type: 'shoot', label: '开枪', target: { kind: 'player', targets } });
+      }
+    }
     return {
       game: 'werewolf', title: '狼人杀', you: viewer ?? -1, seats, table: [],
       chips: [phaseName, ...(viewer !== null ? [`你的身份 ${myRole}`] : []), ...(phase === 2 && viewer !== null && myRole === '女巫' && (g.vars.nightKill ?? -1) >= 0 ? [`今晚被杀: ${g.players[g.vars.nightKill as number]?.name}`] : [])],
       turn: { actor: null, step: phaseName, round: phase <= 1 ? 1 : 2 },
-      prompt: canAct && viewer !== null ? { yours: true, text: phase === 2 ? '投出你要放逐的人' : '选择目标', actions: [] } : null,
+      prompt: (canAct || (viewer !== null && myRole === '猎人' && g.vars.pendingHunter === viewer)) && viewer !== null ? { yours: true, text: phase === 2 ? '投出你要放逐的人' : '选择目标', actions: actions as never } : null,
       over: g.over ? { winner: g.over.winner as never, text: (g.vars.winText ?? 0) === 1 ? '村民阵营胜利' : (g.vars.winText === 2 ? '狼人阵营胜利' : '结束') } : null,
     };
   },
   intent(g, msg, seat) {
     if (g.over) return 'game over';
+    // the hunter may shoot after dying (pendingHunter), so the dead-seat gate must not block that
+    if (msg.type === 'shoot' && role(g, seat) === '猎人' && g.vars.pendingHunter === seat) {
+      const t = Number(msg.target); if (!alive(g, t)) return 'bad target';
+      kill(g, t); g.vars.pendingHunter = -1; checkWin(g); return undefined;
+    }
     if (!alive(g, seat)) return 'you are dead';
     const phase = g.vars.phase ?? 0;
     if (msg.type === 'kill' && phase === 0 && role(g, seat) === '狼人') {
       const t = Number(msg.target); if (!alive(g, t) || role(g, t) === '狼人') return 'bad target';
-      g.vars.nightKill = t; g.vars.phase = 1; return undefined;
+      g.vars.nightKill = t; g.vars.phase = 1; advancePhase(g); return undefined;
     }
     if (msg.type === 'check' && phase === 1 && role(g, seat) === '预言家') {
-      const t = Number(msg.target); g.vars.lastCheck = t; g.vars.lastCheckWolf = role(g, t) === '狼人' ? 1 : 0; g.vars.phase = 2; return undefined;
+      const t = Number(msg.target); g.vars.lastCheck = t; g.vars.lastCheckWolf = role(g, t) === '狼人' ? 1 : 0; g.vars.phase = 2; advancePhase(g); return undefined;
     }
     if (phase === 2 && role(g, seat) === '女巫') {
       if (msg.type === 'heal') { const k = g.vars.nightKill ?? -1; if ((g.vars.healPotion ?? 0) > 0 && k >= 0) { g.vars.healPotion = 0; g.vars.nightKill = -1; } g.vars.phase = 3; return undefined; }
@@ -103,7 +149,7 @@ export const werewolf: GameModule = {
           const po = g.vars.poison ?? -1;
           if (po >= 0) { resolveDeath(g, po, true); } // poisoned hunter cannot shoot
           checkWin(g);
-          g.vars.nightKill = -1; g.vars.poison = -1; g.vars.phase = 0; g.entities.delete(999);
+          g.vars.nightKill = -1; g.vars.poison = -1; g.vars.phase = 0; g.entities.delete(999); advancePhase(g);
         }
       }
       return undefined;

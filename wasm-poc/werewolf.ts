@@ -77,20 +77,44 @@ function getInt(raw: string, key: string, def: i32): i32 {
   if (!n.length) return def; return I32.parseInt(n);
 }
 
+function advancePhase(): void {
+  let guard = 0;
+  while (G_.over == -2 && guard++ < 8) {
+    if (G_.phase == 1) {
+      let seerAlive = false; for (let s = 0; s < G_.n; s++) if (G_.alive[s] && G_.role[s] == 3) seerAlive = true;
+      if (!seerAlive) { G_.phase = 2; continue; }
+      return;
+    }
+    if (G_.phase == 2) {
+      let witchAlive = false; for (let s = 0; s < G_.n; s++) if (G_.alive[s] && G_.role[s] == 4) witchAlive = true;
+      if (!witchAlive) { G_.phase = 3; continue; }
+      return;
+    }
+    return;
+  }
+}
+
 export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
   inBump = 65536; // reset input arena (host writes the next message at 65536)
   if (G_.over != -2) return 9;
+  const raw0 = readStr(msgPtr); const type0 = getStr(raw0, 'type');
+  // the hunter may shoot after dying (pendingHunter), so the dead-seat gate must not block that
+  if (type0 == 'shoot' && G_.role[seat] == 5 && G_.pendingHunter == seat) {
+    const t = getInt(raw0, 'target', -1);
+    if (t < 0 || t >= G_.n || !G_.alive[t]) return 2;
+    kill(t); G_.pendingHunter = -1; checkWin(); return 0;
+  }
   if (!G_.alive[seat]) return 10;
-  const raw = readStr(msgPtr); const type = getStr(raw, 'type');
+  const raw = raw0; const type = type0;
   const phase = G_.phase;
   if (type == 'kill' && phase == 0 && isWolf(G_.role[seat])) {
     const t = getInt(raw, 'target', -1);
     if (t < 0 || t >= G_.n || !G_.alive[t] || isWolf(G_.role[t])) return 2;
-    G_.nightKill = t; G_.phase = 1; return 0;
+    G_.nightKill = t; G_.phase = 1; advancePhase(); return 0;
   }
   if (type == 'check' && phase == 1 && G_.role[seat] == 3) {
     const t = getInt(raw, 'target', -1);
-    G_.lastCheck = t; G_.lastCheckWolf = (t >= 0 && t < G_.n && isWolf(G_.role[t])) ? 1 : 0; G_.phase = 2; return 0;
+    G_.lastCheck = t; G_.lastCheckWolf = (t >= 0 && t < G_.n && isWolf(G_.role[t])) ? 1 : 0; G_.phase = 2; advancePhase(); return 0;
   }
   if (phase == 2 && G_.role[seat] == 4) {
     if (type == 'heal') { const k = G_.nightKill; if (G_.healPotion > 0 && k >= 0) { G_.healPotion = 0; G_.nightKill = -1; } G_.phase = 3; return 0; }
@@ -124,7 +148,7 @@ export function intent(gid: i32, seat: i32, msgPtr: usize): i32 {
         const po = G_.poison;
         if (po >= 0) resolveDeath(po, true);
         checkWin();
-        G_.nightKill = -1; G_.poison = -1; G_.phase = 0;
+        G_.nightKill = -1; G_.poison = -1; G_.phase = 0; advancePhase();
         for (let i = 0; i < G_.n; i++) G_.votes[i] = -1;
       }
     }
@@ -144,19 +168,49 @@ export function gview(gid: i32, seat: i32): usize {
   }
   out += '],"table":[],"chips":["' + phaseName + '","你的身份 ' + myRole + '"],"turn":{"actor":null,"step":"' + phaseName + '","round":' + (phase <= 1 ? '1' : '2') + '},"prompt":';
   const canAct = G_.over == -2 && seat >= 0 && seat < G_.n && G_.alive[seat] && ((phase == 0 && isWolf(G_.role[seat])) || (phase == 1 && G_.role[seat] == 3) || (phase == 2 && G_.role[seat] == 4) || phase == 3);
+  const canShoot = G_.over == -2 && seat >= 0 && seat < G_.n && G_.role[seat] == 5 && G_.pendingHunter == seat;
   if (canAct) {
     const pt = phase == 2 ? '投出你要放逐的人' : '选择目标';
-    const at = phase == 0 ? 'kill' : phase == 1 ? 'check' : phase == 2 ? 'poison' : 'vote';
-    out += '{"yours":true,"text":"' + pt + '","actions":[{"type":"' + at + '","label":"选择目标","target":{"kind":"player","targets":[';
-    let first = true;
-    for (let s2 = 0; s2 < G_.n; s2++) {
-      if (!G_.alive[s2]) continue;
-      if (phase == 0) { if (isWolf(G_.role[s2])) continue; }          // wolves may not kill a wolf
-      else { if (s2 == seat) continue; }                              // check/poison/vote: not yourself
-      if (!first) out += ',';
-      first = false;
-      out += s2.toString();
+    out += '{"yours":true,"text":"' + pt + '","actions":[';
+    let firstA = true;
+    if (phase == 0 || phase == 1 || phase == 3) {
+      const at = phase == 0 ? 'kill' : phase == 1 ? 'check' : 'vote';
+      out += '{"type":"' + at + '","label":"选择目标","target":{"kind":"player","targets":[';
+      let first = true;
+      for (let s2 = 0; s2 < G_.n; s2++) {
+        if (!G_.alive[s2]) continue;
+        if (phase == 0) { if (isWolf(G_.role[s2])) continue; }          // wolves may not kill a wolf
+        else { if (s2 == seat) continue; }                              // check/poison/vote: not yourself
+        if (!first) out += ',';
+        first = false;
+        out += s2.toString();
+      }
+      out += ']}}'; firstA = false;
+    } else {
+      // witch: heal (if potion + night kill), poison (if potion), pass
+      if (G_.healPotion > 0 && G_.nightKill >= 0) { out += '{"type":"heal","label":"使用解药"}'; firstA = false; }
+      if (G_.poisonPotion > 0) {
+        if (!firstA) out += ',';
+        out += '{"type":"poison","label":"使用毒药","target":{"kind":"player","targets":[';
+        let first = true;
+        for (let s2 = 0; s2 < G_.n; s2++) { if (!G_.alive[s2] || s2 == seat) continue; if (!first) out += ','; first = false; out += s2.toString(); }
+        out += ']}}'; firstA = false;
+      }
+      if (!firstA) out += ',';
+      out += '{"type":"pass","label":"跳过"}'; firstA = false;
     }
+    if (canShoot) {
+      if (!firstA) out += ',';
+      out += '{"type":"shoot","label":"开枪","target":{"kind":"player","targets":[';
+      let first = true;
+      for (let s2 = 0; s2 < G_.n; s2++) { if (!G_.alive[s2] || s2 == seat) continue; if (!first) out += ','; first = false; out += s2.toString(); }
+      out += ']}}';
+    }
+    out += ']}';
+  } else if (canShoot) {
+    out += '{"yours":true,"text":"选择目标","actions":[{"type":"shoot","label":"开枪","target":{"kind":"player","targets":[';
+    let first = true;
+    for (let s2 = 0; s2 < G_.n; s2++) { if (!G_.alive[s2] || s2 == seat) continue; if (!first) out += ','; first = false; out += s2.toString(); }
     out += ']}}]}';
   } else out += 'null';
   out += ',"over":';
