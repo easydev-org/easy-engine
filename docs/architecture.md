@@ -154,13 +154,20 @@ is no per-game AI code; only optional per-game hints.
   payload merged). DOM-free, so UI and AI share one definition.
 - `hints.ts` — optional per-game extras: 斗地主 combinations, 情书 Guard guesses, 炉石 `actor` + attack targets,
   三国杀 `sg:*` card actions, 自走棋 buy, 狼人杀 phase actions, 钓鱼 (rank × target), 五子棋 win/block score.
-- `observation.ts` — one fixed-size encoder for all games: `Float32Array(OBS_DIM=3238)`, `OBS_VERSION=3`.
-  State block `[0:313]`: bias, turn, seat one-hot, chip hashes + numbers, own-hand rank histogram
-  (3..2/小王/大王) + card hashes, table, per-seat status one-hot, prompt summary. Candidate block
-  `[313:313+225*12]`: 12 floats per candidate (type, pass/end, play-like, card count, target, rank,
-  guess/value, present, max/min rank, distinct ranks, board slot). Mask `[..+225]`; `MAX_CAND=225` covers
-  a full 15×15 board. `boardObserve(view, cands)` gives 4×15×15 spatial planes (my pieces, opponent pieces,
-  legal candidate cells, valid cells) for grid games. Input is `view(g, seat)` → opponent hands masked.
+- `observation.ts` — one fixed-size encoder for all games: `Float32Array(OBS_DIM=3627)`, `OBS_VERSION=4`.
+  State block `[0:702]`: bias, turn, seat one-hot, chip hashes + numbers, own-hand rank histogram
+  (3..2/小王/大王) + card hashes, table, per-seat status one-hot, prompt summary, and the **history block**
+  (last `MAX_HISTORY=8` accepted-action events, `EVENT_FEATS=31` each: seat one-hot, type hash, count/10,
+  target/64, slot/225, played-rank histogram, pass flag; plus per-seat cumulative played-rank histograms
+  6×20, global played-rank histogram 20, total event count). Events come from `GameEnv.events`, recorded
+  generically on every accepted intent (seat, type, selected items looked up in the actor's pre-action
+  view, target, board slot) — no per-game code, works for TS modules and `.wasm` packs. For card games
+  this is card counting (own hand + played ⇒ unseen); for board games items are empty and the event
+  carries the slot, so it degrades to a move history. Candidate block `[702:702+225*12]`: 12 floats per
+  candidate (type, pass/end, play-like, card count, target, rank, guess/value, present, max/min rank,
+  distinct ranks, board slot). Mask `[..+225]`; `MAX_CAND=225` covers a full 15×15 board.
+  `boardObserve(view, cands)` gives 4×15×15 spatial planes (my pieces, opponent pieces, legal candidate
+  cells, valid cells) for grid games. Input is `view(g, seat)` → opponent hands masked.
 - `env.ts` — `GameEnv { reset/create, actors, view, observe, candidates, step, clone, rewards, done }`
   over any `GameModule` (TS rules or a shipped `.wasm` pack). `actors()` fast path inspects only the turn
   actor's view (and scans other seats only for simultaneous phases like werewolf); views are cached per

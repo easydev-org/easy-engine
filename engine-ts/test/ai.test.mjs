@@ -19,9 +19,9 @@ const META = Object.fromEntries(readdirSync(PACKS).filter((f) => f.endsWith('.me
 const ALL_IDS = Object.keys(META).sort();
 
 test('ai: observation vector is fixed-size, finite and versioned', () => {
-  assert.equal(ai.OBS_VERSION, 3);
+  assert.equal(ai.OBS_VERSION, 4);
   const base = 1 + 4 + 4 + ai.MAX_SEATS + (4 + 1 + 6) + (ai.RANK_SLOTS + 1) + ai.MAX_HAND * 4 + ai.MAX_TABLE * 4
-    + ai.MAX_SEATS * (5 + 8) + (4 + 8);
+    + ai.MAX_SEATS * (5 + 8) + (4 + 8) + ai.MAX_HISTORY * ai.EVENT_FEATS + ai.MAX_SEATS * ai.RANK_SLOTS + ai.RANK_SLOTS + 1;
   assert.equal(ai.OBS_BASE_DIM, base);
   assert.equal(ai.CAND_FEATS, 12);
   assert.equal(ai.MAX_CAND, 225);
@@ -49,7 +49,7 @@ test('ai: observation vector is fixed-size, finite and versioned', () => {
 
 test('ai: schema descriptor matches observation dimension', () => {
   const s = ai.GameEnv.schema();
-  assert.deepEqual(s, { obsVersion: 3, obsDim: ai.OBS_DIM });
+  assert.deepEqual(s, { obsVersion: 4, obsDim: ai.OBS_DIM });
 });
 
 test('ai: generic prompt expansion mirrors the renderer fire() mapping', () => {
@@ -336,4 +336,48 @@ test('ai: PolicyNet loads a v3 header+weights file and scores candidates (mlp + 
     assert.ok(Number.isFinite(value), `${mode} value finite`);
   }
   rmSync(tmp, { force: true });
+});
+
+test('ai: generic event history records accepted actions and feeds the observation (card counting)', () => {
+  const mod = getGame('doudizhu');
+  const env = new ai.GameEnv(mod, { seed: 7, seats: 3 });
+  assert.equal(env.events.length, 0);
+  // bid then play a single card; events must capture seat/type/items from the actor's view
+  const bid = env.candidates(0).find((c) => c.action.type === 'bid3' || (c.action.type === 'bid' && c.action.value === 3));
+  assert.ok(env.step(0, bid.action).ok);
+  // whoever is the landlord now leads: play the first single card candidate
+  const actor = env.actors()[0];
+  const cands = env.candidates(actor);
+  const play = cands.find((c) => c.action.type === 'play' && Array.isArray(c.action.uids) && c.action.uids.length === 1);
+  assert.ok(play, 'single-card play candidate exists');
+  assert.ok(env.step(actor, play.action).ok);
+  assert.equal(env.events.length, 2);
+  assert.equal(env.events[0].seat, 0);
+  assert.equal(env.events[0].type === 'bid' || env.events[0].type === 'bid3', true);
+  assert.equal(env.events[1].seat, actor);
+  assert.equal(env.events[1].type, 'play');
+  assert.equal(env.events[1].items.length, 1, 'played card resolved to its view item');
+  assert.ok(env.events[1].items[0].rank || env.events[1].items[0].name, 'item carries rank/name');
+  // observation contains the history block: the last event's seat one-hot + played-rank histogram
+  const o = env.observe(env.actors()[0]);
+  const histStart = ai.OBS_BASE_DIM - (ai.MAX_HISTORY * ai.EVENT_FEATS + ai.MAX_SEATS * ai.RANK_SLOTS + ai.RANK_SLOTS + 1);
+  const lastEvStart = histStart + (ai.MAX_HISTORY - 1) * ai.EVENT_FEATS;
+  assert.equal(o[lastEvStart + actor], 1, 'newest event seat one-hot');
+  assert.ok(Math.abs(o[lastEvStart + ai.MAX_SEATS + 1] - 0.1) < 1e-5, 'count feature = cards/10');
+  const playedAllStart = histStart + ai.MAX_HISTORY * ai.EVENT_FEATS + ai.MAX_SEATS * ai.RANK_SLOTS;
+  let sum = 0; for (let i = 0; i < ai.RANK_SLOTS; i++) sum += o[playedAllStart + i] ?? 0;
+  assert.ok(sum > 0, 'global played-rank histogram non-empty after a play');
+  assert.ok(Math.abs(o[playedAllStart + ai.RANK_SLOTS] - 0.02) < 1e-5, 'event count / 100');
+});
+
+test('ai: event history is copied by clone() and survives replay (wasm)', async () => {
+  const mod = await loadWasmPack(path.join(PACKS, 'gomoku.wasm'), { ...META.gomoku, id: 'gomoku' });
+  const env = new ai.GameEnv(mod, { seed: 5, seats: 2 });
+  const c = env.candidates(0)[0];
+  assert.ok(env.step(0, c.action).ok);
+  assert.equal(env.events.length, 1);
+  assert.equal(env.events[0].slot, Number(c.action.target) - 1, 'board slot recorded for placement');
+  const branch = env.clone();
+  assert.equal(branch.events.length, 1, 'clone keeps events');
+  assert.equal(branch.events[0].slot, env.events[0].slot);
 });

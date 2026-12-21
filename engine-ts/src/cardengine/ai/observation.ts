@@ -1,4 +1,4 @@
-// GENERIC OBSERVATION v3 — turn a per-seat GameView (already masked: opponent hands are absent) into a
+// GENERIC OBSERVATION v4 — turn a per-seat GameView (already masked: opponent hands are absent) into a
 // fixed-size numeric vector plus a schema version. One encoder for every game; no per-game code.
 //
 // v3 state block (OBS_BASE_DIM floats, see below) is compact and rank-aware:
@@ -9,6 +9,13 @@
 //   · shared table cards
 //   · per-seat: alive, hand count, status count, zone count, numeric score, status[0] one-hot
 //   · prompt summary + action type hashes
+//   · HISTORY block (generic, derived from the accepted-action event log — no per-game code):
+//       - last MAX_HISTORY=8 events, each encoded as: seat one-hot (6), type hash, count/10, target/64,
+//         slot/225, rank histogram of the items that event played (RANK_SLOTS=20), pass flag
+//       - per-seat cumulative played rank histogram (MAX_SEATS × RANK_SLOTS)
+//       - global played rank histogram (RANK_SLOTS) + total events/100
+//     For card games this gives "card counting" (own hand + played cards => cards still unseen); for board
+//     games items are empty and the event carries the slot, so it degrades to a move history.
 // Board games (cells present) get an extra spatial tensor from `boardObserve`:
 //   [C=4, 15, 15] planes = [my pieces, opponent pieces, legal candidate cells, valid cells].
 // Candidates are expanded generically from the prompt DSL (+ per-game hints) and encoded as:
@@ -18,11 +25,13 @@ import type { GameView } from '../games/module.js';
 import { actionKey, promptActions, expandAction, dedupe, type Candidate } from './actions.js';
 import { hintsFor } from './hints.js';
 
-export const OBS_VERSION = 3;
+export const OBS_VERSION = 4;
 export const MAX_SEATS = 6, MAX_HAND = 20, MAX_TABLE = 24, MAX_CAND = 225; // 225 = 15×15 board cells
 export const CAND_FEATS = 12;
 export const RANK_SLOTS = 20;
 export const BOARD_SIZE = 15, BOARD_CHANNELS = 4;
+export const MAX_HISTORY = 8;
+export const EVENT_FEATS = MAX_SEATS + 1 + 1 + 1 + 1 + RANK_SLOTS + 1; // seat one-hot, type, count, target, slot, ranks, pass
 
 const CHIP_HASHES = 4, CHIP_NUMS = 6, ACTION_HASHES = 8, STATUS_BUCKETS = 8, HAND_HASHES = 4, TABLE_HASHES = 4;
 export const OBS_BASE_DIM =
@@ -32,7 +41,10 @@ export const OBS_BASE_DIM =
   + MAX_HAND * HAND_HASHES
   + MAX_TABLE * TABLE_HASHES
   + MAX_SEATS * (5 + STATUS_BUCKETS)
-  + (4 + ACTION_HASHES);
+  + (4 + ACTION_HASHES)
+  + MAX_HISTORY * EVENT_FEATS
+  + MAX_SEATS * RANK_SLOTS
+  + RANK_SLOTS + 1;
 export const CAND_OFFSET = OBS_BASE_DIM;
 export const MASK_OFFSET = CAND_OFFSET + MAX_CAND * CAND_FEATS;
 export const OBS_DIM = MASK_OFFSET + MAX_CAND;
@@ -108,8 +120,36 @@ export function boardObserve(view: GameView, candidates: Candidate[]): BoardObs 
   return { size: S, channels: C, data };
 }
 
+/** One accepted action, recorded generically by GameEnv (seat + intent + the items the actor selected,
+ *  looked up in the actor's pre-action view). No per-game code: every game's actions are encoded the same. */
+export interface ActionEvent {
+  seat: number;
+  type: string;
+  /** the selected items (cards/pieces) with their view fields — empty for pass/end/bid/… */
+  items: { name?: string; rank?: string; suit?: string; kind?: string }[];
+  target?: number;
+  /** board slot the action targeted, when the action targets a cell (place/drop/move/select) */
+  slot?: number;
+}
+
+/** Encode one history event into EVENT_FEATS floats (seat one-hot, type hash, count, target, slot, played
+ *  rank histogram, pass flag). */
+function encodeEvent(e: ActionEvent): Float32Array {
+  const v = new Float32Array(EVENT_FEATS);
+  let p = 0;
+  for (let s = 0; s < MAX_SEATS; s++) v[p++] = s === e.seat ? 1 : 0;
+  v[p++] = hash01(e.type, 53);
+  v[p++] = Math.min(1, e.items.length / 10);
+  v[p++] = typeof e.target === 'number' ? Math.min(1, Math.max(0, e.target) / 64) : 0;
+  v[p++] = typeof e.slot === 'number' ? Math.min(1, e.slot / (BOARD_SIZE * BOARD_SIZE)) : 0;
+  for (const it of e.items) { const s = rankSlot(it.rank ?? it.name); v[p + s] = Math.min(1, (v[p + s] ?? 0) + 0.25); }
+  p += RANK_SLOTS;
+  v[p++] = e.type === 'pass' || e.type === 'end' ? 1 : 0;
+  return v;
+}
+
 /** Encode a per-seat GameView (plus its candidate list) into a fixed-length Float32Array. */
-export function observe(view: GameView, candidates?: Candidate[]): Float32Array {
+export function observe(view: GameView, candidates?: Candidate[], events?: ActionEvent[]): Float32Array {
   const o = new Float32Array(OBS_DIM);
   let p = 0;
   const put = (v: number) => { if (p < OBS_DIM) o[p++] = v; };
@@ -176,6 +216,27 @@ export function observe(view: GameView, candidates?: Candidate[]): Float32Array 
   put(actions.some((a) => !!(a as { target?: unknown }).target) ? 1 : 0);
   put(view.prompt?.yours ? 1 : 0);
   for (let i = 0; i < ACTION_HASHES; i++) put(hash01(String((actions[i] as { type?: string } | undefined)?.type ?? ''), 31 + i));
+  // history block: recent events (padded at the front so the newest is last) + cumulative played histograms
+  const evs = events ?? [];
+  const recent = evs.slice(-MAX_HISTORY);
+  const pad = MAX_HISTORY - recent.length;
+  for (let i = 0; i < MAX_HISTORY; i++) {
+    if (i < pad) { for (let k = 0; k < EVENT_FEATS; k++) put(0); continue; }
+    const enc = encodeEvent(recent[i - pad]!);
+    for (let k = 0; k < EVENT_FEATS; k++) put(enc[k]!);
+  }
+  const playedBySeat = new Float32Array(MAX_SEATS * RANK_SLOTS);
+  const playedAll = new Float32Array(RANK_SLOTS);
+  for (const e of evs) {
+    for (const it of e.items) {
+      const s = rankSlot(it.rank ?? it.name);
+      if (e.seat >= 0 && e.seat < MAX_SEATS) playedBySeat[e.seat * RANK_SLOTS + s] = Math.min(1, playedBySeat[e.seat * RANK_SLOTS + s]! + 0.25);
+      playedAll[s] = Math.min(1, playedAll[s]! + 0.25);
+    }
+  }
+  for (let i = 0; i < MAX_SEATS * RANK_SLOTS; i++) put(playedBySeat[i]!);
+  for (let i = 0; i < RANK_SLOTS; i++) put(playedAll[i]!);
+  put(Math.min(1, evs.length / 100));
   // candidate features + mask
   const rankByUid = new Map<number, string>();
   for (const s of view.seats) {

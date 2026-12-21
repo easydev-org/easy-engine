@@ -85,7 +85,7 @@ export function runEpisode(
         // worker can be used as a random baseline and for torch-free smoke tests
         const K = Math.min(cands.length, MAX_CAND);
         const view = env.view(seat);
-        const obs = observe(view, cands);
+        const obs = observe(view, cands, env.events);
         const state = obs.subarray(0, OBS_BASE_DIM).slice();
         const cf = obs.subarray(OBS_BASE_DIM, OBS_BASE_DIM + K * CAND_FEATS).slice();
         let index = Math.floor(r() * K);
@@ -102,7 +102,7 @@ export function runEpisode(
       }
       // policy seat: observe → forward → sample → step (fallback through candidates on rule rejection)
       const view = env.view(seat);
-      const obs = observe(view, cands);
+      const obs = observe(view, cands, env.events);
       const K = Math.min(cands.length, MAX_CAND);
       const state = obs.subarray(0, OBS_BASE_DIM);
       const cf = obs.subarray(OBS_BASE_DIM, OBS_BASE_DIM + K * CAND_FEATS);

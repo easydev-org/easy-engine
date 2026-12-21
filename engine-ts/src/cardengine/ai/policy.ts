@@ -194,7 +194,7 @@ export class PolicyNet {
     const cands = env.candidates(seat);
     if (!cands.length) return { index: -1, cands, logp: 0, value: 0, logits: new Float32Array(0) };
     const view = env.view(seat);
-    const o = observe(view, cands);
+    const o = observe(view, cands, env.events);
     const K = Math.min(cands.length, Math.floor((o.length - OBS_BASE_DIM) / CAND_FEATS));
     const state = o.subarray(0, OBS_BASE_DIM);
     const cf = o.subarray(OBS_BASE_DIM, OBS_BASE_DIM + K * CAND_FEATS);

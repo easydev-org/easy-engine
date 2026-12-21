@@ -24,6 +24,18 @@ Rules:
 
 ## [Unreleased]
 
+### Added — generic event history in the observation (observation v4): card counting for every game
+- `GameEnv` now records a generic accepted-action **event log** (`events: ActionEvent[]`): seat, intent
+  type, the selected items resolved from the actor's pre-action view (name/rank/suit/kind), target and
+  board slot. No per-game code — works for TS modules and `.wasm` packs alike; `clone()` copies it.
+- Observation **v4** (`OBS_VERSION=4`, `OBS_DIM=3627`, `OBS_BASE_DIM=702`): new history block in the state
+  features — last `MAX_HISTORY=8` events (`EVENT_FEATS=31` each: seat one-hot, type hash, count/10,
+  target/64, slot/225, played-rank histogram, pass flag) + per-seat cumulative played-rank histograms
+  (6×20) + global played-rank histogram (20) + total event count. For card games this is card counting
+  (own hand + played cards ⇒ unseen cards); for board games items are empty and events carry the slot, so
+  it degrades to a move history.
+- `test/ai.test.mjs`: 20 tests (adds event-history + clone/replay coverage); total 292 unit tests.
+
 ### Changed — AI observation v3, in-Node parallel rollouts, conv/MLP policy export (`.policy`)
 - **Observation v3** (`OBS_VERSION=3`, `OBS_DIM=3238`): state block (313 floats: turn/seat/result, chip
   hashes + parsed numbers, own-hand **rank histogram** 3..2/小王/大王 + card hashes, table, per-seat status

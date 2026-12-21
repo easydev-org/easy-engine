@@ -56,7 +56,7 @@ async function main(): Promise<void> {
     const obsSeat = actor ?? 0;
     const cands = actor !== null ? env.candidates(actor) : [];
     return {
-      actor, done, obs: f32b64(observe(env.view(obsSeat), cands)), candidates: cands.map((c) => c.key),
+      actor, done, obs: f32b64(observe(env.view(obsSeat), cands, env.events)), candidates: cands.map((c) => c.key),
       rewards: env.rewards(), steps: env.log.length, obsDim: OBS_DIM, obsVersion: OBS_VERSION,
       obsBaseDim: OBS_BASE_DIM, candFeats: CAND_FEATS, candOffset: CAND_OFFSET, maskOffset: MASK_OFFSET,
       nCandidates: cands.length,

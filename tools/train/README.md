@@ -73,7 +73,7 @@ rules modules; add `--seats N` to override the table size.
 
 ## Observation / action contract (v3)
 
-- Observation: `Float32Array(OBS_DIM=3238)`, `OBS_VERSION=3`, masked per seat (`observation.ts`):
+- Observation: `Float32Array(OBS_DIM=3627)`, `OBS_VERSION=4`, masked per seat (`observation.ts`):
   state block `[0:313]` (turn, seat, hand rank histogram + card hashes, table, seats, chips, prompt) +
   candidate features `[313 : 313+225*12]` (12 floats per candidate: type, pass/end, play-like, card count,
   target, rank, guess/value, present, max/min rank, distinct ranks, board slot) + candidate mask `[..+225]`.

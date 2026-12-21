@@ -9,7 +9,7 @@ import type { GameModule, GameView } from '../games/module.js';
 import { serialize, deserialize } from '../persist.js';
 import { expandAction, promptActions, actionKey, dedupe, type Candidate } from './actions.js';
 import { hintsFor } from './hints.js';
-import { observe, OBS_DIM, OBS_VERSION } from './observation.js';
+import { observe, candidateSlot, OBS_DIM, OBS_VERSION, type ActionEvent } from './observation.js';
 
 export interface StepResult {
   /** agent index (game seat id) that must act next, or null if done */
@@ -36,6 +36,8 @@ export class GameEnv {
   readonly seats: number;
   g: GameState;
   log: { seat: number; msg: Record<string, unknown> }[] = [];
+  /** generic accepted-action history (seat, type, selected items from the actor's view, target, slot) */
+  events: ActionEvent[] = [];
   private cloneHint: boolean;
   /** per-state view cache (views are pure functions of the state; invalidated on every accepted intent) */
   private viewCache = new Map<PlayerId, GameView>();
@@ -86,7 +88,7 @@ export class GameEnv {
     return v;
   }
   /** Masked observation vector for `seat` (includes the candidate feature block + mask for its current candidates). */
-  observe(seat: PlayerId, cands?: Candidate[]): Float32Array { return observe(this.view(seat), cands ?? this.candidates(seat)); }
+  observe(seat: PlayerId, cands?: Candidate[]): Float32Array { return observe(this.view(seat), cands ?? this.candidates(seat), this.events); }
   get obsDim(): number { return OBS_DIM; }
 
   /** All legal candidate actions for `seat` (from its prompt + hints). */
@@ -115,12 +117,41 @@ export class GameEnv {
       if (action < 0 || action >= cands.length) return { agent: this.currentActor(), done: !!this.view(0).over, rewards: this.rewards(), ok: false, error: 'bad action index' };
       msg = cands[action]!.action;
     } else msg = action;
+    const ev = this.eventOf(seat, msg);
     const err = this.mod.intent(this.g, msg, seat);
     if (err) return { agent: this.currentActor(), done: !!this.view(0).over, rewards: this.rewards(), ok: false, error: err };
     this.log.push({ seat, msg });
+    this.events.push(ev);
     this.viewCache.clear();
     const done = !!this.view(0).over;
     return { agent: done ? null : this.currentActor(), done, rewards: this.rewards(), ok: true };
+  }
+
+  /** Build the generic ActionEvent for an accepted intent: resolve the intent's selected uids (and table
+   *  uid) against the actor's pre-action view to get their name/rank/suit/kind. Pure lookup — no per-game
+   *  knowledge; actions without uids (pass/end/bid/drop/place/…) still record seat/type/target/slot. */
+  private eventOf(seat: PlayerId, msg: Record<string, unknown>): ActionEvent {
+    const type = String(msg.type ?? '');
+    const uids: number[] = Array.isArray(msg.uids) ? (msg.uids as number[]).map(Number) : [];
+    if (typeof msg.uid === 'number' && !uids.includes(msg.uid)) uids.push(msg.uid);
+    const items: ActionEvent['items'] = [];
+    if (uids.length) {
+      const byUid = new Map<number, ActionEvent['items'][number]>();
+      try {
+        const v = this.view(seat);
+        for (const s of v.seats) {
+          for (const c of s.hand ?? []) byUid.set(c.uid, c);
+          for (const z of Object.values(s.zones ?? {})) for (const c of z) byUid.set(c.uid, c);
+        }
+        for (const c of v.table ?? []) byUid.set(c.uid, c);
+      } catch { /* view unavailable: still record the event without item details */ }
+      for (const u of uids) { const it = byUid.get(u); if (it) items.push({ name: it.name, rank: it.rank, suit: it.suit, kind: it.kind }); }
+    }
+    const slot = candidateSlot(msg);
+    const ev: ActionEvent = { seat, type, items };
+    if (typeof msg.target === 'number') ev.target = msg.target;
+    if (slot !== undefined) ev.slot = slot;
+    return ev;
   }
 
   /** Rewards per seat at the end: +1 winner, -1 losers, 0 draw; all 0 while running. */
@@ -144,13 +175,14 @@ export class GameEnv {
       try { g = deserialize(serialize(this.g)); } catch { g = undefined; }
       if (g) {
         const e = new GameEnv(this.mod, { seed: this.seed, seats: this.seats, stateful: true });
-        e.g = g; e.log = this.log.slice();
+        e.g = g; e.log = this.log.slice(); e.events = this.events.slice();
         return e;
       }
     }
     const e = new GameEnv(this.mod, { seed: this.seed, seats: this.seats, stateful: false });
     for (const { seat, msg } of this.log) this.mod.intent(e.g, msg, seat);
     e.log = this.log.slice();
+    e.events = this.events.slice();
     return e;
   }
 
